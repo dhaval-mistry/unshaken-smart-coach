@@ -109,3 +109,20 @@
   Do not begin implementation until that contract is approved.
 - Project 5 updates remain pending because the authenticated GitHub CLI does
   not have the required `read:project` scope; do not expose credentials.
+
+## Exercise API implementation (#21/#22)
+
+- Approved design published on main at 29ed51c. Combined implementation branch
+  feature/21-22-exercise-apis.
+- Added private custom creation and ownership-scoped stored search with optional
+  bounded read-only ExerciseDB previews. No provider persistence/selection or
+  later workout API behavior is included.
+- Extended the existing bounded cancellable database executor with private
+  transactions, preserving lookup read-only defaults and propagating trace context.
+- Added route/operation telemetry, safe native transport filtering, SDK
+  counter/histogram/correlation/privacy evidence, and exporter-failure checks.
+- Final disposable PostgreSQL 17 suite passed 288 tests through migration 0005
+  with no Alembic drift. Root regression suite passed 22 tests; agent-definition
+  and whitespace checks passed. Three upstream deprecation warnings remain.
+- The local docs/api/workouts.md proposal is unrelated and must remain uncommitted.
+- Live vendor/Grafana evidence and native Linux host verification are not claimed.

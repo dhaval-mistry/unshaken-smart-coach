@@ -25,7 +25,7 @@ class ComposeConfigurationTests(unittest.TestCase):
         environment = {
             key: value
             for key, value in environment.items()
-            if not key.startswith("BACKEND_")
+            if not key.startswith(("BACKEND_", "EXERCISE_DB_"))
         }
         if backend_database_url is not _UNSET:
             environment["BACKEND_CONTAINER_DATABASE_URL"] = backend_database_url
@@ -63,12 +63,16 @@ class ComposeConfigurationTests(unittest.TestCase):
         self.assertEqual(postgres["environment"]["POSTGRES_PASSWORD"], "test-only-value")
 
     def test_backend_has_only_approved_runtime_environment(self):
-        """The API receives no PostgreSQL initializer or future provider settings."""
+        """Only database, telemetry and approved preview settings enter the API."""
         backend = self.render(backend_database_url=VALID_BACKEND_URL)["backend"]
         self.assertEqual(
             set(backend["environment"]),
-            {"DATABASE_URL", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_SDK_DISABLED"},
+            {"DATABASE_URL", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_SDK_DISABLED",
+             "EXERCISE_DB_API_KEY", "EXERCISE_DB_BASE_URL", "EXERCISE_DB_HOST"},
         )
+        self.assertEqual(backend['environment']['EXERCISE_DB_API_KEY'], '')
+        self.assertEqual(backend['environment']['EXERCISE_DB_BASE_URL'], 'https://exercisedb.p.rapidapi.com')
+        self.assertEqual(backend['environment']['EXERCISE_DB_HOST'], 'exercisedb.p.rapidapi.com')
         self.assertIn("@postgres:5432/", backend["environment"]["DATABASE_URL"])
         self.assertEqual(backend["environment"]["OTEL_SDK_DISABLED"], "true")
         self.assertEqual(

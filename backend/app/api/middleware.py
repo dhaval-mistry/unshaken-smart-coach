@@ -11,13 +11,14 @@ from app.telemetry import (
     log_http_request,
     record_http_request,
 )
-from app.telemetry.logging import AUTH_ROUTES, FAILURE_CATEGORIES, HTTP_ROUTES
+from app.telemetry.logging import AUTH_ROUTES, EXERCISE_ROUTES, FAILURE_CATEGORIES, HTTP_ROUTES
 
 REQUEST_ID_HEADER = "X-Request-ID"
 LOOKUP_ROUTES = {
     "/api/v1/exercise-categories",
     "/api/v1/body-parts",
 }
+LOOKUP_ROUTES |= EXERCISE_ROUTES
 
 
 async def request_context(request: Request, call_next):

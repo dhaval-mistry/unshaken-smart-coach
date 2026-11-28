@@ -567,3 +567,30 @@ only those labeled resources. After confirming they belong to the disposable
 project, remove those specific containers, volumes, network, and the matching
 `unshaken-backend:<project>` image tag if present. Leave the browser verification
 project and development database volumes in place.
+
+## Exercise API delivery (#21 and #22)
+
+The combined exercise API PR adds authenticated
+`GET /api/v1/exercises/search?q=...&live=false` and
+`POST /api/v1/exercises`. Use the existing Google session cookie.
+Creation also requires the exact allowed Origin and the current CSRF token.
+See the approved [exercise contract](../api/exercises.md) and generated OpenAPI
+for input fields, bounds, cursors and the safe error envelope.
+
+For live read-only previews set `live=true`. The backend accepts only the fixed
+ExerciseDB RapidAPI host and uses `EXERCISE_DB_API_KEY`,
+`EXERCISE_DB_BASE_URL=https://exercisedb.p.rapidapi.com`, and
+`EXERCISE_DB_HOST=exercisedb.p.rapidapi.com` as private runtime settings.
+The existing Compose backend forwards these values from the private environment.
+Without a key, stored search still works and live search reports not_configured.
+No vendor call happens for stored-only search or creation.
+
+Preview results contain names and provider IDs only and cannot be selected or
+persisted. No migration is added by this PR. Routine verification uses
+synthetic transport stubs and the disposable PostgreSQL 17 runner; it does not
+read a real provider key or require paid requests. Live Grafana and vendor
+verification are separate evidence.
+
+Both routes reuse request correlation and the telemetry allowlists. Application
+provider outcomes are bounded. Native HTTP transport diagnostics and access
+lines for private exercise routes are suppressed to avoid query/header leakage.

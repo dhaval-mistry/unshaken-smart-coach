@@ -26,6 +26,9 @@ services:
       DATABASE_URL: ${BACKEND_CONTAINER_DATABASE_URL:-}
       OTEL_SDK_DISABLED: ${BACKEND_CONTAINER_OTEL_SDK_DISABLED:-true}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${BACKEND_CONTAINER_OTEL_ENDPOINT:-http://alloy:4318}
+      EXERCISE_DB_API_KEY: ${EXERCISE_DB_API_KEY:-}
+      EXERCISE_DB_BASE_URL: ${EXERCISE_DB_BASE_URL:-https://exercisedb.p.rapidapi.com}
+      EXERCISE_DB_HOST: ${EXERCISE_DB_HOST:-exercisedb.p.rapidapi.com}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     depends_on:

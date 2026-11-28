@@ -23,8 +23,16 @@ class AuthAccessFilter(logging.Filter):
         args = record.args
         return not (
             isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str)
-            and args[2].split("?", 1)[0].startswith("/api/v1/auth/")
+            and args[2].split("?", 1)[0].startswith(("/api/v1/auth/", "/api/v1/exercises"))
         )
+
+
+class ProviderTransportFilter(logging.Filter):
+    """Suppress transport diagnostics that may contain URLs, headers or tokens."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Provider outcomes are reported only through the app's safe signals."""
+        return False
 
 
 @dataclass(frozen=True)
@@ -97,9 +105,18 @@ async def authentication_runtime(app):
     """Suppress auth access lines even when provider settings are unavailable."""
     access_log = logging.getLogger("uvicorn.access")
     access_filter = AuthAccessFilter()
+    transport_filter = ProviderTransportFilter()
+    transports = [logging.getLogger(name) for name in (
+        'httpx', 'httpcore.connection', 'httpcore.http11', 'httpcore.http2',
+        'httpcore.proxy', 'httpcore.socks',
+    )]
     access_log.addFilter(access_filter)
+    for logger in transports:
+        logger.addFilter(transport_filter)
     try:
         async with _authentication_runtime(app):
             yield
     finally:
         access_log.removeFilter(access_filter)
+        for logger in transports:
+            logger.removeFilter(transport_filter)
