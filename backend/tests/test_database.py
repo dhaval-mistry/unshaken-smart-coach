@@ -1530,8 +1530,10 @@ def test_start_template_and_adhoc_capture(engine, exercise_api):
     started = browser.post('/api/v1/workout-sessions', headers=headers,
                            json={'template_id': template.json()['id']})
     assert started.status_code == 201, started.text
-    assert browser.post('/api/v1/workout-sessions', headers=headers,
-                        json={'name': 'Second'}).status_code == 409
+    active_conflict = browser.post('/api/v1/workout-sessions', headers=headers,
+                                   json={'name': 'Second'})
+    assert active_conflict.status_code == 409
+    assert active_conflict.json()['error']['code'] == 'active_workout_exists'
     with engine.connect() as connection:
         row = connection.execute(sa.select(s.workout_sessions).where(
             s.workout_sessions.c.id == UUID(started.json()['id']))).mappings().one()
@@ -1559,8 +1561,10 @@ def test_start_template_and_adhoc_capture(engine, exercise_api):
     retry = other.post(f'/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
                        headers=other_headers, json={'actual_reps': 5})
     assert retry.json() == complete.json()
-    assert other.post(f'/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
-                      headers=other_headers, json={'actual_reps': 6}).status_code == 409
+    conflict = other.post(f'/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
+                          headers=other_headers, json={'actual_reps': 6})
+    assert conflict.status_code == 409
+    assert conflict.json()['error']['code'] == 'set_already_completed'
     operation = str(uuid4())
     batch_url = f'/api/v1/workout-sessions/{session_id}/exercises/{entry_id}/sets'
     batch = other.post(batch_url, headers=other_headers, json={'client_operation_id': operation, 'set_count': 2})
@@ -1581,6 +1585,11 @@ def test_start_template_and_adhoc_capture(engine, exercise_api):
     response = browser.post(f'/api/v1/workout-sessions/{original_id}/sets/{source_set}/complete',
                             headers=headers, json={'actual_reps': 9})
     assert response.status_code == 200, response.text
+    recovered = browser.get('/api/v1/workout-sessions/active')
+    assert recovered.status_code == 200
+    recovered_set = recovered.json()['exercises'][0]['sets'][0]
+    assert recovered_set['actual_reps'] == 9
+    assert recovered_set['completed_at'] == recovered_set['rest_started_at']
     target = dict(plan, name='Explicit updated plan')
     finish = {'mode': 'complete', 'update_template': True, 'expected_version': 1, 'target_plan': target}
     response = browser.post(f'/api/v1/workout-sessions/{original_id}/finish', headers=headers, json=finish)
@@ -1593,6 +1602,328 @@ def test_start_template_and_adhoc_capture(engine, exercise_api):
     with engine.connect() as connection:
         assert connection.execute(sa.select(s.workout_templates.c.version).where(
             s.workout_templates.c.id == UUID(template.json()['id']))).scalar_one() == 2
+
+
+def test_workout_routes_enforce_ownership_and_terminal_conflicts(engine, exercise_api):
+    """Keep private templates, active progress and ad-hoc additions owner-scoped."""
+    from app.auth.sessions import csrf_token
+
+    browser, other, headers, _ = exercise_api
+    csrf_rejected = browser.post('/api/v1/workout-sessions', json={'name': 'No CSRF proof'})
+    assert csrf_rejected.status_code == 403
+    wrong_origin = browser.post(
+        '/api/v1/workout-sessions',
+        headers={'Origin': 'https://attacker.invalid', 'X-CSRF-Token': headers['X-CSRF-Token']},
+        json={'name': 'Wrong origin'},
+    )
+    assert wrong_origin.status_code == 403
+    exercise = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Synthetic lifecycle ownership', 'category_id': 4,
+        'body_part_id': 1, 'measurement_kind': 'reps',
+    }).json()
+    entry = {'exercise_id': exercise['id'], 'position': 1,
+             'sets': [{'set_number': 1, 'target_reps': 8}]}
+    template = browser.post('/api/v1/workout-templates', headers=headers, json={
+        'name': 'Private lifecycle source', 'exercises': [entry],
+    })
+    assert template.status_code == 201, template.text
+    other_token = other.cookies.get('__Host-unshaken_session')
+    other_headers = {'Origin': headers['Origin'], 'X-CSRF-Token': csrf_token(other_token)}
+    hidden_template = other.post('/api/v1/workout-sessions', headers=other_headers,
+                                 json={'template_id': template.json()['id']})
+    assert hidden_template.status_code == 404
+    assert hidden_template.json()['error']['code'] == 'not_found'
+    unknown_template = other.post('/api/v1/workout-sessions', headers=other_headers,
+                                  json={'template_id': str(uuid4())})
+    assert unknown_template.status_code == 404
+    assert (unknown_template.json()['error']['code'],
+            unknown_template.json()['error']['message']) == (
+        hidden_template.json()['error']['code'], hidden_template.json()['error']['message'],
+    )
+
+    started = browser.post('/api/v1/workout-sessions', headers=headers,
+                           json={'template_id': template.json()['id']})
+    assert started.status_code == 201, started.text
+    session_id = started.json()['id']
+    set_id = browser.get('/api/v1/workout-sessions/active').json()['exercises'][0]['sets'][0]['id']
+    assert other.get('/api/v1/workout-sessions/active').status_code == 404
+    hidden_set = other.post(f'/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
+                            headers=other_headers, json={'actual_reps': 8})
+    assert hidden_set.status_code == 404
+    invalid_actual = browser.post(
+        f'/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
+        headers=headers, json={'actual_duration_seconds': 30},
+    )
+    assert invalid_actual.status_code == 422
+    completed = browser.post(
+        f'/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
+        headers=headers, json={'actual_reps': 8},
+    )
+    assert completed.status_code == 200, completed.text
+    finished = browser.post(f'/api/v1/workout-sessions/{session_id}/finish',
+                            headers=headers, json={'update_template': False})
+    assert finished.status_code == 200, finished.text
+    assert finished.json()['template_update'] == 'declined'
+
+    adhoc = browser.post('/api/v1/workout-sessions', headers=headers,
+                         json={'name': 'Synthetic active draft'})
+    assert adhoc.status_code == 201, adhoc.text
+    session_id = adhoc.json()['id']
+    with engine.connect() as connection:
+        session = connection.execute(sa.select(s.workout_sessions).where(
+            s.workout_sessions.c.id == UUID(session_id))).mappings().one()
+    assert session['source_template_id'] is None
+    assert session['source_template_id_snapshot'] is None
+    assert session['starting_plan_snapshot']['exercises'] == []
+    added = browser.post(f'/api/v1/workout-sessions/{session_id}/exercises', headers=headers,
+                         json={'exercise_id': exercise['id'], 'position': 1, 'set_count': 2})
+    assert added.status_code == 201, added.text
+    hidden_append = other.post(
+        f'/api/v1/workout-sessions/{session_id}/exercises/{added.json()["id"]}/sets',
+        headers=other_headers, json={'client_operation_id': str(uuid4()), 'set_count': 1},
+    )
+    assert hidden_append.status_code == 404
+    active = browser.get('/api/v1/workout-sessions/active').json()
+    appended_set = active['exercises'][0]['sets'][0]
+    assert appended_set['rest_seconds'] == 120
+    assert appended_set['was_in_starting_plan'] is False
+    assert appended_set['target_reps_snapshot'] is None
+
+    invalid_actual = browser.post(
+        f'/api/v1/workout-sessions/{session_id}/sets/{appended_set["id"]}/complete',
+        headers=headers, json={'actual_duration_seconds': 30},
+    )
+    assert invalid_actual.status_code == 422
+    completed = browser.post(
+        f'/api/v1/workout-sessions/{session_id}/sets/{appended_set["id"]}/complete',
+        headers=headers, json={'actual_reps': 5},
+    )
+    assert completed.status_code == 200, completed.text
+    partial = browser.post(f'/api/v1/workout-sessions/{session_id}/finish', headers=headers,
+                           json={'mode': 'save_partial'})
+    assert partial.status_code == 200, partial.text
+    assert partial.json()['status'] == 'cancelled'
+    assert partial.json()['completed_sets'] == 1
+    assert partial.json()['cancelled_sets'] == 1
+    assert browser.post(f'/api/v1/workout-sessions/{session_id}/finish', headers=headers,
+                        json={'mode': 'save_partial'}).json() == partial.json()
+    terminal_append = browser.post(
+        f'/api/v1/workout-sessions/{session_id}/exercises', headers=headers,
+        json={'exercise_id': exercise['id'], 'position': 2, 'set_count': 1},
+    )
+    assert terminal_append.status_code == 409
+    assert terminal_append.json()['error']['code'] == 'workout_already_finished'
+
+
+def test_adhoc_append_failure_rolls_back_parent_and_children(engine, exercise_api, monkeypatch):
+    """An injected failure after child writes leaves the empty draft unchanged."""
+    browser, _, headers, _ = exercise_api
+    exercise = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Synthetic append rollback', 'category_id': 4,
+        'body_part_id': 1, 'measurement_kind': 'reps',
+    }).json()
+    started = browser.post('/api/v1/workout-sessions', headers=headers,
+                           json={'name': 'Synthetic rollback draft'})
+    session_id = started.json()['id']
+    import app.db.workout_sessions as workout_db
+    append_exercise = workout_db.append_exercise
+
+    def fail_after_append(connection, *args):
+        append_exercise(connection, *args)
+        raise RuntimeError('Synthetic append failure')
+
+    monkeypatch.setattr(workout_db, 'append_exercise', fail_after_append)
+    response = browser.post(f'/api/v1/workout-sessions/{session_id}/exercises', headers=headers,
+                            json={'exercise_id': exercise['id'], 'position': 1, 'set_count': 2})
+    assert response.status_code == 500
+    assert response.json()['error']['code'] == 'internal_error'
+    with engine.connect() as connection:
+        assert connection.execute(sa.select(sa.func.count()).select_from(
+            s.session_exercises).where(s.session_exercises.c.session_id == UUID(session_id))
+        ).scalar_one() == 0
+        assert connection.execute(sa.select(s.workout_sessions.c.starting_plan_snapshot).where(
+            s.workout_sessions.c.id == UUID(session_id))).scalar_one()['exercises'] == []
+
+
+def test_finish_returns_committed_pending_outcome_when_recovery_is_unavailable(
+    engine, exercise_api, monkeypatch,
+):
+    """An unavailable optional update does not turn committed history into an error."""
+    from app.db.readiness import DatabaseWorkUnavailable
+
+    browser, _, headers, resources = exercise_api
+    exercise = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Synthetic pending recovery', 'category_id': 4,
+        'body_part_id': 1, 'measurement_kind': 'reps',
+    }).json()
+    entry = {'exercise_id': exercise['id'], 'position': 1,
+             'sets': [{'set_number': 1, 'target_reps': 8}]}
+    template = browser.post('/api/v1/workout-templates', headers=headers, json={
+        'name': 'Recovery source', 'exercises': [entry],
+    })
+    started = browser.post('/api/v1/workout-sessions', headers=headers,
+                           json={'template_id': template.json()['id']})
+    session_id = started.json()['id']
+    set_id = browser.get('/api/v1/workout-sessions/active').json()['exercises'][0]['sets'][0]['id']
+    assert browser.post(f'/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
+                        headers=headers, json={'actual_reps': 8}).status_code == 200
+    candidate = {
+        'mode': 'complete', 'update_template': True, 'expected_version': 1,
+        'target_plan': {'name': 'Recovery target', 'exercises': [entry]},
+    }
+
+    original_execute = resources.execute
+    calls = 0
+
+    async def fail_recovery(work, *, write=False, deadline=None):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise DatabaseWorkUnavailable()
+        return await original_execute(work, write=write, deadline=deadline)
+
+    monkeypatch.setattr(resources, 'execute', fail_recovery)
+    response = browser.post(f'/api/v1/workout-sessions/{session_id}/finish',
+                            headers=headers, json=candidate)
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        'id': session_id, 'status': 'completed', 'template_update': 'pending',
+    }
+    with engine.connect() as connection:
+        assert connection.execute(sa.select(s.workout_sessions.c.status).where(
+            s.workout_sessions.c.id == UUID(session_id))).scalar_one() == 'completed'
+        assert connection.execute(sa.select(s.workout_sessions.c.template_update_status).where(
+            s.workout_sessions.c.id == UUID(session_id))).scalar_one() == 'pending'
+
+    retried = browser.post(f'/api/v1/workout-sessions/{session_id}/finish',
+                           headers=headers, json=candidate)
+    assert retried.status_code == 200, retried.text
+    assert retried.json()['template_update'] == 'applied'
+
+
+def test_stale_template_update_keeps_finished_workout_history(engine, exercise_api):
+    """A changed source conflicts only the optional update, not completed history."""
+    browser, _, headers, _ = exercise_api
+    exercise = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Synthetic stale update source', 'category_id': 4,
+        'body_part_id': 1, 'measurement_kind': 'reps',
+    }).json()
+    initial_entry = {'exercise_id': exercise['id'], 'position': 1,
+                     'sets': [{'set_number': 1, 'target_reps': 8}]}
+    template = browser.post('/api/v1/workout-templates', headers=headers, json={
+        'name': 'Stale update source', 'exercises': [initial_entry],
+    })
+    started = browser.post('/api/v1/workout-sessions', headers=headers,
+                           json={'template_id': template.json()['id']})
+    session_id = started.json()['id']
+    set_id = browser.get('/api/v1/workout-sessions/active').json()['exercises'][0]['sets'][0]['id']
+    completed = browser.post(
+        f'/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
+        headers=headers, json={'actual_reps': 7, 'actual_weight': '0.000', 'weight_unit': 'kg'},
+    )
+    assert completed.status_code == 200, completed.text
+
+    changed_source = browser.put(
+        f'/api/v1/workout-templates/{template.json()["id"]}', headers=headers,
+        json={
+            'name': 'Changed while active', 'expected_version': 1,
+            'exercises': [{
+                'exercise_id': exercise['id'], 'position': 1,
+                'sets': [{'set_number': 1, 'target_reps': 12}],
+            }],
+        },
+    )
+    assert changed_source.status_code == 200, changed_source.text
+    finish_values = {
+        'mode': 'complete', 'update_template': True, 'expected_version': 1,
+        'target_plan': {
+            'name': 'Workout target candidate',
+            'exercises': [{
+                'exercise_id': exercise['id'], 'position': 1,
+                'sets': [{'set_number': 1, 'target_reps': 10}],
+            }],
+        },
+    }
+    finished = browser.post(f'/api/v1/workout-sessions/{session_id}/finish',
+                            headers=headers, json=finish_values)
+    assert finished.status_code == 200, finished.text
+    assert finished.json()['status'] == 'completed'
+    assert finished.json()['template_update'] == 'conflict'
+    assert browser.post(f'/api/v1/workout-sessions/{session_id}/finish',
+                        headers=headers, json=finish_values).json() == finished.json()
+
+    with engine.connect() as connection:
+        history = connection.execute(sa.select(
+            s.workout_sessions.c.status, s.workout_sessions.c.template_update_status,
+            s.workout_sessions.c.starting_plan_snapshot,
+        ).where(s.workout_sessions.c.id == UUID(session_id))).one()
+        actuals = connection.execute(sa.select(
+            s.session_sets.c.actual_reps, s.session_sets.c.actual_weight,
+            s.session_sets.c.weight_unit,
+        ).where(s.session_sets.c.id == UUID(set_id))).one()
+        current_source = connection.execute(sa.select(
+            s.workout_templates.c.name, s.workout_templates.c.version,
+            s.template_sets.c.target_reps,
+        ).select_from(s.workout_templates.join(s.template_exercises).join(s.template_sets))
+         .where(s.workout_templates.c.id == UUID(template.json()['id']))).one()
+    assert history[0:2] == ('completed', 'conflict')
+    assert history[2]['exercises'][0]['sets'][0]['target_reps'] == 8
+    assert actuals == (7, 0, 'kg')
+    assert current_source == ('Changed while active', 2, 12)
+
+
+@pytest.mark.parametrize(('failure_kind', 'status_code', 'error_code'), [
+    ('domain_conflict', 409, 'workout_conflict'),
+    ('unexpected', 500, 'internal_error'),
+])
+def test_discard_reports_domain_conflicts_and_surfaces_unexpected_failures(
+    engine, exercise_api, monkeypatch, failure_kind, status_code, error_code,
+):
+    """A broken privileged executor must not disguise internal failures as conflicts."""
+    from app.main import app
+
+    browser, _, headers, _ = exercise_api
+    started = browser.post('/api/v1/workout-sessions', headers=headers,
+                           json={'name': 'Synthetic error handling draft'})
+    session_id = started.json()['id']
+
+    class SyntheticConstraintFailure(Exception):
+        sqlstate = '23514'
+
+    if failure_kind == 'domain_conflict':
+        failure = sa.exc.DBAPIError('synthetic discard', {}, SyntheticConstraintFailure())
+    else:
+        failure = RuntimeError('synthetic unexpected failure')
+
+    class FailedDiscardResources:
+        async def execute(self, *_args, **_kwargs):
+            raise failure
+
+    monkeypatch.setattr(app.state, 'discard_database', FailedDiscardResources(), raising=False)
+    response = browser.post(
+        f'/api/v1/workout-sessions/{session_id}/cancel', headers=headers,
+        json={'action': 'discard', 'confirm_discard_completed_work': True},
+    )
+    assert response.status_code == status_code
+    assert response.json()['error']['code'] == error_code
+
+
+def test_workout_openapi_documents_safe_error_envelopes():
+    """Workout endpoints publish the shared safe errors for their operations."""
+    from app.main import app
+
+    document = app.openapi()
+    for path, method in (
+        ('/api/v1/workout-sessions', 'post'),
+        ('/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete', 'post'),
+        ('/api/v1/workout-sessions/{session_id}/finish', 'post'),
+        ('/api/v1/workout-sessions/{session_id}/cancel', 'post'),
+    ):
+        responses = document['paths'][path][method]['responses']
+        assert {'401', '403', '404', '409', '422', '500', '503'} <= set(responses)
+        assert responses['409']['content']['application/json']['schema']['$ref'].endswith('/ErrorResponse')
+    active = document['paths']['/api/v1/workout-sessions/active']['get']['responses']
+    assert {'401', '404', '500', '503'} <= set(active)
 
 
 def test_discard_uses_dedicated_executor(engine, exercise_api, monkeypatch):
@@ -1749,9 +2080,9 @@ def test_exercise_preview_is_bounded_and_never_persisted(engine, exercise_api, m
 
 
 @pytest.mark.parametrize("export_failure", [False, True])
-def test_exercise_sdk_signals_correlate_and_preserve_privacy(
+def test_api_sdk_signals_correlate_and_preserve_privacy(
         exercise_api, synthetic_exercise_provider, monkeypatch, caplog, export_failure):
-    """Real SDK signals cover both routes and child DB/provider work without inputs."""
+    """Workout and exercise signals stay correlated and omit private operation data."""
     import logging
     import httpx
     from opentelemetry import metrics, trace
@@ -1794,6 +2125,8 @@ def test_exercise_sdk_signals_correlate_and_preserve_privacy(
     original = httpx.AsyncClient
     sentinel = "Synthetic-private-" + str(uuid4())
     provider_identifier = "private-provider-" + str(uuid4())
+    workout_id = str(uuid4())
+    actual_reps = 94731
     def client(**kwargs):
         """Return safe vendor ID/name with intentionally private discarded fields."""
         return original(**kwargs, transport=httpx.MockTransport(lambda request: httpx.Response(
@@ -1816,28 +2149,61 @@ def test_exercise_sdk_signals_correlate_and_preserve_privacy(
                 'category_id': 1, 'body_part_id': 1,
             })
             invalid = browser.get("/api/v1/exercises/search?q=&live=false")
+            missing_workout = browser.post(
+                f'/api/v1/workout-sessions/{workout_id}/cancel', headers=headers,
+                json={'action': 'discard', 'confirm_discard_completed_work': True},
+            )
+            template = browser.post('/api/v1/workout-templates', headers=headers, json={
+                'name': 'Synthetic telemetry template',
+                'exercises': [{
+                    'exercise_id': created.json()['id'], 'position': 1,
+                    'sets': [{'set_number': 1, 'target_reps': 8}],
+                }],
+            })
+            workout = browser.post('/api/v1/workout-sessions', headers=headers,
+                                   json={'template_id': template.json()['id']})
+            active_workout = browser.get('/api/v1/workout-sessions/active')
+            workout_set_id = active_workout.json()['exercises'][0]['sets'][0]['id']
+            completed = browser.post(
+                f'/api/v1/workout-sessions/{workout.json()["id"]}/sets/{workout_set_id}/complete',
+                headers=headers, json={'actual_reps': actual_reps},
+            )
         assert created.status_code == 201, created.text
         assert found.status_code == 200, found.text
         assert invalid.status_code == 422
         assert selected.status_code == 201, selected.text
+        assert missing_workout.status_code == 404
+        assert template.status_code == 201, template.text
+        assert workout.status_code == 201, workout.text
+        assert active_workout.status_code == 200, active_workout.text
+        assert completed.status_code == 200, completed.text
         spans = collector.get_finished_spans()
         http_spans = [span for span in spans if span.name.startswith("HTTP ")]
-        assert len(http_spans) == 4
+        assert len(http_spans) == 9
         indexed = {span.attributes["request.id"]: span for span in http_spans}
         logs = [record for record in caplog.records if record.message == "http.request.completed"]
-        assert len(logs) == 4
-        for response in [created, found, selected, invalid]:
+        assert len(logs) == 9
+        for response in [created, found, selected, invalid, missing_workout, template,
+                         workout, active_workout, completed]:
             request_id = response.headers["X-Request-ID"]
             assert request_id in indexed
             assert any(record.request_id == request_id for record in logs)
+        workout_span = indexed[missing_workout.headers['X-Request-ID']]
+        assert workout_span.attributes['http.route'] == '/api/v1/workout-sessions/{session_id}/cancel'
+        completion_span = indexed[completed.headers['X-Request-ID']]
+        assert completion_span.attributes['http.route'] == (
+            '/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete'
+        )
         sdk_logs = [entry.log_record for entry in log_exporter.get_finished_logs()
                     if entry.log_record.body == 'http.request.completed']
-        assert len(sdk_logs) == 4
+        assert len(sdk_logs) == 9
         for record in sdk_logs:
             parent = indexed[record.attributes['request_id']]
             assert record.trace_id == parent.context.trace_id
             assert record.span_id == parent.context.span_id
-        for operation in ["unshaken.exercise.search", "unshaken.exercise.create", "unshaken.provider.search", "unshaken.exercise.select", "unshaken.provider.resolve"]:
+        for operation in ["unshaken.exercise.search", "unshaken.exercise.create",
+                          "unshaken.provider.search", "unshaken.exercise.select",
+                          "unshaken.provider.resolve", "unshaken.workout.template.save"]:
             matching = [span for span in spans if span.name == operation]
             assert matching and all(span.parent is not None for span in matching)
         db = [span for span in spans if span.name == "unshaken.database"]
@@ -1850,15 +2216,16 @@ def test_exercise_sdk_signals_correlate_and_preserve_privacy(
                     for scope in resource.scope_metrics for metric in scope.metrics]
         counts = [point for metric in exported if metric.name == "unshaken.http.server.request.count"
                   for point in metric.data.data_points]
-        assert sum(point.value for point in counts) == 4
+        assert sum(point.value for point in counts) == 9
         durations = [point for metric in exported if metric.name == "unshaken.http.server.request.duration"
                      for point in metric.data.data_points]
-        assert sum(point.count for point in durations) == 4
+        assert sum(point.count for point in durations) == 9
         dimensions = str([point.attributes for point in counts + durations])
         span_fields = str([(span.name, dict(span.attributes)) for span in spans])
         log_fields = str([record.__dict__ for record in logs])
         for value in [sentinel, "private-test-api-key", "private-client-id", "private-media",
-                      headers["X-CSRF-Token"], provider_identifier]:
+                      headers["X-CSRF-Token"], provider_identifier, workout_id,
+                      workout.json()['id'], created.json()['id'], str(actual_reps)]:
             assert value not in dimensions + span_fields + log_fields
         if export_failure:
             assert failing.attempts > 0

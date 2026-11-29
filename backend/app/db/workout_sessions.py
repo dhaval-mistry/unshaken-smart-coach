@@ -20,6 +20,14 @@ class WorkoutConflict(ValueError):
     """The current workout state conflicts with this request."""
 
 
+class WorkoutAlreadyFinished(WorkoutConflict):
+    """The owned workout is no longer active."""
+
+
+class SetAlreadyCompleted(WorkoutConflict):
+    """A completed set was resubmitted with different actuals."""
+
+
 class NoCompletedSets(WorkoutConflict):
     """Partial save requires at least one completed set."""
 
@@ -125,7 +133,9 @@ def _owned_adhoc(connection, user_id, session_id):
     ).with_for_update()).mappings().one_or_none()
     if session is None:
         raise WorkoutNotFound()
-    if session['status'] != 'in_progress' or session['source_template_id_snapshot'] is not None:
+    if session['status'] != 'in_progress':
+        raise WorkoutAlreadyFinished()
+    if session['source_template_id_snapshot'] is not None:
         raise WorkoutConflict()
     return session
 
@@ -202,7 +212,7 @@ def complete_owned_set(connection, user_id, session_id, set_id, actuals):
     if row is None:
         raise WorkoutNotFound()
     if row['workout_status'] != 'in_progress':
-        raise WorkoutConflict()
+        raise WorkoutAlreadyFinished()
     kind = row['measurement_kind_snapshot']
     if ((kind == 'reps') != (actuals.actual_reps is not None)
         or (kind in ('duration', 'duration_distance')) != (actuals.actual_duration_seconds is not None)
@@ -212,7 +222,7 @@ def complete_owned_set(connection, user_id, session_id, set_id, actuals):
     values = actuals.model_dump()
     if row['status'] == 'completed':
         if any(row[key] != value for key, value in values.items()):
-            raise WorkoutConflict()
+            raise SetAlreadyCompleted()
         return {key: row[key] for key in ('id', 'status', *values, 'completed_at', 'rest_started_at', 'rest_seconds')}
     if row['status'] != 'pending':
         raise WorkoutConflict()
@@ -231,7 +241,7 @@ def verify_active_owner(connection, user_id, session_id):
     if row is None:
         raise WorkoutNotFound()
     if row != 'in_progress':
-        raise WorkoutConflict()
+        raise WorkoutAlreadyFinished()
     return user_id
 
 
@@ -245,7 +255,7 @@ def save_partial(connection, user_id, session_id):
     if row is None:
         raise WorkoutNotFound()
     if row['status'] not in ('in_progress', 'cancelled'):
-        raise WorkoutConflict()
+        raise WorkoutAlreadyFinished()
     counts = connection.execute(sa.select(session_sets.c.status, sa.func.count()).select_from(
         session_sets.join(session_exercises)).where(session_exercises.c.session_id == session_id)
         .group_by(session_sets.c.status)).all()
@@ -308,7 +318,7 @@ def finish_workout(connection, user_id, session_id, values):
                 raise WorkoutConflict()
         return {'id': session_id, 'status': 'completed', 'template_update': workout['template_update_status']}
     if workout['status'] != 'in_progress':
-        raise WorkoutConflict()
+        raise WorkoutAlreadyFinished()
     counts = dict(connection.execute(sa.select(session_sets.c.status, sa.func.count()).select_from(
         session_sets.join(session_exercises)).where(session_exercises.c.session_id == session_id)
         .group_by(session_sets.c.status)).all())

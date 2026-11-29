@@ -175,23 +175,37 @@
   deprecation warnings remain.
 - Existing services, private settings, migrations and schema were unchanged.
 
-## Issues #23–#27 partial lifecycle implementation
+## Issues #23–#27 lifecycle WIP checkpoint
 
-- Feature branch `feature/23-27-workout-lifecycle` still contains incomplete,
-  uncommitted template/session routes, candidate migration 0006 and tests.
-  Do not treat the branch as ready for review or apply its migration to an
-  existing database. Recovery, role security, contracts, telemetry and broader
-  regression coverage remain incomplete.
-- The #27 Discard commit-time failure is resolved in the unreleased 0006
-  successor: it forces only the three named deferred session constraints
-  immediate inside the protected Discard function. The restricted executor
-  remains limited to function execution; it receives no table-read grant.
-- Disposable PostgreSQL 17 verification passed all 305 tests through 0006,
-  including the restricted-role Discard API call through commit; Alembic
-  reported no drift and removed its disposable server. `git diff --check`
-  passed. The existing browser, development database and observability
-  services were not used.
-- The Discard fix has not been committed or published, and no PR is open.
+- The interrupted implementation was preserved on
+  `feature/23-27-workout-lifecycle` in checkpoint `cb1aa56`, pushed to GitHub,
+  and opened as Draft PR #54. No issue was closed and the PR was not merged.
+- Migration 0006 remains unreleased. The dedicated Discard executor remains
+  execute-only, with no table-read permission. No existing application
+  database, browser environment or observability service was touched.
+- The merged #22 implementation in PR #53 satisfies the #23 dependency. The
+  live issues and the published architecture/contract documents were reviewed.
+- Follow-up work now distinguishes `set_already_completed` and
+  `workout_already_finished`, documents the session-route safe errors in
+  OpenAPI, preserves a committed Finish result as `pending` if optional
+  template recovery is unavailable, and does not misreport unexpected
+  Discard failures as ordinary conflicts.
+- The latest isolated Windows/Docker Desktop run used a fresh disposable
+  PostgreSQL 17 container and passed 324 backend tests through migration 0006;
+  Alembic reported no drift and removed only that test container. Root
+  regression tests passed 22. Three existing Starlette/OpenTelemetry
+  deprecation warnings remain. One earlier full run had a single failure in
+  `test_template_keeps_repeated_exercise_entries_distinct_and_ordered`; the
+  subsequent full run passed.
+- Shared API session/CSRF/ownership behavior, lifecycle transaction and
+  rollback paths, retry behavior, route telemetry correlation/privacy and
+  exporter-failure behavior have synthetic disposable-database coverage.
+- **Release remains blocked:** the shared acceptance wording requires bounded
+  rate limiting, but the repository currently limits OAuth start/link only
+  and defines no approved rate-limit policy for workout APIs. Do not invent a
+  quota or reuse the authentication source window without Product Owner
+  direction. Keep PR #54 Draft and defer independent review/testing until
+  this criterion is resolved.
 
 ## Issue #23 API-07 personal template save/edit
 
@@ -201,14 +215,12 @@
 - Saves validate accessible active exercises, complete kind-specific targets,
   order, optional weight/unit pairs and owner scope atomically. New sets use
   the database's 120-second default; clients cannot override rest intervals.
-- Added API coverage for reps/duration/cardio, missing versus zero weight,
-  incomplete/malformed input and safe ownership, rollback after an injected
-  failure, concurrent stale edits, and unchanged snapshots/performance.
-- Disposable PostgreSQL 17 verification passed 317 tests through 0006 with no
-  Alembic drift; the test server was removed. `git diff --check` passed.
-- All work remains uncommitted on `feature/23-27-workout-lifecycle`; prior
-  #27 Discard changes and other in-progress stories were preserved. No existing
-  database, browser environment or observability service was used.
+- API coverage verifies reps/duration/cardio, missing versus zero weight,
+  incomplete/malformed input, safe ownership, rollback, concurrent stale edits,
+  and unchanged snapshots/performance.
+- This implementation is part of Draft PR #54 and was verified with the
+  complete lifecycle suite recorded above. It is not independently reviewed
+  or ready to merge while the shared rate-limit acceptance is unresolved.
 
 ## Approved #26/#27 architecture handoff
 

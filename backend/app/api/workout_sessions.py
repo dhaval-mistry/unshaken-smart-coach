@@ -1,20 +1,38 @@
 """Authenticated workout session entry points."""
 
-from uuid import UUID
+import logging
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from sqlalchemy.exc import DBAPIError
 
 from app.api.authentication import _csrf, _opaque_cookie, _runtime
-from app.api.errors import error_response
+from app.api.errors import ErrorResponse, error_response
 from app.api.exercises import _profile
 from app.api.lookups import _get_database_resources
 from app.auth.sessions import SESSION_COOKIE
 from app.api.workout_templates import Plan
 
 router = APIRouter(prefix='/api/v1/workout-sessions', tags=['workouts'])
+_LOG = logging.getLogger('app.workout.sessions')
+ERROR_RESPONSES = {
+    401: {'model': ErrorResponse, 'description': 'Authentication is required.'},
+    403: {'model': ErrorResponse, 'description': 'Origin or CSRF validation failed.'},
+    404: {'model': ErrorResponse, 'description': 'The workout or referenced resource is unavailable.'},
+    409: {'model': ErrorResponse, 'description': 'The workout state conflicts with this request.'},
+    422: {'model': ErrorResponse, 'description': 'The request is invalid or confirmation is required.'},
+    500: {'model': ErrorResponse, 'description': 'Unexpected internal failure.'},
+    503: {'model': ErrorResponse, 'description': 'The database or Discard capability is unavailable.'},
+}
+READ_ERROR_RESPONSES = {
+    401: ERROR_RESPONSES[401],
+    404: ERROR_RESPONSES[404],
+    500: ERROR_RESPONSES[500],
+    503: ERROR_RESPONSES[503],
+}
 
 
 class StartWorkout(BaseModel):
@@ -81,7 +99,10 @@ class FinishWorkout(BaseModel):
 async def _write(request, operation):
     """Run an owned session operation with the existing bounded transaction."""
     from app.db.readiness import DatabaseWorkUnavailable
-    from app.db.workout_sessions import NoCompletedSets, UnfinishedSets, WorkoutConflict, WorkoutNotFound
+    from app.db.workout_sessions import (
+        NoCompletedSets, SetAlreadyCompleted, UnfinishedSets, WorkoutAlreadyFinished,
+        WorkoutConflict, WorkoutNotFound,
+    )
     token = _opaque_cookie(request, SESSION_COOKIE)
     _csrf(request, token, _runtime(request).settings.origin)
     try:
@@ -96,6 +117,10 @@ async def _write(request, operation):
         return error_response(request, 409, 'no_completed_sets', 'No sets have been completed.')
     except UnfinishedSets:
         return error_response(request, 409, 'unfinished_sets', 'The workout has unfinished sets.')
+    except SetAlreadyCompleted:
+        return error_response(request, 409, 'set_already_completed', 'The completed set cannot be changed.')
+    except WorkoutAlreadyFinished:
+        return error_response(request, 409, 'workout_already_finished', 'The workout is no longer active.')
     except WorkoutConflict:
         return error_response(request, 409, 'workout_conflict', 'The workout has changed.')
     except ValueError:
@@ -104,7 +129,7 @@ async def _write(request, operation):
         return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
 
 
-@router.get('/active')
+@router.get('/active', responses=READ_ERROR_RESPONSES)
 async def get_active(request: Request):
     """Recover the caller's active workout without exposing another user's ID."""
     from app.db.readiness import DatabaseWorkUnavailable
@@ -122,7 +147,7 @@ async def get_active(request: Request):
         return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
 
 
-@router.post('', status_code=201)
+@router.post('', status_code=201, responses=ERROR_RESPONSES)
 async def start(request: Request, values: StartWorkout):
     """Capture the verified user's initial workout plan atomically."""
     from app.db.readiness import DatabaseWorkUnavailable
@@ -148,7 +173,7 @@ async def start(request: Request, values: StartWorkout):
         raise
 
 
-@router.post('/{session_id}/exercises', status_code=201)
+@router.post('/{session_id}/exercises', status_code=201, responses=ERROR_RESPONSES)
 async def add_exercise(request: Request, session_id: UUID, values: AppendExercise):
     """Append an exercise to the caller's ad-hoc workout."""
     from app.db.workout_sessions import append_exercise
@@ -156,7 +181,7 @@ async def add_exercise(request: Request, session_id: UUID, values: AppendExercis
         c, user, session_id, values.exercise_id, values.position, values.set_count))
 
 
-@router.post('/{session_id}/exercises/{entry_id}/sets', status_code=201)
+@router.post('/{session_id}/exercises/{entry_id}/sets', status_code=201, responses=ERROR_RESPONSES)
 async def add_sets(request: Request, session_id: UUID, entry_id: UUID, values: AppendSets):
     """Add a retry-safe batch of unplanned sets."""
     from app.db.workout_sessions import append_sets
@@ -164,14 +189,14 @@ async def add_sets(request: Request, session_id: UUID, entry_id: UUID, values: A
         c, user, session_id, entry_id, values.client_operation_id, values.set_count)})
 
 
-@router.post('/{session_id}/sets/{set_id}/complete')
+@router.post('/{session_id}/sets/{set_id}/complete', responses=ERROR_RESPONSES)
 async def complete(request: Request, session_id: UUID, set_id: UUID, values: Actuals):
     """Commit or reconcile a completed set without resetting its rest timer."""
     from app.db.workout_sessions import complete_owned_set
     return await _write(request, lambda c, user: complete_owned_set(c, user, session_id, set_id, values))
 
 
-@router.post('/{session_id}/cancel')
+@router.post('/{session_id}/cancel', responses=ERROR_RESPONSES)
 async def cancel(request: Request, session_id: UUID, values: CancelWorkout):
     """Save partial work or invoke the isolated approved discard capability."""
     from app.db.workout_sessions import save_partial, verify_active_owner
@@ -195,17 +220,27 @@ async def cancel(request: Request, session_id: UUID, values: CancelWorkout):
         return {'id': session_id, 'status': 'discarded'}
     except DatabaseWorkUnavailable:
         return error_response(request, 503, 'discard_unavailable', 'Discard is temporarily unavailable.')
-    except Exception:
-        return error_response(request, 409, 'workout_conflict', 'The workout has changed.')
+    except DBAPIError as exc:
+        sqlstate = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
+        if sqlstate == '23514':
+            return error_response(request, 409, 'workout_conflict', 'The workout has changed.')
+        raise
 
 
-@router.post('/{session_id}/finish')
+@router.post('/{session_id}/finish', responses=ERROR_RESPONSES)
 async def finish(request: Request, session_id: UUID, values: FinishWorkout):
     """Commit history before attempting the optional target-plan update."""
     from app.db.workout_sessions import finish_workout, recover_template_update
     result = await _write(request, lambda c, user: finish_workout(c, user, session_id, values))
     if isinstance(result, dict) and result.get('template_update') == 'pending':
-        recovered = await _write(request, lambda c, user: recover_template_update(c, session_id, user))
+        try:
+            recovered = await _write(request, lambda c, user: recover_template_update(c, session_id, user))
+        except DBAPIError:
+            _LOG.warning('workout_template_update_recovery_deferred')
+            return result
+        if isinstance(recovered, Response) and recovered.status_code >= 500:
+            _LOG.warning('workout_template_update_recovery_deferred')
+            return result
         if isinstance(recovered, dict):
             return recovered
     return result
