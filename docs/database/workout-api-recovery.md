@@ -125,3 +125,43 @@ simultaneous completion/Finish/Save and reuse after failure.
 An alternative is granting execution to the normal writer. It reduces connection
 setup but collapses the existing ordinary-writer capability boundary and is not
 recommended. Extending a complete database role hierarchy is unnecessary here.
+
+## Approved D1 commit-time validation correction
+
+The #27 implementation exposed an additional PostgreSQL execution-context
+boundary. On a fresh disposable PostgreSQL 17 database through the draft 0006,
+an execute-only Discard login successfully invokes the definer function but
+COMMIT fails with SQLSTATE 42501, permission denied for table exercises.
+The failure is in public.usc_validate_database(), line 3, its subtype query.
+The queued constraint triggers usc_deferred_session_sets,
+usc_deferred_session_exercises and usc_deferred_workout_sessions are initially
+deferred. After the function returns, their validation runs under the caller's
+identity, which correctly has no table SELECT. The transaction rolls back and
+preserves the draft. This is not a missing table grant to the login.
+
+The owner-approved successor correction replaces the Discard function with the same
+qualified deletion, confirmation/owner/status checks and gate restoration,
+and forces precisely those three public-schema constraint names IMMEDIATE
+after deleting the parent and before returning from the SECURITY DEFINER body.
+This validates the resulting database while the function's trusted identity
+is active. Do not use SET CONSTRAINTS ALL, disable triggers, skip validation,
+change ordinary writers' checks or grant table access to the executor. Leave
+the named constraints immediate for the rest of this one-operation transaction;
+the transaction commits immediately and the setting is transaction-scoped.
+
+In the disposable check, the scoped flush allowed call plus COMMIT to succeed.
+The parent disappeared only on success, while the baseline failed commit kept
+it. The executor's SELECT privilege on exercises stayed false. The correction
+changes no application role or function owner and preserves PUBLIC revocation.
+Existing 0001–0005 remain frozen. Place the replacement in the currently
+unreleased successor only while its migration is still draft, or a new successor
+if that revision has already shipped. Downgrade restores the prior function
+definition transactionally under the existing disposable-only policy.
+
+Before merge, add PostgreSQL tests for the dedicated execute-only login's actual
+COMMIT with completed and pending draft sets, explicit outer rollback, failure
+inside validation, independent unrelated invalid writes, wrong owner, missing
+confirmation and terminal protection. Verify pool reuse and no remaining gate,
+PUBLIC/writer execution denial, unchanged SELECT/DML privileges and temp-schema
+shadowing resistance. Test statement success separately from transaction success.
+The owner approved this narrowly scoped definer validation-timing change on 2026-11-28. The dedicated execute-only role and all product approvals remain intact.

@@ -1,5 +1,19 @@
 # Task state
 
+## PR #54 review correction checkpoint
+
+- Documented success responses for workout session operations and updated the
+  workout API implementation status. Added correlated, bounded workout
+  operation and database spans and counters with SDK parentage checks.
+- Unavailable target-plan exercises now return the same 404 for foreign and
+  unknown IDs before committing history. Targeted tests verify both paths.
+- Frozen partial-save semantics retain pending status with a null update
+  choice on cancelled template-backed sessions; recovery only applies to
+  completed sessions. Regression coverage verifies no candidate is created.
+- Windows disposable PostgreSQL 17 verification passed 326 tests through 0006
+  with no Alembic drift; the isolated test server was removed. Three upstream
+  deprecation warnings remain. Independent review and testing are pending.
+
 ## Latest completed milestone
 
 - Implemented issue #46 on feature/46-auth-storage. Revision 0004 adds
@@ -175,6 +189,72 @@
   deprecation warnings remain.
 - Existing services, private settings, migrations and schema were unchanged.
 
+## Issues #23–#27 lifecycle WIP checkpoint
+
+- The interrupted implementation was preserved on
+  `feature/23-27-workout-lifecycle` in checkpoint `cb1aa56`, pushed to GitHub,
+  and opened as Draft PR #54. No issue was closed and the PR was not merged.
+- Migration 0006 remains unreleased. The dedicated Discard executor remains
+  execute-only, with no table-read permission. No existing application
+  database, browser environment or observability service was touched.
+- The merged #22 implementation in PR #53 satisfies the #23 dependency. The
+  live issues and the published architecture/contract documents were reviewed.
+- Follow-up work now distinguishes `set_already_completed` and
+  `workout_already_finished`, documents the session-route safe errors in
+  OpenAPI, preserves a committed Finish result as `pending` if optional
+  template recovery is unavailable, and does not misreport unexpected
+  Discard failures as ordinary conflicts.
+- The latest isolated Windows/Docker Desktop run used a fresh disposable
+  PostgreSQL 17 container and passed 324 backend tests through migration 0006;
+  Alembic reported no drift and removed only that test container. Root
+  regression tests passed 22. Three existing Starlette/OpenTelemetry
+  deprecation warnings remain. One earlier full run had a single failure in
+  `test_template_keeps_repeated_exercise_entries_distinct_and_ordered`; the
+  subsequent full run passed.
+- Shared API session/CSRF/ownership behavior, lifecycle transaction and
+  rollback paths, retry behavior, route telemetry correlation/privacy and
+  exporter-failure behavior have synthetic disposable-database coverage.
+- **Rate-limit interpretation resolved:** the Product Owner confirmed the
+  existing bounded OAuth source-window admission satisfies the shared
+  acceptance criterion; no workout-specific limiter or new quota is required.
+  The existing five-minute window allows at most 10 attempts per source for
+  authentication start/link. No code change was made for this decision.
+
+## Issue #23 API-07 personal template save/edit
+
+- Implemented authenticated complete-plan `POST /api/v1/workout-templates`
+  and version-checked `PUT /api/v1/workout-templates/{template_id}` using the
+  already merged #22 exercise-creation dependency and existing database guards.
+- Saves validate accessible active exercises, complete kind-specific targets,
+  order, optional weight/unit pairs and owner scope atomically. New sets use
+  the database's 120-second default; clients cannot override rest intervals.
+- API coverage verifies reps/duration/cardio, missing versus zero weight,
+  incomplete/malformed input, safe ownership, rollback, concurrent stale edits,
+  and unchanged snapshots/performance.
+- This implementation is part of Draft PR #54 and was verified with the
+  complete lifecycle suite recorded above.
+
+## Issues #24–#27 workout lifecycle completion
+
+- #24 template-backed/ad-hoc start, independent snapshots, owner-scoped active
+  additions, one-active-workout enforcement, retry/concurrency behavior and
+  terminal-state guards are implemented and covered by the disposable suite.
+- #25 kind-specific actual validation, atomic/idempotent set completion,
+  completion/rest event handling and retry recovery are implemented and covered.
+- #27 Save Partial and confirmed Discard preserve the approved history,
+  ownership, transaction and least-privilege boundaries; rollback and terminal
+  serialization paths are covered.
+- #26 full/partial Finish, explicit target-plan template updates, stale-version
+  handling and optional-update recovery are implemented. A recovery outage does
+  not roll back completed workout history.
+- Shared session, CSRF/Origin, safe-error, telemetry privacy/correlation,
+  exporter-failure, rollback and OpenAPI behavior are covered by the latest
+  disposable PostgreSQL 17 run: 324 backend tests passed with no Alembic drift;
+  root regression suite passed 22.
+- With the Product Owner's rate-limit interpretation recorded above, Developer
+  acceptance is complete. PR #54 is ready for independent Code Reviewer and
+  Tester verification; it remains unmerged and no issues were closed.
+
 ## Approved #26/#27 architecture handoff
 
 - Owner approved the durable optional-template candidate/recovery successor and
@@ -184,3 +264,15 @@
 - Preserve migrations 0001-0005, existing PostgreSQL data and running services.
   Administrator grants/migrations on existing targets require separate rollout
   authorization; use disposable PostgreSQL 17 for implementation verification.
+
+## PR #54 independent review and test handoff
+
+- Implementation commit 8b0c3be addresses OpenAPI success and active recovery
+  schemas, workout operation/database spans, foreign-exercise safe errors and
+  the documented cancelled partial-save status. No migration was added.
+- Code Reviewer cleared the corrected implementation at 8b0c3be and posted
+  an independent conclusion on PR #54.
+- Tester independently passed 326 backend tests on disposable PostgreSQL 17,
+  migration 0006 with no Alembic drift, and 22 root regression tests. The
+  disposable database was removed. Native Linux host verification is deferred.
+- PR #54 awaits owner merge approval. Issues #23-#27 remain open.

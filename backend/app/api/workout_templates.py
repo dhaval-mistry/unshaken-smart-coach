@@ -1,0 +1,140 @@
+"""Authenticated complete-plan template creation and replacement."""
+
+import time
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_core import PydanticCustomError
+
+from app.api.authentication import _csrf, _opaque_cookie, _runtime
+from app.api.errors import ErrorResponse, error_response
+from app.api.exercises import _profile
+from app.api.lookups import _get_database_resources
+from app.auth.sessions import SESSION_COOKIE
+from app.telemetry import operation_span, record_operation
+
+router = APIRouter(prefix='/api/v1/workout-templates', tags=['workouts'])
+ERROR_RESPONSES = {
+    401: {'model': ErrorResponse, 'description': 'Authentication is required.'},
+    403: {'model': ErrorResponse, 'description': 'Origin or CSRF validation failed.'},
+    404: {'model': ErrorResponse, 'description': 'Template or exercise is unavailable.'},
+    409: {'model': ErrorResponse, 'description': 'The template version is stale.'},
+    422: {'model': ErrorResponse, 'description': 'Incomplete template or invalid request.'},
+    500: {'model': ErrorResponse, 'description': 'Unexpected internal failure.'},
+    503: {'model': ErrorResponse, 'description': 'Database is unavailable.'},
+}
+
+
+class Target(BaseModel):
+    """One explicitly numbered target set."""
+    model_config = ConfigDict(extra='forbid')
+    set_number: int = Field(gt=0)
+    target_reps: int | None = Field(default=None, gt=0)
+    target_duration_seconds: int | None = Field(default=None, gt=0)
+    target_distance_meters: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=3)
+    suggested_weight: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=3)
+    weight_unit: Literal['kg', 'lb'] | None = None
+
+
+class TemplateEntry(BaseModel):
+    """An ordered exercise with at least one target set."""
+    model_config = ConfigDict(extra='forbid')
+    exercise_id: UUID
+    position: int = Field(gt=0)
+    sets: list[Target] = Field(min_length=1, max_length=100)
+
+
+class Plan(BaseModel):
+    """A bounded complete personal workout plan."""
+    model_config = ConfigDict(extra='forbid')
+    name: str = Field(min_length=1, max_length=150)
+    exercises: list[TemplateEntry] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode='before')
+    @classmethod
+    def require_complete_plan(cls, value):
+        """Classify absent plan content separately from malformed input."""
+        if not isinstance(value, dict):
+            return value
+        if set(value) - set(cls.model_fields):
+            return value
+        name = value.get('name')
+        exercises = value.get('exercises')
+        if name is None or (isinstance(name, str) and not name.strip()):
+            raise PydanticCustomError('incomplete_template', 'Template name is required.')
+        if exercises is None or exercises == []:
+            raise PydanticCustomError('incomplete_template', 'At least one exercise is required.')
+        if isinstance(exercises, list):
+            for entry in exercises:
+                if isinstance(entry, dict) and (entry.get('sets') is None or entry.get('sets') == []):
+                    raise PydanticCustomError('incomplete_template', 'Each exercise requires at least one set.')
+        return value
+
+    @field_validator('name', mode='before')
+    @classmethod
+    def trim_name(cls, value):
+        """Apply the database's name whitespace rule before validation."""
+        return value.strip() if isinstance(value, str) else value
+
+
+class Replacement(Plan):
+    """A plan carrying the version observed by the editor."""
+    expected_version: int = Field(gt=0)
+
+
+class TemplateResult(BaseModel):
+    """Public acknowledgement after a complete template transaction commits."""
+    id: UUID
+    version: int = Field(gt=0)
+    exercise_count: int = Field(gt=0)
+
+
+async def _save(request, plan, template_id=None):
+    """Authenticate and persist a plan through the bounded database executor."""
+    from app.db.readiness import DatabaseWorkUnavailable
+    from app.db.workout_templates import (
+        TemplateConflict, TemplateIncomplete, TemplateInvalid, TemplateNotFound, save_template,
+    )
+    token = _opaque_cookie(request, SESSION_COOKIE)
+    _csrf(request, token, _runtime(request).settings.origin)
+    started = time.monotonic()
+    outcome = 'error'
+    with operation_span('workout.template.save'):
+        try:
+            def write(connection):
+                """Resolve identity in the same transaction as the template write."""
+                with operation_span('workout.database'):
+                    user = _profile(connection, token)
+                    return save_template(connection, user['id'], plan, template_id)
+            result = await _get_database_resources(request.app).execute(write, write=True)
+            outcome = 'success'
+            return result
+        except TemplateNotFound:
+            return error_response(request, 404, 'not_found', 'The requested resource was not found.')
+        except TemplateConflict:
+            return error_response(request, 409, 'version_conflict', 'The template has changed.')
+        except TemplateIncomplete:
+            return error_response(request, 422, 'incomplete_template', 'Complete the template before saving.')
+        except TemplateInvalid:
+            return error_response(request, 422, 'invalid_request', 'The request is invalid.')
+        except DatabaseWorkUnavailable:
+            return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
+        except HTTPException:
+            raise
+        finally:
+            record_operation('workout.template.save', outcome, time.monotonic() - started)
+
+
+@router.post('', status_code=201, response_model=TemplateResult, responses=ERROR_RESPONSES)
+async def create_template(request: Request, plan: Plan):
+    """Create a complete personal template."""
+    return await _save(request, plan)
+
+
+@router.put('/{template_id}', response_model=TemplateResult, responses=ERROR_RESPONSES)
+async def replace_template(request: Request, template_id: UUID, plan: Replacement):
+    """Replace a personal template only if its version is current."""
+    return await _save(request, plan, template_id)

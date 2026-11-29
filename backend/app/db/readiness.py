@@ -204,7 +204,7 @@ class DatabaseWorkUnavailable(Exception):
 class DatabaseReadiness:
     """Own the API's single bounded engine, pool, executor, and shutdown."""
 
-    def __init__(self, url: URL | None, *, clock=time.monotonic) -> None:
+    def __init__(self, url: URL | None, *, clock=time.monotonic, pool_size=POOL_SIZE) -> None:
         self._clock = clock
         self._executor = _BoundedExecutor()
         self._controllers_lock = threading.Lock()
@@ -212,7 +212,7 @@ class DatabaseReadiness:
         self._state_lock = threading.Lock()
         self._last_logged_state: ReadinessState | None = None
         self._closed = False
-        self._engine = self._create_engine(url) if url is not None else None
+        self._engine = self._create_engine(url, pool_size=pool_size) if url is not None else None
 
     @classmethod
     def from_environment(cls) -> DatabaseReadiness:
@@ -224,12 +224,12 @@ class DatabaseReadiness:
         return cls(url)
 
     @staticmethod
-    def _create_engine(url: URL) -> Engine:
+    def _create_engine(url: URL, *, pool_size=POOL_SIZE) -> Engine:
         """Create one fail-fast read-only pool without opening a connection."""
         return sa.create_engine(
             url,
             hide_parameters=True,
-            pool_size=POOL_SIZE,
+            pool_size=pool_size,
             max_overflow=0,
             pool_timeout=POOL_TIMEOUT_SECONDS,
             connect_args={

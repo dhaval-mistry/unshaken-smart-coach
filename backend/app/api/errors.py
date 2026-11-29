@@ -99,6 +99,10 @@ async def invalid_request(request: Request, _exc: RequestValidationError) -> JSO
     FastAPI's default 422 includes the submitted values, so the validation
     details in `_exc` are intentionally ignored.
     """
+    if any(error.get("type") == "incomplete_template" for error in _exc.errors()):
+        return error_response(
+            request, 422, "incomplete_template", "Complete the template before saving."
+        )
     return error_response(
         request, 422, "invalid_request", "The request contains unsupported input."
     )

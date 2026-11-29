@@ -23,7 +23,7 @@ class AuthAccessFilter(logging.Filter):
         args = record.args
         return not (
             isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str)
-            and args[2].split("?", 1)[0].startswith(("/api/v1/auth/", "/api/v1/exercises", "/api/v1/provider-exercises"))
+            and args[2].split("?", 1)[0].startswith(("/api/v1/auth/", "/api/v1/exercises", "/api/v1/provider-exercises", "/api/v1/workout-templates", "/api/v1/workout-sessions"))
         )
 
 
