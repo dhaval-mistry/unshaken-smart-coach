@@ -10,6 +10,7 @@ from app.api.errors import register_error_handlers
 from app.api.health import router as health_router, shutdown_database_readiness
 from app.api.lookups import router as lookups_router
 from app.api.exercises import router as exercises_router
+from app.api.exercises import provider_router
 from app.api.middleware import request_context
 from app.telemetry import initialize, shutdown
 
@@ -79,3 +80,4 @@ app.include_router(lookups_router)
 
 app.include_router(authentication_router)
 app.include_router(exercises_router)
+app.include_router(provider_router)

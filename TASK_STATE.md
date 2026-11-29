@@ -124,5 +124,41 @@
 - Final disposable PostgreSQL 17 suite passed 288 tests through migration 0005
   with no Alembic drift. Root regression suite passed 22 tests; agent-definition
   and whitespace checks passed. Three upstream deprecation warnings remain.
-- The local docs/api/workouts.md proposal is unrelated and must remain uncommitted.
+- That milestone excluded the pending workout proposal; the later owner approval
+  below now authorizes publishing its reconciled documentation.
 - Live vendor/Grafana evidence and native Linux host verification are not claimed.
+
+## Owner-approved API delivery reconciliation
+
+- Owner approved #21-#29 on 2026-11-28. Canonical record:
+  docs/architecture/api-delivery-decisions.md. Exercise and workout contracts
+  reconcile the attached approval, superseding older proposed exclusions.
+- #21/#22 start independently with synthetic provider data and existing Google
+  sessions. Minimal real provider ID/name retention remains subject to actual
+  rights; it does not block synthetic/local exercise and workout delivery.
+- #28/#29 can start against fixtures; integrate with the completed lifecycle.
+  #23 follows #22, then #24, then #25/#27, then #26.
+- #24 ad-hoc capture/additions fit existing guards only without post-start
+  target snapshots. Narrow durable optional-update candidate
+  storage requires reviewed successor design/implementation, never frozen edits.
+- #26 partial Finish reuses cancelled/Save Partial state; no partial template
+  update. Full Finish defaults to no update, personal-source Yes takes explicit
+  complete targets and version. Discard remains a privileged backend capability.
+- Architecture reconciliation is documentation only; Developer/Reviewer/Tester
+  and database rollout follow their separately authorized scope.
+
+## PR #53 approved provider-reference extension
+
+- Retained the #22 implementation and extended #21 with a server-owned replaceable
+  provider search/resolve adapter and POST /api/v1/provider-exercises.
+- Synthetic providers exercise atomic ID/name-only selection, concurrent UUID
+  reuse, classification conflicts, rollback, offline stored access, and session
+  revocation during lookup. All optional provider payload columns remain NULL.
+- Real ExerciseDB retention remains denied before any detail lookup. No client
+  parameter or environment flag grants retention rights.
+- Existing schema supports the contract; migrations 0001-0005 remain unchanged.
+- Published reconciliation now includes the owner's approved #21-#29 documents;
+  runtime implementation in this PR remains limited to #21/#22.
+- Windows disposable PostgreSQL 17 verification passed all 295 tests through
+  0005 with no drift; the runner removed its container. Root 22 tests, agent
+  definitions and whitespace checks passed. Three upstream warnings remain.

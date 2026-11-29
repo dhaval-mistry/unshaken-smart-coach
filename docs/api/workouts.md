@@ -1,28 +1,16 @@
-# Workout API design for review
+# Workout API design
 
-**Status: proposed technical contracts; not implemented.** The owner's product
-rules below remain approved. Paths, JSON names, safe error codes, response
-bounds and recommendations are proposals for review, not implementation
-authorization. PR #34 merged this design into main at `5a10833`, but current
-application behavior still has only the liveness API and database revisions
-`0001_database_foundation`/`0002_master_records`. Closed PR #33 did not deliver
-an accepted #30 migration.
-
-Decision provenance matters here: the owner-authored
-[PR #33 description](https://github.com/dhaval-mistry/unshaken-smart-coach/pull/33)
-records the later approval that every saved template exercise has at least one
-valid set on creation and update. PR #33 was closed without merge, so none of
-its implementation or test claims are accepted baseline behavior. Open issues
-#23, #24, #25 and #30 now record the approved minimum-set rule. The owner also
-approved D1/D2 on 2026-11-11 and D8's original authentication design on
-2026-11-26. D3–D7 and D9 remain explicit later-story gates where applicable.
-
+**Status: owner-approved contracts for #23–#29; implementation pending.**
+The [approved delivery record](../architecture/api-delivery-decisions.md) records
+the owner's 2026-11-28 decisions and supersedes old proposal/exclusion language.
+Google authentication and migrations 0001–0005 are implemented. Preserve
+existing snapshots, D1/D2 guards, ownership and historical data.
 Use [shared HTTP/access/deadline rules](foundation.md), the
 [exercise contracts](exercises.md) and [database design](../database/design.md).
 All examples use synthetic UUIDs. Every route below requires verified
 Google identity and owner checks; no request user ID grants access.
 The [approved authentication design](../architecture/authentication.md) supplies
-D8's session/linking contract; the implementation prerequisite is still unmet.
+the implemented Google session boundary. Apple and linking remain disabled.
 
 ## Approved workflow
 
@@ -36,14 +24,11 @@ Starting captures a complete immutable plan, using an allowed personal or sample
 source. At most one workout per user may be active. Completing a pending set
 records actuals and starts rest once. Targets are never assumed actuals.
 
-At normal Finish ask once whether to update the source. No leaves it unchanged;
-Yes updates the user's personal source or creates a personal copy of a sample.
-Completed history survives optional-update failure. Exact mapping is D3 below.
+At normal Finish save history without updating the template by default. An explicit Yes requires a complete validated target candidate and version check. Optional update failure never loses completed history.
 
 Cancel offers confirmed Discard (including completed draft work) or Save
 (retain completed work and cancel pending sets). Retained terminal history
-cannot later be discarded or rewritten. Template updates after partial Save
-are not implicitly approved.
+cannot later be discarded or rewritten. Partial Save never updates a template.
 
 ```mermaid
 flowchart LR
@@ -59,13 +44,16 @@ flowchart LR
     Cancel -->|Discard| Gone["Active draft removed"]
 ```
 
-## Proposed route map
+## Approved route map
 
 | Issue/action | Method and path | Success |
 |---|---|---|
 | #23 create template | `POST /api/v1/workout-templates` | `201` identity/version |
 | #23 replace personal plan | `PUT /api/v1/workout-templates/{template_id}` | `200` next version |
-| #24 start from template | `POST /api/v1/workout-sessions` | `201` active session identity |
+| #24 template or ad-hoc start | `POST /api/v1/workout-sessions` | `201` active session identity |
+| #24 recover active progress | `GET /api/v1/workout-sessions/active` | `200` own active snapshot/progress |
+| #24 append ad-hoc exercise | `POST /api/v1/workout-sessions/{session_id}/exercises` | `201` captured exercise and pending sets |
+| #24 append ad-hoc sets | `POST /api/v1/workout-sessions/{session_id}/exercises/{session_exercise_id}/sets` | `201` pending sets |
 | #25 complete pending set | `POST /api/v1/workout-sessions/{session_id}/sets/{set_id}/complete` | `200` stored actuals/events |
 | #26 Finish and choose | `POST /api/v1/workout-sessions/{session_id}/finish` | `200` durable completion/update outcome |
 | #27 cancel | `POST /api/v1/workout-sessions/{session_id}/cancel` | `200` partial history or JSON discard acknowledgement |
@@ -73,15 +61,12 @@ flowchart LR
 | #28 inspect retained workout | `GET /api/v1/workout-history/{session_id}` | `200` captured plan/actual history |
 | #29 prior exercise performance | `GET /api/v1/exercises/{original_exercise_id}/performances` | `200` own original-identity occurrences, subject to D6 |
 
-Use a JSON discard acknowledgement rather than a bodyless `204` to preserve the
-shared application JSON-response contract. This changes the earlier proposed
-transport response, not the approved Discard outcome; review it under D5.
-The server-generated request ID is correlation metadata, not a mutation
+Use a JSON discard acknowledgement (200). A repeated request after deletion uses safe 404. The server-generated request ID is correlation metadata, not a mutation
 idempotency key. Unknown fields/methods use the shared envelope.
 
 ## Save a complete template
 
-#23 proposed timed-set request:
+#23 timed-set request:
 
 ```json
 {
@@ -96,7 +81,7 @@ idempotency key. Unknown fields/methods use the shared envelope.
 }
 ```
 
-Proposed `201` response:
+`201` response:
 
 ```json
 {"id":"22222222-2222-4222-8222-222222222222","version":1,"exercise_count":1}
@@ -109,7 +94,7 @@ explicit unique positive exercise positions/set numbers, kind-compatible
 positive targets, and optional weight/unit pairs. Preserve repeated exercises
 as distinct ordered entries; do not de-duplicate by name or catalog ID.
 
-The proposed edit uses the same full candidate plus `expected_version`.
+The edit uses the same full candidate plus `expected_version`.
 Lock/check ownership and version inside the write transaction, then replace
 children and advance version once. A stale candidate returns
 `409 version_conflict` without overwriting the current plan. Temporary missing
@@ -118,7 +103,7 @@ must be complete; a deferred database guard protects direct writers too.
 Any failure restores the full previous plan/version. Do not silently save a
 partially valid subset.
 
-Proposed incomplete client edits remain unsaved client state, not implemented
+Incomplete client edits remain unsaved client state, not implemented
 stored drafts. A future server-draft feature would need an explicitly reviewed
 draft/published model. No such state/table is approved here.
 
@@ -143,7 +128,7 @@ Template edits never change snapshots or actuals of existing sessions.
 {"template_id":"22222222-2222-4222-8222-222222222222"}
 ```
 
-Proposed `201` response:
+`201` response:
 
 ```json
 {"id":"33333333-3333-4333-8333-333333333333","status":"in_progress"}
@@ -163,14 +148,42 @@ arbitrates concurrent starts: one succeeds, the other returns
 `409 active_workout_exists`, without partial children. Other users proceed
 independently. The response must not reveal the other workout's details.
 
-No generic auto-retry of Start after an uncertain commit: a future explicit
-idempotency/reconciliation contract is required before promising identical
-replay results. Ad hoc start, mid-workout additions/reordering/removal and
-save-as-template are excluded from #24.
+For Start, an existing active session returns 409 active_workout_exists; include
+only the caller's active-session ID for reconciliation. Never auto-retry after
+uncertain commit. Add GET /api/v1/workout-sessions/active for the caller's active
+snapshot/current progress (200 or safe 404) so refresh/reconnect recovers committed
+work without starting again.
 
+Without a template, accept {"name":"Personal workout"} instead of template_id.
+Require exactly one start mode and a trimmed 1–150 character name in ad-hoc mode.
+Create an active session with all source fields null, update status not_applicable,
+and a sealed empty starting-plan snapshot. Enforce the same active-session lock.
+The empty draft can be continued or discarded; Finish requires completed work.
+
+Append exercises only to owned active ad-hoc sessions through
+POST /api/v1/workout-sessions/{session_id}/exercises with exercise_id, positive
+position and set_count (1–100). Capture the accessible exercise kind/classification
+and create pending unperformed sets with 120-second rest. Append additional sets
+with POST /api/v1/workout-sessions/{session_id}/exercises/{session_exercise_id}/sets
+and set_count (1–100). The server allocates monotonically increasing positions
+and set numbers while locking the parent; reject a supplied stale position with 409.
+Return 201 with the resulting entry/set IDs and order; no targets or actuals
+are supplied on append. Later completion supplies actual values through #25.
+Retry after uncertain append reconciles through GET active; a duplicate intended
+position fails rather than silently adding another exercise. For extra-set
+batches require client_operation_id UUID scoped to session/entry, and return
+existing batch when retried with the identical count; changed count is 409.
+
+The current schema supports source-free sessions and post-start additions.
+All appended sets have was_in_starting_plan=false and no source or target fields,
+as required by ck_session_sets_16. Do not rewrite the sealed empty starting
+snapshot. History combines that original capture with retained additions.
+Derive appended set UUIDs deterministically from the owned session entry, client_operation_id and ordinal. Replayed IDs recover the same batch; a count mismatch conflicts. This avoids a new replay table.
+No template-backed additions, removals, reorder, correction or save-as-template
+is added by this scope.
 ## Complete a set once
 
-#25 proposed reps request:
+#25 reps request:
 
 ```json
 {"actual_reps":10,"actual_weight":"0.000","weight_unit":"kg"}
@@ -188,12 +201,11 @@ recording actuals, `completed_at` and `rest_started_at` using one server event
 time. Capture/use the set's existing rest interval; no timer reset or new
 user-wide default is added.
 
-Proposed response returns stored set ID/status, actual measurement fields
+The response returns stored set ID/status, actual measurement fields
 (including explicit NULL for absent optional values), event timestamps and rest
 seconds. A same-result duplicate can return the stored result without writing;
 a conflicting resubmission returns `409 set_already_completed`, also without
-rewriting actuals or restarting rest. This duplicate-response choice is proposed;
-the approved invariant is first committed performance/event preservation.
+rewriting actuals or restarting rest. The first committed performance and event are preserved.
 Unknown/foreign IDs return safe `404`; inactive/terminal sessions return
 `409 workout_already_finished` after ownership is established.
 
@@ -203,46 +215,40 @@ authentication implementation.
 
 ## Finish and optional template update
 
-#26 proposed request:
+#26 request:
 
 ```json
 {"update_template":false}
 ```
 
-The explicit Boolean is required for a template-backed session; absence is not
-an implicit No. Verify ownership and active status, serialize with set
+Missing update_template means false. Reject a target candidate unless update_template=true. Partial Finish uses mode=save_partial and update_template=false. A personal-template Yes carries expected_version and a complete target_plan using #23 shape. Verify ownership and active status, serialize with set
 completion/cancellation, then commit terminal status, server finish time,
 recorded choice and completed history **before** attempting any optional
 template write. Preserve starting plan, source identity/version and actuals.
 
-No leaves source data and version unchanged. Yes on a personal source targets
-that same owned personal template. Yes on a sample creates one personal copy,
-never modifies the shared sample. A deleted/stale/inaccessible source produces
+No leaves source data and version unchanged. Yes is available only for a personal-template source and targets that same owned template. Sample-backed and ad-hoc Finish use no update in this phase. A deleted/stale/inaccessible source produces
 a safe update conflict, not a recreated source or loss of workout history.
 
-Proposed response exposes `status: "completed"` and the recorded
+The response exposes `status: "completed"` and the recorded
 `template_update` outcome (`declined`, `pending`, `applied` or `conflict`),
 not an error claiming the workout failed when only its optional update failed.
 The optional transaction validates captured source version/ownership and the
 complete resulting plan before any template change. Return the already recorded
-result for a repeated Finish; never create duplicate history or a second sample
-copy, change the saved answer, or reinterpret late actuals.
+result for a repeated Finish; never create duplicate history, change the saved answer, or reinterpret late actuals.
 
-**Implementation gate D3:** the owner's Yes/No description does not decide
-whether template targets copy actual performed values or separately edited
-planned values. Example: start 3×10, perform 12/10/8. Does Yes save 12/10/8 or
-the edited planned targets? Removed/skipped/added rows, blank weight handling,
-unit changes, duplicate-copy prevention and retry/expiry rules must be explicit.
-Recommendation for review: use an explicit complete proposed template candidate,
-show it before confirmation, preserve optional missing weights without inventing
-values, and reject stale sources rather than silently overwriting them. This is
-a proposal, not an approved field mapping or new endpoint.
+D3 is approved: only the explicit complete target_plan changes future targets.
+Actual performance is never copied implicitly. Preserve missing/zero weights and
+units. Reject stale source updates while retaining finished history. Resolve the
+validated candidate once with the recorded answer; retries cannot change it.
+If the process fails between finished-history commit and optional update, expose
+pending outcome and reconcile using the same candidate. Durable candidate/replay
+storage needs a narrow reviewed successor migration; do not add runtime guesses.
 
-D9 also asks how normal Finish handles remaining pending sets. Recommendation:
-reject with `409 unfinished_sets` until they are completed or handled by a
-separately approved action; do not silently treat them as completed/cancelled.
-Do not implement an affected Finish/update branch before these decisions.
-
+Normal mode=complete requires at least one set and every current set completed,
+otherwise 409 unfinished_sets. mode=save_partial requires at least one completed
+set, retains completed/skipped work and cancels pending sets through the exact
+#27 transaction. Its stored status is cancelled and response outcome saved_partial;
+it is not a second history state or new schema enum. Source updates are false.
 ## Cancel with Save or Discard
 
 #27 must communicate: **Discard deletes this active workout, including sets
@@ -255,7 +261,7 @@ Save request:
 {"action":"save"}
 ```
 
-Proposed `200` result:
+`200` result:
 
 ```json
 {
@@ -280,7 +286,7 @@ Discard request:
 {"action":"discard","confirm_discard_completed_work":true}
 ```
 
-Proposed `200` acknowledgement:
+`200` acknowledgement:
 
 ```json
 {"id":"33333333-3333-4333-8333-333333333333","status":"discarded"}
@@ -300,12 +306,9 @@ approved trusted backend invoker. API auth derives the owner independently.
 `422 confirmation_required` rejects missing/false confirmation, `404` hides
 unknown/foreign sessions, and `409 workout_already_finished` rejects an owned
 terminal session. Repeated Save cannot reopen or change retained values.
-D5 proposes a safe `404` after successful Discard when the row is absent,
-rather than adding a new tombstone table; approve the replay contract first.
-D4 still decides whether Save is offered/accepted with zero completed sets.
-The schema can represent that case without deciding the product/UI behavior.
-No template update is implicitly offered by partial Save.
-
+A repeat Discard uses safe 404 after successful deletion. Save needs at least one
+completed set, otherwise 409 no_completed_sets. Repeated Save returns the already
+saved partial outcome without rewriting it. Partial Save never updates a template.
 ## Read saved history
 
 #28 reads only the verified user's retained completed/cancelled sessions.
@@ -326,12 +329,8 @@ provider data. Preserve decimal values and kg/lb exactly; no inferred actuals,
 unit conversion or mutable previous-weight copy. Reads do not touch timestamps,
 repair data, or trigger template updates.
 
-List ordering/result-size/pagination is not settled by #28. A proposed contract
-for review is explicit bounded page size (1–100) with an opaque cursor over
-(finished_at, id), ordered newest first. This is a technical proposal, not an
-approved pagination default or additional filtering scope. Agree it before
-implementing an unbounded history query or silently truncating results.
-
+Order by (finished_at,id) descending with validated opaque cursor, default 20,
+maximum 100. Include completed and saved-partial statuses explicitly.
 ## Read previous performance
 
 #29 uses `original_exercise_id` to search the user's retained snapshots across
@@ -345,14 +344,11 @@ optional recorded weight/unit and event times. A missing performance can return
 `200 {"items":[]}` without revealing another user's records. Do not require a
 current catalog row to exist merely to read owned retained history.
 
-**Gate D6:** repeated-exercise/set grouping, result count/order/latest definition
-and completed sets from partial sessions remain open. Recommended first contract
-for review: bounded raw occurrences with explicit captured IDs/status/times;
-do not label one result a matched suggestion until its rule is approved.
-No cross-user comparison, actual/target comparison, unit conversion or AI
-recommendation is introduced. The API is read-only and needs no additional
-performance-cache table.
-
+Return completed set occurrences only from completed or saved-partial sessions,
+ordered by (completed_at,set_id) descending with cursor/default 20/max 100.
+Match the captured original internal exercise UUID even after its live FK is
+removed. Include original set order and session/date for client grouping.
+No matching suggestions, target adjustment, conversion or AI is introduced.
 ## Transaction, error and validation obligations
 
 Use one backend database access boundary and consistent operation locking.
@@ -385,31 +381,17 @@ delivery. These checks are requirements, not tests run by this design revision.
 
 ## Owner decisions and approval checklist
 
-Approved minimum-one-set, measurement/weight rules, one-active/history rules and
-high-level Finish/Cancel choices are retained; do not ask for them again. The
-owner explicitly approved D1/D2 in the Solution Architect follow-up on
-2026-11-11. Those approvals close issue #30's architecture gates, so #30 can be
-marked Ready for a separately requested Developer; they do not implement or
-authorize applying a migration.
+The [owner decision record](../architecture/api-delivery-decisions.md) approves
+D3–D7/D9 for the stated scope. D1/D2 remain intact. Provider licenses constrain
+real retained fields, never synthetic or local workout development.
 
-| Approved ID | Recorded constraint |
-|---|---|
-| D1 / #30 discard | Install at most one narrowly scoped database operation for an explicitly confirmed, owner-matched `in_progress` draft. If it uses `SECURITY DEFINER`, fix the safe search path, schema-qualify dependencies, revoke PUBLIC in the migration transaction and keep execution with the migration/function owner until a separately approved least-privilege backend role exists. Caller IDs, Booleans, GUCs and `SET ROLE` never authenticate or bypass history protection. Foreign, unknown, unconfirmed and terminal targets remain unchanged; retained history is never deletable through this capability. |
-| D2 / #30, future catalog edit | Reject an effective-kind change while any saved live template references the exercise. Every live reference must first be explicitly removed or replaced through a complete valid template update; creating a new exercise is preferred. Never convert targets/units or rewrite captured sessions/history. A compatible change to an unreferenced exercise requires a separately authorized edit/admin workflow. This adds no edit API, provider remapping or Assisted Bodyweight rule. |
-| D8 / all private APIs | The [approved authentication design](../architecture/authentication.md) uses Google sign-in, secure cookie sessions and explicit name/unit onboarding. Additional providers and account linking are deferred. Implementation/migration and provider setup remain prerequisites; unlinking, recovery, account merging and erasure are separate scope. |
+Use the shared telemetry, request correlation and useful commenting standards
+in the exercise contract for every route here. Test positive/negative fields,
+ownership, concurrent edits/starts/completion, retries, rollback, saved partial
+Finish and Cancel equivalence, history independence from providers, and full
+lifecycle integration with disposable PostgreSQL 17.
 
-The following D3–D7 and D9 decisions remain **unapproved** merely by appearing as
-recommendations and do not block the bounded #30 migration when kept outside it.
-
-| ID / affected work | Required decision | Recommendation for review / alternative |
-|---|---|---|
-| D3 / #26 | Actual performance versus edited planned targets on Yes; skipped/removed/added sets, optional weights/units and retry/expiry | Review a complete explicit proposed candidate before updating; reject stale source, do not invent missing weights, and retain completed history. Owner selects the actual field mapping. |
-| D4 / #27, future partial update | Accept Save with no completed sets? Offer template update after partial Save? | Offer Discard only for zero-completion cases; keep partial-template update out of the first scope. Alternatives require explicit owner choice. The schema may represent zero-completion partial history. |
-| D5 / #27 | JSON acknowledgement and repeat Discard response | JSON 200 acknowledgement; later absent row uses safe 404, no tombstone schema. Alternative durable idempotent replay requires reviewed storage/expiry. |
-| D6 / #28/#29 | History response bounds; repeated-exercise/set grouping, latest-result rule and partial inclusion | Review explicit bounded history pages and raw prior occurrences before adding matched suggestions; owner decides partial inclusion and matching semantics. |
-| D7 / #21 | Provider terms/mapping/retention, no-persistence selection and search bounds/ranking | Verify official rights first; block only affected persistence/selection when unsettled. No fabricated vendor limits or cache table. |
-| D9 / #26 | Normal Finish with pending sets | Reject unfinished sets; explicit completion/cancellation or a separately approved skip action is required. Alternative must preserve truthful history. |
-
-Owner review can approve D3–D7 and D9 independently while leaving other later-story
-behavior gated. A separately requested Developer may implement only approved
-#30 scope; Code Reviewer/Tester roles and migrations are not invoked automatically.
+The existing discard function remains privileged. Define a least-privilege
+backend invoker with only the required function grant. Disposable-role tests
+can verify it; any grant on an existing database needs separate owner rollout
+authorization. Ordinary writers and PUBLIC receive no Discard grant.

@@ -6,7 +6,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 
-from app.db.schema import body_parts, custom_exercises, exercise_categories, exercises
+from app.db.schema import body_parts, custom_exercises, exercise_categories, exercises, provider_exercises
 from app.telemetry import operation_span
 
 
@@ -60,8 +60,8 @@ def search_stored(connection, user_id, query: str, limit: int, cursor):
     return items, next_cursor, truncated
 
 
-def create_custom(connection, user_id, values):
-    """Lock active choices and write base/subtype rows in one caller transaction."""
+def _classification(connection, values):
+    """Lock explicitly selected active choices and derive their compatible kind."""
     category = connection.execute(sa.select(exercise_categories).where(
         exercise_categories.c.id == values.category_id,
         exercise_categories.c.is_active.is_(True),
@@ -80,6 +80,12 @@ def create_custom(connection, user_id, values):
         if kind is not None and kind != category['measurement_kind']:
             raise InvalidExerciseInput()
         kind = category['measurement_kind']
+    return body, kind
+
+
+def create_custom(connection, user_id, values):
+    """Lock active choices and write base/subtype rows in one caller transaction."""
+    body, kind = _classification(connection, values)
     with operation_span('database') as span:
         span.set_attribute('db.system.name', 'postgresql')
         span.set_attribute('db.operation.name', 'insert')
@@ -94,3 +100,52 @@ def create_custom(connection, user_id, values):
             exercise_id=row['id'], created_by_user_id=user_id,
         ))
     return dict(row)
+
+
+class ProviderClassificationConflict(ValueError):
+    """A retained provider identity cannot silently change its classification."""
+
+
+class ProviderReferenceNotFound(ValueError):
+    """An existing inactive reference is unavailable for selection."""
+
+
+def select_provider(connection, provider: str, reference, values):
+    """Serialize provider identity reuse and atomically persist only allowed fields."""
+    with operation_span('database') as span:
+        span.set_attribute('db.system.name', 'postgresql')
+        span.set_attribute('db.operation.name', 'insert')
+        span.set_attribute('db.collection.name', 'provider_exercises')
+        # The unique index remains the backstop. This transaction lock also avoids
+        # a losing race leaving an orphan base row or overwriting historical names.
+        connection.execute(sa.text(
+            'SELECT pg_advisory_xact_lock(hashtextextended(:reference, 829147))'
+        ), {'reference': f'{len(provider)}:{provider}{reference.provider_id}'})
+        body, kind = _classification(connection, values)
+        existing = connection.execute(sa.select(exercises).join(provider_exercises).where(
+            provider_exercises.c.provider_name == provider,
+            provider_exercises.c.provider_exercise_id == reference.provider_id,
+        ).with_for_update(read=True, of=exercises)).mappings().one_or_none()
+        if existing is not None:
+            if not existing['is_active']:
+                raise ProviderReferenceNotFound()
+            if (existing['category_id'], existing['body_part_id'], existing['measurement_kind']) != (
+                    values.category_id, body, kind):
+                raise ProviderClassificationConflict()
+            row = {key: existing[key] for key in (
+                'id', 'name', 'category_id', 'body_part_id', 'measurement_kind', 'source_type')}
+            created = False
+        else:
+            row = dict(connection.execute(exercises.insert().values(
+                name=reference.name, category_id=values.category_id, body_part_id=body,
+                source_type='provider', measurement_kind=kind,
+            ).returning(exercises.c.id, exercises.c.name, exercises.c.category_id,
+                        exercises.c.body_part_id, exercises.c.measurement_kind,
+                        exercises.c.source_type)).mappings().one())
+            # All optional vendor payload columns deliberately remain NULL.
+            connection.execute(provider_exercises.insert().values(
+                exercise_id=row['id'], provider_name=provider,
+                provider_exercise_id=reference.provider_id, last_synced_at=sa.func.clock_timestamp(),
+            ))
+            created = True
+        return {**row, 'provider': provider, 'provider_id': reference.provider_id}, created

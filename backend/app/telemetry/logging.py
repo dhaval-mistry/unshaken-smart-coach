@@ -11,9 +11,9 @@ EVENTS = {
     "http.request.completed",
     "database_readiness.state_changed",
 }
-OPERATIONS = {"database", "lookup", "request", "script", "demo", "exercise.search", "exercise.create", "provider.search"}
+OPERATIONS = {"database", "lookup", "request", "script", "demo", "exercise.search", "exercise.create", "exercise.select", "provider.search", "provider.resolve"}
 OUTCOMES = {"started", "success", "error", "not_requested", "available", "unavailable"}
-EXERCISE_ROUTES = {"/api/v1/exercises", "/api/v1/exercises/search"}
+EXERCISE_ROUTES = {"/api/v1/exercises", "/api/v1/exercises/search", "/api/v1/provider-exercises"}
 AUTH_ROUTES = {
     f"/api/v1/auth/{provider}/{action}"
     for provider in ("google", "apple")
@@ -41,6 +41,7 @@ FAILURE_CATEGORIES = {
     "database_unavailable",
     "reference_data_unavailable",
     "internal_error",
+    "conflict", "provider_unavailable", "provider_retention_not_permitted",
     "http_error",
     "other",
 }

@@ -1,5 +1,7 @@
 # Architecture
 
+Current API delivery approval is recorded in [the owner decision record](api-delivery-decisions.md). #21–#29 contracts are approved; implementation follows their dependencies. This supersedes earlier proposal/gate wording below.
+
 This directory will contain system diagrams, component boundaries, data-flow
 descriptions, and security considerations. The high-level proposal currently
 lives in the repository's root README.

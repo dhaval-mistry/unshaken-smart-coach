@@ -1,28 +1,28 @@
 """Private stored search, bounded provider previews, and custom creation."""
 
 import asyncio
-import json
-import os
 import time
 from typing import Literal
-from urllib.parse import quote
 from uuid import UUID
 
-import httpx
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.api.authentication import _csrf, _opaque_cookie, _runtime
 from app.api.errors import ErrorResponse, SHARED_RESPONSE_HEADERS, error_response
 from app.api.lookups import _get_database_resources
+from app.exercise_providers import (
+    configured_provider, validated_reference, ProviderUnavailable, RetentionNotPermitted,
+)
 from app.auth.sessions import SESSION_COOKIE, resolve_session
 from app.telemetry import operation_span, record_operation
 from app.telemetry.tracing import mark_error
 
 router = APIRouter(prefix='/api/v1/exercises', tags=['exercises'])
+provider_router = APIRouter(prefix='/api/v1/provider-exercises', tags=['exercises'])
 ERROR_RESPONSES = {code: {'model': ErrorResponse, 'headers': SHARED_RESPONSE_HEADERS}
-                   for code in (401, 403, 422, 500, 503)}
+                   for code in (401, 403, 404, 409, 422, 500, 503)}
 
 
 class CreateExercise(BaseModel):
@@ -52,6 +52,25 @@ class ExerciseResult(BaseModel):
     source_type: Literal['custom']
 
 
+class SelectProviderExercise(BaseModel):
+    """Provider identity and explicit application-owned classification only."""
+
+    model_config = ConfigDict(extra='forbid', strict=True)
+    provider: str = Field(pattern=r'^[a-z][a-z0-9_-]{0,49}$')
+    provider_id: str = Field(min_length=1, max_length=200)
+    category_id: int = Field(gt=0, le=32767)
+    body_part_id: int = Field(gt=0, le=32767)
+    measurement_kind: Literal['reps', 'duration', 'duration_distance'] | None = None
+
+
+class ProviderExerciseResult(ExerciseResult):
+    """An internal catalog identity without extended vendor content."""
+
+    source_type: Literal['provider']
+    provider: str
+    provider_id: str
+
+
 class StoredExercise(BaseModel):
     """One accessible stored exercise with its actual classification."""
 
@@ -64,10 +83,10 @@ class StoredExercise(BaseModel):
 
 
 class LivePreview(BaseModel):
-    """An unselectable vendor preview with no guessed application mapping."""
+    """A reference-only preview with no guessed application mapping."""
 
     source: Literal['live_provider']
-    provider: Literal['exercisedb']
+    provider: str = Field(min_length=1, max_length=50)
     provider_id: str
     name: str
 
@@ -104,59 +123,40 @@ def _profile(connection, token):
     return profile
 
 
-async def _preview(query: str, budget: float):
-    """Fetch names/IDs only from the fixed vendor origin without retaining media."""
+def _provider_name(adapter):
+    """Allow a bounded server-selected namespace, never a request-selected URL."""
+    import re
+    if not isinstance(adapter.name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,49}", adapter.name):
+        raise ProviderUnavailable()
+    return adapter.name
+
+
+async def _preview(adapter, query: str, budget: float):
+    """Instrument provider-independent previews without retaining vendor payloads."""
     started = time.monotonic()
+    outcome, reason = 'unavailable', 'invalid_response'
     with operation_span('provider.search') as span:
-        outcome = 'unavailable'
-        reason = 'unavailable'
         try:
+            name = _provider_name(adapter)
             if budget <= 0:
                 raise TimeoutError
-            key = os.environ.get('EXERCISE_DB_API_KEY', '')
-            if not key:
-                return [], {'status': outcome, 'reason': 'not_configured'}, False
-            if (os.environ.get('EXERCISE_DB_BASE_URL', 'https://exercisedb.p.rapidapi.com')
-                    != 'https://exercisedb.p.rapidapi.com'
-                    or os.environ.get('EXERCISE_DB_HOST', 'exercisedb.p.rapidapi.com')
-                    != 'exercisedb.p.rapidapi.com'):
-                return [], {'status': outcome, 'reason': 'not_configured'}, False
-            # Never accept a client URL or follow a vendor redirect with the key.
-            async with asyncio.timeout(max(0.001, min(3.0, budget))):
-                async with httpx.AsyncClient(timeout=min(3.0, budget), follow_redirects=False,
-                                             trust_env=False) as client:
-                    async with client.stream('GET',
-                        'https://exercisedb.p.rapidapi.com/exercises/name/' + quote(query, safe=''),
-                        params={'limit': 21, 'offset': 0}, headers={
-                            'X-RapidAPI-Key': key, 'X-RapidAPI-Host': 'exercisedb.p.rapidapi.com',
-                        }) as response:
-                        if response.status_code != 200:
-                            raise ValueError
-                        content = bytearray()
-                        async for chunk in response.aiter_bytes():
-                            content.extend(chunk)
-                            if len(content) > 262144:
-                                raise ValueError
-                    data = json.loads(content)
-                    if not isinstance(data, list):
-                        raise ValueError
-                    items = []
-                    for row in data[:21]:
-                        if (not isinstance(row, dict) or not isinstance(row.get('id'), str)
-                                or not 1 <= len(row['id']) <= 200
-                                or not isinstance(row.get('name'), str)
-                                or not 1 <= len(row['name'].strip()) <= 200):
-                            raise ValueError
-                        items.append({'source': 'live_provider', 'provider': 'exercisedb',
-                                      'provider_id': row['id'], 'name': row['name'].strip()})
-                    outcome = 'available'
-                    return items[:20], {'status': outcome}, len(data) > 20
-        except (TimeoutError, httpx.TimeoutException):
+            async with asyncio.timeout(min(3.0, budget)):
+                references, truncated = await adapter.search(query, budget)
+            if not isinstance(references, list) or len(references) > 20 or not isinstance(truncated, bool):
+                raise ProviderUnavailable()
+            items = []
+            for reference in references:
+                reference = validated_reference(reference)
+                items.append({'source': 'live_provider', 'provider': name,
+                              'provider_id': reference.provider_id, 'name': reference.name})
+            outcome = 'available'
+            return items, {'status': outcome}, truncated
+        except TimeoutError:
             reason = 'timeout'
-        except (httpx.HTTPError, ValueError, TypeError):
-            reason = 'invalid_response'
+        except ProviderUnavailable as exc:
+            reason = 'not_configured' if exc.args == ('not_configured',) else 'invalid_response'
         finally:
-            span.set_attribute('provider.name', 'exercisedb')
+            span.set_attribute('provider.name', 'exercisedb' if adapter.name == 'exercisedb' else 'other')
             span.set_attribute('provider.outcome', outcome)
             if outcome != 'available':
                 span.set_attribute('provider.failure_category', reason)
@@ -197,7 +197,7 @@ async def search(request: Request, q: str, live: Literal['true', 'false'],
             provider, live_truncated = {'status': 'not_requested'}, False
             if live == 'true':
                 budget = min(3.0, 5.0 - (time.monotonic() - started) - 0.1)
-                previews, provider, live_truncated = await _preview(query, budget)
+                previews, provider, live_truncated = await _preview(configured_provider(request.app), query, budget)
                 items.extend(previews)
             outcome = 'success'
             return {'items': items, 'provider': provider, 'next_cursor': next_cursor,
@@ -247,3 +247,83 @@ async def create(request: Request, values: CreateExercise):
             return error_response(request, 500, 'internal_error', 'An unexpected error occurred.')
         finally:
             record_operation('exercise.create', outcome, time.monotonic() - started)
+
+
+@provider_router.post('', status_code=201, response_model=ProviderExerciseResult,
+                      responses={**ERROR_RESPONSES, 200: {'model': ProviderExerciseResult}})
+async def select_provider_exercise(request: Request, response: Response, values: SelectProviderExercise):
+    """Resolve allowed content outside the transaction, then atomically reuse its ID."""
+    from app.db.exercises import (
+        InvalidExerciseInput, ProviderClassificationConflict, ProviderReferenceNotFound, select_provider,
+    )
+    from app.db.readiness import DatabaseWorkUnavailable
+
+    if request.query_params or values.provider_id != values.provider_id.strip():
+        _bad_input()
+    runtime = _runtime(request)
+    token = _opaque_cookie(request, SESSION_COOKIE)
+    _csrf(request, token, runtime.settings.origin)
+    started = time.monotonic()
+    deadline = started + 5.0
+    outcome = 'error'
+    with operation_span('exercise.select') as span:
+        try:
+            resources = _get_database_resources(request.app)
+            # Authenticate before network I/O, release the connection, then
+            # recheck the session after I/O so mid-request revocation is honored.
+            await resources.execute(lambda connection: _profile(connection, token),
+                                    write=True, deadline=deadline)
+            adapter = configured_provider(request.app)
+            if values.provider != _provider_name(adapter):
+                _bad_input()
+            if adapter.retention_permitted is not True:
+                raise RetentionNotPermitted()
+            budget = min(3.0, deadline - time.monotonic() - 2.3)
+            if budget <= 0:
+                raise TimeoutError
+            provider_started = time.monotonic()
+            provider_outcome = 'error'
+            with operation_span('provider.resolve') as provider_span:
+                provider_span.set_attribute('provider.name',
+                                            'exercisedb' if adapter.name == 'exercisedb' else 'other')
+                try:
+                    async with asyncio.timeout(budget):
+                        reference = validated_reference(await adapter.resolve(values.provider_id, budget))
+                    if reference.provider_id != values.provider_id:
+                        raise ProviderUnavailable()
+                    provider_outcome = 'success'
+                finally:
+                    record_operation('provider.resolve', provider_outcome,
+                                     time.monotonic() - provider_started)
+
+            def write(connection):
+                """Serialize identity reuse only after the current user is revalidated."""
+                _profile(connection, token)
+                return select_provider(connection, values.provider, reference, values)
+
+            result, created = await resources.execute(write, write=True, deadline=deadline)
+            response.status_code = 201 if created else 200
+            outcome = 'success'
+            return result
+        except InvalidExerciseInput:
+            _bad_input()
+        except RetentionNotPermitted:
+            return error_response(request, 409, 'provider_retention_not_permitted',
+                                  'Provider reference retention is not permitted.')
+        except ProviderClassificationConflict:
+            return error_response(request, 409, 'conflict', 'The stored classification conflicts with this request.')
+        except ProviderReferenceNotFound:
+            return error_response(request, 404, 'not_found', 'The requested resource was not found.')
+        except DatabaseWorkUnavailable:
+            mark_error(span)
+            return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
+        except (ProviderUnavailable, TimeoutError):
+            mark_error(span)
+            return error_response(request, 503, 'provider_unavailable', 'The exercise provider is temporarily unavailable.')
+        except (HTTPException, RequestValidationError):
+            raise
+        except Exception:
+            mark_error(span)
+            return error_response(request, 500, 'internal_error', 'An unexpected error occurred.')
+        finally:
+            record_operation('exercise.select', outcome, time.monotonic() - started)
