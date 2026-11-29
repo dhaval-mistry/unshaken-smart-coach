@@ -1064,3 +1064,610 @@ def test_concurrent_first_onboarding_creates_one_account(engine, auth_test_app):
         assert c.execute(sa.select(sa.func.count()).select_from(s.auth_sessions).where(
             s.auth_sessions.c.user_id == owner,
         )).scalar_one() == 1
+
+@pytest.fixture
+def exercise_api(engine, auth_test_app, monkeypatch):
+    """Use the real bounded execution boundary against the disposable database."""
+    from fastapi.testclient import TestClient
+    from app.db.readiness import DatabaseReadiness
+    from app.auth.sessions import csrf_token
+    app, origin = auth_test_app
+    resources = DatabaseReadiness(engine.url)
+    monkeypatch.setattr(app.state, "database_readiness", resources, raising=False)
+    with engine.begin() as c:
+        first = _google_session_for_test(c, "Exercise owner")
+        second = _google_session_for_test(c, "Other exercise owner")
+    browser = TestClient(app, base_url=origin, raise_server_exceptions=False)
+    other = TestClient(app, base_url=origin, raise_server_exceptions=False)
+    browser.cookies.set("__Host-unshaken_session", first)
+    other.cookies.set("__Host-unshaken_session", second)
+    yield browser, other, {"Origin": origin, "X-CSRF-Token": csrf_token(first)}, resources
+    resources.shutdown()
+
+
+def test_exercise_creation_and_search_ownership(engine, exercise_api):
+    """Create both Bodyweight kinds and keep another person's custom rows private."""
+    browser, other, headers, _ = exercise_api
+    name = "Private " + str(uuid4())
+    for kind in ["reps", "duration"]:
+        response = browser.post("/api/v1/exercises", headers=headers, json={
+            "name": "  " + name + "  ", "category_id": 4,
+            "body_part_id": 1, "measurement_kind": kind,
+        })
+        assert response.status_code == 201, response.text
+        assert response.json()["measurement_kind"] == kind
+        assert response.json()["name"] == name
+        assert response.json()["source_type"] == "custom"
+    params = {"q": name, "live": "false", "limit": 1}
+    response = browser.get("/api/v1/exercises/search", params=params)
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    first = response.json()
+    assert first["stored_truncated"] and first["next_cursor"]
+    second = browser.get("/api/v1/exercises/search", params={
+        **params, "cursor": first["next_cursor"],
+    }).json()
+    assert second["items"][0]["id"] != first["items"][0]["id"]
+    assert second["next_cursor"] is None
+    assert other.get("/api/v1/exercises/search", params=params).json()["items"] == []
+    mismatch = browser.get("/api/v1/exercises/search", params={
+        **params, "q": "Different", "cursor": first["next_cursor"],
+    })
+    assert mismatch.status_code == 422
+    assert mismatch.json()["error"]["request_id"] == mismatch.headers["X-Request-ID"]
+
+
+@pytest.mark.parametrize("values", [
+    {"name": " "}, {"name": "x" * 201}, {"created_by_user_id": "forged"},
+    {"category_id": 32000}, {"body_part_id": 32000}, {"body_part_id": None},
+    {"measurement_kind": "duration"}, {"category_id": 4},
+])
+def test_custom_exercise_rejects_invalid_fields(exercise_api, values):
+    """Reject invalid classifications and owner forgery without partial writes."""
+    browser, _, headers, _ = exercise_api
+    response = browser.post("/api/v1/exercises", headers=headers, json={
+        "name": "Synthetic input", "category_id": 1, "body_part_id": 1, **values,
+    })
+    assert response.status_code == 422, response.text
+
+
+def test_exercise_auth_csrf_and_strict_search(exercise_api):
+    """Reject missing identities, cross-site writes and unsupported search input."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    browser, _, _, _ = exercise_api
+    assert TestClient(app).get("/api/v1/exercises/search?q=test&live=false").status_code == 401
+    assert browser.post("/api/v1/exercises", json={
+        "name": "Synthetic", "category_id": 1, "body_part_id": 1,
+    }).status_code == 403
+    for query in ["q=&live=false", "q=a", "q=a&live=maybe", "q=a&live=false&limit=51",
+                  "q=a&live=false&owner=forged", "q=a&live=false&cursor=bad",
+                  "q=a&live=false&q=b"]:
+        assert browser.get("/api/v1/exercises/search?" + query).status_code == 422
+
+
+def test_custom_subtype_failure_rolls_back(engine, exercise_api, monkeypatch):
+    """Failure after the base insertion cannot leave an orphan exercise."""
+    from sqlalchemy.engine import Connection
+    original = Connection.execute
+    name = str(uuid4())
+    def fail_subtype(self, statement, *args, **kwargs):
+        """Inject a synthetic storage fault only at the subtype insert."""
+        if getattr(statement, "table", None) is s.custom_exercises and statement.is_insert:
+            raise RuntimeError("synthetic storage failure")
+        return original(self, statement, *args, **kwargs)
+    browser, _, headers, _ = exercise_api
+    with monkeypatch.context() as patch:
+        patch.setattr(Connection, "execute", fail_subtype)
+        response = browser.post("/api/v1/exercises", headers=headers, json={
+            "name": name, "category_id": 1, "body_part_id": 1,
+        })
+    assert response.status_code == 500
+    with engine.connect() as c:
+        assert c.execute(sa.select(sa.func.count()).select_from(s.exercises).where(
+            s.exercises.c.name == name)).scalar_one() == 0
+
+
+@pytest.mark.parametrize("response_kind", ["available", "empty", "truncated", "malformed", "timeout"])
+def test_exercise_preview_is_bounded_and_never_persisted(engine, exercise_api, monkeypatch, response_kind):
+    """A fixed transport stub tests response validation and local fallback without real keys."""
+    import httpx
+    import app.exercise_providers as routes
+    original = httpx.AsyncClient
+    name = "Provider private " + str(uuid4())
+    seen = []
+    def serve(request):
+        """Return synthetic vendor data only for the reviewed host and endpoint."""
+        seen.append(request)
+        if response_kind == "timeout":
+            raise httpx.ReadTimeout("synthetic private error")
+        if response_kind == "malformed":
+            return httpx.Response(200, json={"unexpected": "payload"})
+        count = 0 if response_kind == "empty" else 21 if response_kind == "truncated" else 1
+        return httpx.Response(200, json=[
+            {"id": str(i), "name": name, "gifUrl": "synthetic-secret-media"}
+            for i in range(count)
+        ])
+    def client(**kwargs):
+        """Use the real HTTPX stream API with a deterministic transport."""
+        return original(**kwargs, transport=httpx.MockTransport(serve))
+    monkeypatch.setenv("EXERCISE_DB_API_KEY", "synthetic-secret-key")
+    monkeypatch.setattr(routes.httpx, "AsyncClient", client)
+    browser, _, _, _ = exercise_api
+    result = browser.get("/api/v1/exercises/search", params={"q": name, "live": "true"})
+    assert result.status_code == 200, result.text
+    payload = result.json()
+    assert payload["provider"]["status"] == (
+        "unavailable" if response_kind in {"malformed", "timeout"} else "available")
+    assert payload["live_truncated"] == (response_kind == "truncated")
+    assert len(payload["items"]) <= 20
+    assert "gifUrl" not in result.text and "synthetic-secret" not in result.text
+    assert len(seen) == 1 and seen[0].url.host == "exercisedb.p.rapidapi.com"
+    with engine.connect() as c:
+        assert c.execute(sa.select(sa.func.count()).select_from(s.exercises).where(
+            s.exercises.c.name == name)).scalar_one() == 0
+
+
+@pytest.mark.parametrize("export_failure", [False, True])
+def test_exercise_sdk_signals_correlate_and_preserve_privacy(
+        exercise_api, synthetic_exercise_provider, monkeypatch, caplog, export_failure):
+    """Real SDK signals cover both routes and child DB/provider work without inputs."""
+    import logging
+    import httpx
+    from opentelemetry import metrics, trace
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+    from app import exercise_providers as routes
+    from app.main import app
+    monkeypatch.setitem(app.state._state, 'exercise_provider', None)
+
+    class FailingExporter(SpanExporter):
+        """Observe failed delivery while keeping business operations independent."""
+        attempts = 0
+        def export(self, spans):
+            """Return a synthetic transport failure without exposing payloads."""
+            self.attempts += 1
+            return SpanExportResult.FAILURE
+        def shutdown(self):
+            """No external resources are owned by this fixture."""
+
+    collector = InMemorySpanExporter()
+    provider = TracerProvider(shutdown_on_exit=False)
+    provider.add_span_processor(SimpleSpanProcessor(collector))
+    failing = FailingExporter()
+    if export_failure:
+        provider.add_span_processor(SimpleSpanProcessor(failing))
+    reader = InMemoryMetricReader()
+    meters = MeterProvider(metric_readers=[reader], shutdown_on_exit=False)
+    from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+    log_exporter = InMemoryLogRecordExporter()
+    logs_provider = LoggerProvider(shutdown_on_exit=False)
+    logs_provider.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
+    log_handler = LoggingHandler(logger_provider=logs_provider)
+    logging.getLogger('unshaken.telemetry').addHandler(log_handler)
+    monkeypatch.setattr(trace, "get_tracer", lambda *args, **kwargs: provider.get_tracer("exercise-test"))
+    monkeypatch.setattr(metrics, "get_meter", lambda *args, **kwargs: meters.get_meter("exercise-test"))
+    original = httpx.AsyncClient
+    sentinel = "Synthetic-private-" + str(uuid4())
+    provider_identifier = "private-provider-" + str(uuid4())
+    def client(**kwargs):
+        """Return safe vendor ID/name with intentionally private discarded fields."""
+        return original(**kwargs, transport=httpx.MockTransport(lambda request: httpx.Response(
+            200, json=[{"id": "synthetic-id", "name": sentinel, "gifUrl": "private-media"}])))
+    monkeypatch.setattr(routes.httpx, "AsyncClient", client)
+    monkeypatch.setenv("EXERCISE_DB_API_KEY", "private-test-api-key")
+    browser, _, headers, resources = exercise_api
+    try:
+        with caplog.at_level(logging.INFO, logger="unshaken.telemetry"):
+            created = browser.post("/api/v1/exercises", json={
+                "name": sentinel, "category_id": 1, "body_part_id": 1,
+            }, headers={**headers, "X-Request-ID": "private-client-id"})
+            found = browser.get("/api/v1/exercises/search", params={
+                "q": sentinel, "live": "true",
+            })
+            synthetic_exercise_provider.reference = routes.ProviderReference(provider_identifier, sentinel)
+            monkeypatch.setitem(app.state._state, 'exercise_provider', synthetic_exercise_provider)
+            selected = browser.post('/api/v1/provider-exercises', headers=headers, json={
+                'provider': 'synthetic', 'provider_id': provider_identifier,
+                'category_id': 1, 'body_part_id': 1,
+            })
+            invalid = browser.get("/api/v1/exercises/search?q=&live=false")
+        assert created.status_code == 201, created.text
+        assert found.status_code == 200, found.text
+        assert invalid.status_code == 422
+        assert selected.status_code == 201, selected.text
+        spans = collector.get_finished_spans()
+        http_spans = [span for span in spans if span.name.startswith("HTTP ")]
+        assert len(http_spans) == 4
+        indexed = {span.attributes["request.id"]: span for span in http_spans}
+        logs = [record for record in caplog.records if record.message == "http.request.completed"]
+        assert len(logs) == 4
+        for response in [created, found, selected, invalid]:
+            request_id = response.headers["X-Request-ID"]
+            assert request_id in indexed
+            assert any(record.request_id == request_id for record in logs)
+        sdk_logs = [entry.log_record for entry in log_exporter.get_finished_logs()
+                    if entry.log_record.body == 'http.request.completed']
+        assert len(sdk_logs) == 4
+        for record in sdk_logs:
+            parent = indexed[record.attributes['request_id']]
+            assert record.trace_id == parent.context.trace_id
+            assert record.span_id == parent.context.span_id
+        for operation in ["unshaken.exercise.search", "unshaken.exercise.create", "unshaken.provider.search", "unshaken.exercise.select", "unshaken.provider.resolve"]:
+            matching = [span for span in spans if span.name == operation]
+            assert matching and all(span.parent is not None for span in matching)
+        db = [span for span in spans if span.name == "unshaken.database"]
+        assert len(db) == 3
+        assert all(any(span.parent.span_id == parent.context.span_id and
+                       parent.name in {"unshaken.exercise.create", "unshaken.exercise.search", "unshaken.exercise.select"}
+                       for parent in spans) for span in db)
+        data = reader.get_metrics_data()
+        exported = [metric for resource in data.resource_metrics
+                    for scope in resource.scope_metrics for metric in scope.metrics]
+        counts = [point for metric in exported if metric.name == "unshaken.http.server.request.count"
+                  for point in metric.data.data_points]
+        assert sum(point.value for point in counts) == 4
+        durations = [point for metric in exported if metric.name == "unshaken.http.server.request.duration"
+                     for point in metric.data.data_points]
+        assert sum(point.count for point in durations) == 4
+        dimensions = str([point.attributes for point in counts + durations])
+        span_fields = str([(span.name, dict(span.attributes)) for span in spans])
+        log_fields = str([record.__dict__ for record in logs])
+        for value in [sentinel, "private-test-api-key", "private-client-id", "private-media",
+                      headers["X-CSRF-Token"], provider_identifier]:
+            assert value not in dimensions + span_fields + log_fields
+        if export_failure:
+            assert failing.attempts > 0
+    finally:
+        logging.getLogger('unshaken.telemetry').removeHandler(log_handler)
+        logs_provider.shutdown()
+        provider.shutdown()
+        meters.shutdown()
+
+
+def test_exercise_database_unavailable_and_inactive_choices(engine, exercise_api):
+    """Unavailable storage is distinct from an empty search and inactive form choices."""
+    browser, _, headers, resources = exercise_api
+    with engine.begin() as c:
+        c.execute(s.body_parts.insert().values(
+            id=31000, name="Inactive synthetic", sort_order=31000, is_active=False))
+    invalid = browser.post("/api/v1/exercises", headers=headers, json={
+        "name": "Invalid body", "category_id": 1, "body_part_id": 31000,
+    })
+    assert invalid.status_code == 422
+    with engine.begin() as c:
+        c.execute(s.body_parts.delete().where(s.body_parts.c.id == 31000))
+    resources.shutdown()
+    result = browser.get("/api/v1/exercises/search?q=example&live=false")
+    assert result.status_code == 503
+    assert result.json()["error"]["code"] == "database_unavailable"
+
+def test_provider_deadline_releases_call_and_keeps_stored_matches(exercise_api, monkeypatch):
+    """A real async cancellation closes the vendor stream and retains local results."""
+    import asyncio
+    import time
+    import httpx
+    import app.exercise_providers as routes
+    browser, _, headers, _ = exercise_api
+    name = "Deadline " + str(uuid4())
+    assert browser.post("/api/v1/exercises", headers=headers, json={
+        "name": name, "category_id": 1, "body_part_id": 1,
+    }).status_code == 201
+    closed = []
+    class SlowStream(httpx.AsyncByteStream):
+        """An unresponsive synthetic vendor stream with observable cleanup."""
+        async def __aiter__(self):
+            """Wait beyond the application budget rather than raising a mock timeout."""
+            await asyncio.sleep(10)
+            yield b"[]"
+        async def aclose(self):
+            """Observe disposal on cancellation."""
+            closed.append(True)
+    original = httpx.AsyncClient
+    def client(**kwargs):
+        """Attach only the synthetic stream transport."""
+        return original(**kwargs, transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, stream=SlowStream())))
+    monkeypatch.setattr(routes.httpx, "AsyncClient", client)
+    monkeypatch.setenv("EXERCISE_DB_API_KEY", "synthetic-deadline-key")
+    started = time.monotonic()
+    response = browser.get("/api/v1/exercises/search", params={"q": name, "live": "true"})
+    assert time.monotonic() - started < 5
+    assert response.status_code == 200
+    assert response.json()["items"][0]["name"] == name
+    assert response.json()["provider"] == {"status": "unavailable", "reason": "timeout"}
+    assert closed
+
+
+def test_database_work_deadline_cancels_then_reuses_pool(exercise_api):
+    """Bounded database cancellation drains the driver before subsequent work."""
+    import asyncio
+    from app.db.readiness import DatabaseWorkUnavailable
+    _, _, _, resources = exercise_api
+    async def probe():
+        """Run an actual blocked SQL operation followed by an independent query."""
+        with pytest.raises(DatabaseWorkUnavailable):
+            await resources.execute(lambda connection: connection.exec_driver_sql("SELECT pg_sleep(5)"))
+        assert await resources.execute(lambda connection: connection.exec_driver_sql("SELECT 1").scalar_one()) == 1
+    asyncio.run(probe())
+
+def test_inactive_category_and_stored_only_skip_vendor(engine, exercise_api, monkeypatch):
+    """Inactive classifications are invalid and stored-only work never opens HTTP."""
+    import app.exercise_providers as routes
+    with engine.begin() as c:
+        c.execute(s.exercise_categories.insert().values(
+            id=31000, name="Inactive category", sort_order=31000,
+            measurement_kind="reps", is_active=False))
+    def unexpected_client(**kwargs):
+        """A stored-only query or custom create must never contact the provider."""
+        raise AssertionError("Unexpected provider request")
+    monkeypatch.setattr(routes.httpx, "AsyncClient", unexpected_client)
+    browser, _, headers, _ = exercise_api
+    assert browser.post("/api/v1/exercises", headers=headers, json={
+        "name": "Invalid category", "category_id": 31000, "body_part_id": 1,
+    }).status_code == 422
+    response = browser.get("/api/v1/exercises/search", params={"q": "synthetic", "live": "false"})
+    assert response.status_code == 200
+    assert response.json()["provider"]["status"] == "not_requested"
+    with engine.begin() as c:
+        c.execute(s.exercise_categories.delete().where(s.exercise_categories.c.id == 31000))
+
+
+def test_exercise_native_logging_filters():
+    """Private query and low-level transport diagnostics cannot enter server logs."""
+    import logging
+    from app.auth.runtime import AuthAccessFilter, ProviderTransportFilter
+    private_line = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, "%s", (
+        "127.0.0.1", "GET", "/api/v1/exercises/search?q=private-synthetic", "HTTP/1.1", 200), None)
+    assert not AuthAccessFilter().filter(private_line)
+    assert not ProviderTransportFilter().filter(private_line)
+
+def test_search_shared_active_rows_and_literal_substrings(engine, exercise_api):
+    """Shared records reach both users while SQL wildcard input stays literal."""
+    browser, other, _, _ = exercise_api
+    suffix = str(uuid4())
+    name = "Shared_%" + suffix
+    with engine.begin() as c:
+        identifier = exercise(c)
+        misleading = exercise(c)
+        inactive = exercise(c)
+        c.execute(s.exercises.update().where(s.exercises.c.id == identifier).values(name=name))
+        c.execute(s.exercises.update().where(s.exercises.c.id == misleading).values(name="SharedXX" + suffix))
+        c.execute(s.exercises.update().where(s.exercises.c.id == inactive).values(name=name, is_active=False))
+    for client in [browser, other]:
+        response = client.get("/api/v1/exercises/search", params={"q": name.upper(), "live": "false"})
+        assert response.status_code == 200
+        assert [item["id"] for item in response.json()["items"]] == [str(identifier)]
+    assert browser.post("/api/v1/exercises/provider", json={}).status_code == 404
+    assert browser.request("GET", "/api/v1/exercises/search?q=test&live=false", content=b"private-body").status_code == 422
+
+
+def test_cursor_rejects_non_string_uuid(exercise_api):
+    """An invalid cursor shape is validation failure rather than a server error."""
+    import base64
+    browser, _, _, _ = exercise_api
+    cursor = base64.urlsafe_b64encode(b'["test","name",123]').decode()
+    assert browser.get("/api/v1/exercises/search", params={
+        "q": "test", "live": "false", "cursor": cursor,
+    }).status_code == 422
+
+@pytest.fixture
+def synthetic_exercise_provider(exercise_api, monkeypatch):
+    """Install a rights-cleared synthetic adapter only inside the test process."""
+    from app.exercise_providers import ProviderReference, ProviderUnavailable
+    from app.main import app
+
+    class SyntheticProvider:
+        """A provider-independent fixture without public configuration switches."""
+        name = "synthetic"
+        retention_permitted = True
+        resolve_barrier = None
+        calls = 0
+
+        def __init__(self):
+            """Give each test an independent catalog identity."""
+            self.reference = ProviderReference(str(uuid4()), "Synthetic selected " + str(uuid4()))
+
+        async def search(self, query, budget):
+            """Return only app-owned preview references from synthetic data."""
+            return [self.reference], False
+
+        async def resolve(self, provider_id, budget):
+            """Resolve a known fixture ID without trusting a submitted name."""
+            import asyncio
+            self.calls += 1
+            if self.resolve_barrier is not None:
+                await asyncio.to_thread(self.resolve_barrier.wait, 3)
+            if provider_id != self.reference.provider_id:
+                raise ProviderUnavailable()
+            return self.reference
+
+    adapter = SyntheticProvider()
+    monkeypatch.setitem(app.state._state, "exercise_provider", adapter)
+    return adapter
+
+
+def test_provider_selection_minimal_reuse_and_offline_search(
+        engine, exercise_api, synthetic_exercise_provider, monkeypatch):
+    """Retain ID/name only, reuse UUIDs, and keep stored results available offline."""
+    from app.exercise_providers import ProviderUnavailable
+    browser, other, headers, _ = exercise_api
+    adapter = synthetic_exercise_provider
+    body = {"provider": adapter.name, "provider_id": adapter.reference.provider_id,
+            "category_id": 4, "body_part_id": 1, "measurement_kind": "duration"}
+    preview = browser.get("/api/v1/exercises/search", params={"q": "synthetic", "live": "true"})
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["items"][-1] == {
+        "source": "live_provider", "provider": "synthetic",
+        "provider_id": adapter.reference.provider_id, "name": adapter.reference.name,
+    }
+    first = browser.post("/api/v1/provider-exercises", headers=headers, json=body)
+    assert first.status_code == 201, first.text
+    second = browser.post("/api/v1/provider-exercises", headers=headers, json=body)
+    assert second.status_code == 200, second.text
+    assert first.json() == second.json()
+    assert first.json()["name"] == adapter.reference.name
+    assert first.json()["source_type"] == "provider"
+    assert first.json()["measurement_kind"] == "duration"
+    with engine.connect() as c:
+        record = c.execute(sa.select(s.provider_exercises).where(
+            s.provider_exercises.c.exercise_id == first.json()["id"],
+        )).mappings().one()
+        for column in ["instructions", "target_muscles", "secondary_muscles",
+                       "media_references", "raw_payload", "provider_body_part",
+                       "provider_equipment", "provider_updated_at"]:
+            assert record[column] is None
+        assert record["provider_name"] == adapter.name
+        assert record["provider_exercise_id"] == adapter.reference.provider_id
+        assert c.execute(sa.select(s.exercises.c.description).where(
+            s.exercises.c.id == first.json()["id"])).scalar_one() is None
+    async def unavailable(query, budget):
+        """Model a later vendor outage without touching the retained reference."""
+        raise ProviderUnavailable()
+    monkeypatch.setattr(adapter, "search", unavailable)
+    for client in [browser, other]:
+        response = client.get("/api/v1/exercises/search", params={
+            "q": adapter.reference.name, "live": "true",
+        })
+        assert response.status_code == 200
+        assert response.json()["provider"]["status"] == "unavailable"
+        assert response.json()["items"][0]["id"] == first.json()["id"]
+    conflict = browser.post("/api/v1/provider-exercises", headers=headers, json={
+        **body, "measurement_kind": "reps",
+    })
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "conflict"
+
+
+def test_provider_selection_denies_exercisedb_before_lookup(exercise_api, monkeypatch):
+    """Real provider retention cannot be enabled by a client or the presence of a key."""
+    from app.exercise_providers import ExerciseDBProvider
+    browser, _, headers, _ = exercise_api
+    async def unexpected_resolve(*args):
+        """A restricted provider must never be fetched for persistent selection."""
+        raise AssertionError("restricted provider detail call")
+    monkeypatch.setattr(ExerciseDBProvider, "resolve", unexpected_resolve)
+    monkeypatch.setenv("EXERCISE_DB_API_KEY", "synthetic-present-key")
+    response = browser.post("/api/v1/provider-exercises", headers=headers, json={
+        "provider": "exercisedb", "provider_id": "synthetic-restricted-id",
+        "category_id": 1, "body_part_id": 1,
+    })
+    assert response.status_code == 409, response.text
+    assert response.json()["error"]["code"] == "provider_retention_not_permitted"
+
+
+def test_provider_selection_requires_auth_csrf_and_valid_reference(
+        exercise_api, synthetic_exercise_provider):
+    """Only the configured adapter and validated classification may create a reference."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    browser, _, headers, _ = exercise_api
+    adapter = synthetic_exercise_provider
+    body = {"provider": adapter.name, "provider_id": adapter.reference.provider_id,
+            "category_id": 1, "body_part_id": 1}
+    assert TestClient(app).post("/api/v1/provider-exercises", json=body).status_code == 401
+    assert browser.post("/api/v1/provider-exercises", json=body).status_code == 403
+    for invalid in [{"name": "forged"}, {"provider": "unknown"}, {"category_id": 32000},
+                    {"body_part_id": None}, {"created_by_user_id": str(uuid4())},
+                    {"measurement_kind": "duration"}, {"provider_id": " padded "}]:
+        assert browser.post("/api/v1/provider-exercises", headers=headers,
+                            json={**body, **invalid}).status_code == 422
+    unavailable = browser.post("/api/v1/provider-exercises", headers=headers, json={
+        **body, "provider_id": "unknown-synthetic-id",
+    })
+    assert unavailable.status_code == 503
+    assert unavailable.json()["error"]["code"] == "provider_unavailable"
+
+
+def test_provider_selection_concurrent_reuse(engine, exercise_api, synthetic_exercise_provider):
+    """Independent users selecting the same provider identity commit only one base/subtype."""
+    from threading import Barrier
+    from app.auth.sessions import csrf_token
+    browser, other, headers, _ = exercise_api
+    adapter = synthetic_exercise_provider
+    adapter.resolve_barrier = Barrier(2)
+    other_headers = {"Origin": headers["Origin"], "X-CSRF-Token": csrf_token(
+        other.cookies.get("__Host-unshaken_session"))}
+    body = {"provider": adapter.name, "provider_id": adapter.reference.provider_id,
+            "category_id": 1, "body_part_id": 1}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = [pool.submit(client.post, "/api/v1/provider-exercises", headers=csrf, json=body)
+                   for client, csrf in [(browser, headers), (other, other_headers)]]
+        responses = [future.result(timeout=10) for future in pending]
+    assert sorted(response.status_code for response in responses) == [200, 201], [
+        response.text for response in responses]
+    assert responses[0].json()["id"] == responses[1].json()["id"]
+    with engine.connect() as c:
+        assert c.execute(sa.select(sa.func.count()).select_from(s.provider_exercises).where(
+            s.provider_exercises.c.provider_name == adapter.name,
+            s.provider_exercises.c.provider_exercise_id == adapter.reference.provider_id,
+        )).scalar_one() == 1
+        assert c.execute(sa.select(sa.func.count()).select_from(s.exercises).where(
+            s.exercises.c.name == adapter.reference.name)).scalar_one() == 1
+
+
+def test_provider_selection_failure_rolls_back(engine, exercise_api, synthetic_exercise_provider, monkeypatch):
+    """A subtype insertion failure rolls back both the new base row and reference."""
+    from sqlalchemy.engine import Connection
+    original = Connection.execute
+    def fail_provider(self, statement, *args, **kwargs):
+        """Inject storage failure after the synthetic exercise base row is written."""
+        if getattr(statement, "table", None) is s.provider_exercises and statement.is_insert:
+            raise RuntimeError("synthetic provider storage failure")
+        return original(self, statement, *args, **kwargs)
+    monkeypatch.setattr(Connection, "execute", fail_provider)
+    browser, _, headers, _ = exercise_api
+    adapter = synthetic_exercise_provider
+    response = browser.post("/api/v1/provider-exercises", headers=headers, json={
+        "provider": adapter.name, "provider_id": adapter.reference.provider_id,
+        "category_id": 1, "body_part_id": 1,
+    })
+    assert response.status_code == 500
+    with engine.connect() as c:
+        assert c.execute(sa.select(sa.func.count()).select_from(s.exercises).where(
+            s.exercises.c.name == adapter.reference.name)).scalar_one() == 0
+
+def test_provider_resolution_rechecks_revoked_session(
+        engine, exercise_api, synthetic_exercise_provider, monkeypatch):
+    """A session revoked while the adapter resolves cannot persist a reference."""
+    from app.auth.sessions import revoke_session
+    browser, _, headers, _ = exercise_api
+    adapter = synthetic_exercise_provider
+    async def resolve_then_revoke(provider_id, budget):
+        """Simulate revocation after network admission and before final writes."""
+        with engine.begin() as c:
+            revoke_session(c, browser.cookies.get("__Host-unshaken_session"))
+        return adapter.reference
+    monkeypatch.setattr(adapter, "resolve", resolve_then_revoke)
+    response = browser.post("/api/v1/provider-exercises", headers=headers, json={
+        "provider": adapter.name, "provider_id": adapter.reference.provider_id,
+        "category_id": 1, "body_part_id": 1,
+    })
+    assert response.status_code == 401
+    with engine.connect() as c:
+        assert c.execute(sa.select(sa.func.count()).select_from(s.exercises).where(
+            s.exercises.c.name == adapter.reference.name)).scalar_one() == 0
+
+
+def test_provider_resolution_rejects_mismatched_identity(
+        engine, exercise_api, synthetic_exercise_provider, monkeypatch):
+    """Only the adapter-verified exact requested reference reaches persistence."""
+    from app.exercise_providers import ProviderReference
+    browser, _, headers, _ = exercise_api
+    adapter = synthetic_exercise_provider
+    async def wrong_identity(provider_id, budget):
+        """Supply synthetic malformed lookup output."""
+        return ProviderReference("different-id", adapter.reference.name)
+    monkeypatch.setattr(adapter, "resolve", wrong_identity)
+    response = browser.post("/api/v1/provider-exercises", headers=headers, json={
+        "provider": adapter.name, "provider_id": adapter.reference.provider_id,
+        "category_id": 1, "body_part_id": 1,
+    })
+    assert response.status_code == 503
+    with engine.connect() as c:
+        assert c.execute(sa.select(sa.func.count()).select_from(s.exercises).where(
+            s.exercises.c.name == adapter.reference.name)).scalar_one() == 0

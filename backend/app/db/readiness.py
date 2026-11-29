@@ -197,6 +197,10 @@ class _BoundedExecutor:
         return futures
 
 
+class DatabaseWorkUnavailable(Exception):
+    """Safe timeout or connectivity outcome for private API operations."""
+
+
 class DatabaseReadiness:
     """Own the API's single bounded engine, pool, executor, and shutdown."""
 
@@ -237,6 +241,71 @@ class DatabaseReadiness:
                 ),
             },
         )
+
+    async def execute(self, work, *, write: bool = False, deadline: float | None = None):
+        """Run private API work on the existing bounded, cancellable boundary."""
+        deadline = min(deadline or float('inf'), self._clock() + 3.0)
+        if self._engine is None or self._closed:
+            raise DatabaseWorkUnavailable()
+        controller = _Cancellation()
+        with self._controllers_lock:
+            if self._closed:
+                raise DatabaseWorkUnavailable()
+            self._controllers.add(controller)
+        context = copy_context()
+        future = self._executor.submit(context.run, self._execute_sync, work, write, deadline, controller)
+        if future is None:
+            with self._controllers_lock:
+                self._controllers.discard(controller)
+            raise DatabaseWorkUnavailable()
+        wrapped = asyncio.wrap_future(future)
+        def observe_completion(done):
+            """Retrieve late failures so asyncio never logs private driver details."""
+            if not done.cancelled():
+                done.exception()
+        wrapped.add_done_callback(observe_completion)
+        try:
+            return await asyncio.wait_for(asyncio.shield(wrapped), max(0.01, deadline - self._clock() - 0.75))
+        except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
+            await self._cancel_and_drain(future, wrapped, controller, deadline)
+            if isinstance(exc, asyncio.CancelledError):
+                raise
+            raise DatabaseWorkUnavailable() from None
+        finally:
+            with self._controllers_lock:
+                self._controllers.discard(controller)
+
+    def _execute_sync(self, work, write, deadline, controller):
+        """Keep transaction mode local so lookup connections remain read-only."""
+        connection = None
+        try:
+            if deadline - self._clock() < POOL_TIMEOUT_SECONDS + CONNECT_TIMEOUT_SECONDS + 0.5:
+                raise DatabaseWorkUnavailable()
+            connection = self._engine.connect()
+            driver = connection.connection.driver_connection
+            if not isinstance(driver, PsycopgConnection) or not controller.attach(driver):
+                raise DatabaseWorkUnavailable()
+            with connection.begin():
+                if controller.requested or deadline - self._clock() <= 0.5:
+                    raise DatabaseWorkUnavailable()
+                if write:
+                    connection.exec_driver_sql('SET LOCAL transaction_read_only = off')
+                milliseconds = max(1, min(1500, int((deadline - self._clock() - 0.5) * 1000)))
+                connection.execute(_SET_STATEMENT_TIMEOUT, {'milliseconds': f'{milliseconds}ms'})
+                result = work(connection)
+                if controller.requested or self._clock() >= deadline - 0.5:
+                    raise DatabaseWorkUnavailable()
+                return result
+        except (DBAPIError, SATimeoutError) as exc:
+            if self._classify_exception(exc) == ReadinessState.DATABASE_UNAVAILABLE:
+                raise DatabaseWorkUnavailable() from None
+            raise
+        finally:
+            controller.detach()
+            if connection is not None:
+                if controller.requested or controller.uncertain:
+                    connection.invalidate()
+                connection.close()
 
     async def check(self) -> ReadinessResult:
         """Run one check inside a single three-second wall-clock deadline."""

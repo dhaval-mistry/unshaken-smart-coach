@@ -1,5 +1,7 @@
 # API design and review map
 
+Current API delivery approval is recorded in [the owner decision record](../architecture/api-delivery-decisions.md). #21–#29 contracts are approved; implementation follows their dependencies. This supersedes earlier proposal/gate wording below.
+
 **Review status: mixed.** Confirmed product decisions, issue #30 D1/D2 and
 #13's bounded synchronous database direction/error mapping and D8's
 Google authentication design are approved; other new

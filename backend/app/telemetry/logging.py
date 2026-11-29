@@ -11,8 +11,9 @@ EVENTS = {
     "http.request.completed",
     "database_readiness.state_changed",
 }
-OPERATIONS = {"database", "lookup", "request", "script", "demo"}
-OUTCOMES = {"started", "success", "error"}
+OPERATIONS = {"database", "lookup", "request", "script", "demo", "exercise.search", "exercise.create", "exercise.select", "provider.search", "provider.resolve"}
+OUTCOMES = {"started", "success", "error", "not_requested", "available", "unavailable"}
+EXERCISE_ROUTES = {"/api/v1/exercises", "/api/v1/exercises/search", "/api/v1/provider-exercises"}
 AUTH_ROUTES = {
     f"/api/v1/auth/{provider}/{action}"
     for provider in ("google", "apple")
@@ -29,6 +30,7 @@ HTTP_ROUTES = {
     "/api/v1/body-parts",
 }
 HTTP_ROUTES |= AUTH_ROUTES
+HTTP_ROUTES |= EXERCISE_ROUTES
 HTTP_METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 FAILURE_CATEGORIES = {
     "authentication_required", "authentication_failed", "authentication_unavailable", "forbidden", "rate_limited",
@@ -39,6 +41,7 @@ FAILURE_CATEGORIES = {
     "database_unavailable",
     "reference_data_unavailable",
     "internal_error",
+    "conflict", "provider_unavailable", "provider_retention_not_permitted",
     "http_error",
     "other",
 }
@@ -107,7 +110,7 @@ def log_http_request(
     if attributes["http.route"] not in {
         "/api/v1/exercise-categories",
         "/api/v1/body-parts",
-    } | AUTH_ROUTES:
+    } | AUTH_ROUTES | EXERCISE_ROUTES:
         return
     if not isinstance(duration_seconds, (int, float)) or duration_seconds < 0:
         return
@@ -116,7 +119,8 @@ def log_http_request(
             "http.request.completed",
             extra={
                 **attributes,
-                "operation": "authentication" if route in AUTH_ROUTES else "lookup",
+                "operation": ("authentication" if route in AUTH_ROUTES else
+                              "exercise" if route in EXERCISE_ROUTES else "lookup"),
                 "outcome": "success" if status_code < 400 and failure_category == "none" else "error",
                 "duration_seconds": float(duration_seconds),
                 **({"request_id": correlation_id} if correlation_id else {}),

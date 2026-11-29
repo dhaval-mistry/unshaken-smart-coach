@@ -1,0 +1,59 @@
+# Approved exercise and workout API delivery
+
+Status: owner-approved on 2026-11-28 for issues #21–#29. This records the
+owner's supplied “Product Owner Approval – Exercise and Workout Management
+APIs (#21–#29)” and supersedes conflicting older proposal/exclusion wording.
+Implementation, review, tests and merge remain separate workflow steps.
+
+- #21 uses local search and an interchangeable on-demand provider adapter.
+  Development and routine tests use synthetic provider data. Selection stores
+  provider ID and name only, plus internal UUID/provider namespace and app-owned
+  classification. Reuse provider identity, with atomic duplicate-safe writes.
+  No permanent descriptions, instructions, media or raw payloads. Retrieve
+  permitted details on demand. Persist real ExerciseDB references only after
+  applicable name/ID retention and snapshot rights are confirmed. Live terms
+  cannot block synthetic/local APIs or the rest of the workout lifecycle.
+- #22 creates private custom exercises atomically using session ownership,
+  active classification choices, explicit None, and Bodyweight reps/duration.
+  Names are 1–200 trimmed characters and need not be unique.
+- #23 saves complete ordered templates atomically, with at least one exercise
+  and one valid set each, kind-compatible targets, optional weight/unit pairs,
+  a 120-second new-set rest default, and stale-version rejection.
+- #24 supports both template-backed snapshots and workouts without a template,
+  with one active workout per user, safe retries, and appended exercises/sets.
+- #25 preserves first committed actuals and rest events across duplicate or
+  concurrent completion. Corrections are future scope.
+- #26 normal Finish requires every current set completed. Default is no template
+  update. Yes requires a complete explicit target candidate and safe version
+  check. Finish and Save Partial requires at least one completed set and reuses
+  #27's cancelled/saved-partial transition. Partial saves never update templates.
+- #27 supports Continue, Save Partial or confirmed Discard after completed work.
+  With none completed use Continue or confirmed Discard. Discarded drafts are
+  absent from history. Successful Discard returns JSON 200; repeats may use 404.
+- #28 returns completed and saved-partial history newest first with stable
+  cursors, default 20/max 100, original ordering, dates and units.
+- #29 matches stable original internal exercise UUID across all templates,
+  returning completed set occurrences from completed/partial sessions newest
+  first, default 20/max 100. Include session/date/set order for client grouping.
+  No inferred matching, suggested targets or AI.
+
+All routes reuse Google sessions, CSRF, bounded deadlines, safe shared errors,
+ownership queries, atomicity and existing request/log/trace correlation. Extend
+the existing application OpenTelemetry/Alloy path and bounded allowlists.
+Names, personal identities, performance, credentials, raw payloads and SQL are
+excluded from telemetry. Export failures do not change business outcomes.
+
+Use synthetic users/provider responses and disposable PostgreSQL 17. Cover
+validation, two-user isolation, retries, races, rollback and privacy. Windows
+with Docker Desktop is supported for this phase; native Linux browser/host and
+production ingress are deferred. Final acceptance integrates the whole lifecycle.
+
+Delivery lanes: #21 and #22 start independently; #23 follows #22, then #24,
+then #25/#27 may proceed together, followed by #26. #28/#29 may proceed with
+fixtures once contracts are aligned, with writer integration before completion.
+Provider licensing and future purchases are separately owner-controlled.
+
+Canonical contracts: [exercise APIs](../api/exercises.md),
+[workout APIs](../api/workouts.md), [shared foundation](../api/foundation.md)
+and [database guards](../database/design.md). Frozen migrations 0001–0005 stay
+unchanged. Review any required successor rather than editing historical schema.

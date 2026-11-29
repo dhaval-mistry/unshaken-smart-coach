@@ -1,10 +1,10 @@
 # Exercise API design
 
-**Status: owner-approved #21 search/preview and #22 custom creation; not implemented.** This is the canonical
+**Status: owner-approved #21 search/minimal-reference selection and #22 custom creation; implementation proposed in PR #53.** This is the canonical
 contract for issues [#21](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/21)
 and [#22](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/22).
 Use the [shared HTTP/access rules](foundation.md#private-access-and-error-boundary)
-and [database model](../database/design.md). The approved scope is stored search, live read-only previews and custom creation. Provider persistence is outside this approval.
+and [database model](../database/design.md). The approved scope is stored search, live read-only previews and custom creation. Minimal provider references are approved subject to applicable retention rights; synthetic provider development may proceed now.
 
 ## Approved constraints and dependencies
 
@@ -29,6 +29,7 @@ bulk import or UI is added by these stories.
 |---|---|---|
 | `GET /api/v1/exercises/search` | Search stored records and explicitly request live search | `200` app-owned items plus explicit provider availability |
 
+| `POST /api/v1/provider-exercises` | Select permitted minimal reference (synthetic or rights-cleared) | `201` new or `200` existing reference |
 | `POST /api/v1/exercises` | Create a private custom exercise | `201` exercise identity and classification |
 
 These are application contracts, not claimed ExerciseDB vendor endpoints.
@@ -70,7 +71,7 @@ Response shape (synthetic example):
 ```
 
 Provider status is `not_requested`, `available` or `unavailable`; reasons use
-fixed safe categories, not raw exception messages. Live items use source=live_provider and only provider, provider_id and name from the bounded validated provider response. Keep category_id, body_part_id and measurement_kind absent until a future approved mapping. These previews cannot be selected into a template or persisted. Expose only reviewed
+fixed safe categories, not raw exception messages. Live items use source=live_provider and only provider, provider_id and name from the bounded validated provider response. Keep category_id, body_part_id and measurement_kind absent until a future approved mapping. Real-provider previews stay unselectable until applicable ID/name and historical snapshot rights are confirmed. Synthetic adapter results can exercise the approved selection contract below. Expose only reviewed
 app-owned fields. Do not claim a vendor result has a valid application category,
 body part or kind until the adapter validates that mapping. Invalid items
 cannot become partially persisted exercises.
@@ -90,35 +91,37 @@ connections on deadline. Final provider-specific retries/quota handling must
 come from verified documentation; do not retry a whole search indefinitely.
 Routine verification uses deterministic provider stubs, not paid/live calls.
 
-### Future provider selection outside approved #21 scope
+### Approved minimal provider references
 
-Record the selected provider/version, official terms URL/date, permitted
-fields and uses, attribution, media handling, retention/cache duration,
-deletion obligations and whether historical snapshots may retain names or
-measurements. Permission to display a result is not permission to save its
-raw payload, media, or workout snapshots permanently.
+Use a small provider-independent adapter for search and on-demand details.
+Production requests still use the selected provider's verified endpoints/terms.
+Synthetic adapters are permitted for development and all routine tests; external
+provider licensing does not block local/custom exercises or the workout APIs.
 
-If persistence is allowed, the selection operation resolves/revalidates the
-backend selection reference, maps it to allowed fields and writes
-`exercises` plus `provider_exercises` atomically. Never trust a client-supplied
-URL/payload/category as already verified. Use the existing unique
-(provider_name, provider_exercise_id) identity and return the existing row on
-a valid repeated selection, without duplication or unauthorized overwrite.
-Do not hold a database transaction/connection open while waiting for the vendor.
-Retention expiry must not erase retained workout performance or silently break
-template/history links; any conflict between provider deletion obligations and
-approved historical retention requires owner/legal-term resolution before storage.
+POST /api/v1/provider-exercises selects a provider reference. Accept provider,
+provider_id and explicit application category/body-part/measurement kind.
+Resolve the selected provider ID through the configured adapter outside a DB
+transaction; never trust a client URL, raw payload or supplied name as verified.
+Save only provider_id and name as provider-derived information. Store provider
+namespace, internal UUID and validated app-owned classification. Use the unique
+provider identity to return an existing accessible reference (200) or atomically
+create a new reference (201). Reject classification conflicts safely with 409
+rather than overwriting an existing exercise. Return the same minimal shape as
+custom creation plus provider identity. Live details/media are fetched on demand;
+no raw responses, descriptions, instructions or media are permanently stored.
+Existing historical classification/names remain captured independently of vendor
+availability, subject to confirmed rights.
 
-If terms prohibit retention, do not write restricted fields. Whether a selected
-live result can be used without persistence is an unresolved product behavior,
-not a reason to invent transient exercise rows or a new cache table. Block that
-selection path with a documented safe outcome until D7 is resolved; stored
-search can remain independently implementable.
+Synthetic ID/name references may be retained in disposable development databases.
+Real ExerciseDB ID/name retention remains disabled until the subscription's exact
+permission covers permanent references and historical name snapshots. Return
+409 provider_retention_not_permitted for a disallowed selection. Do not copy
+restricted content into custom exercise rows. No provider cache table or bulk
+import is introduced.
 
-Use the existing provider tables only where the approved fields fit. A need for
-a retention/audit field discovered from verified terms requires a separately
-reviewed schema change; #21 does not silently expand #30's migration.
-
+The existing provider_exercises and exercises tables support this minimal shape,
+with optional extended payload fields left null. No rights clearance is implied
+by that schema. Future provider selection cannot silently change D2 kind rules.
 ## Create a private custom exercise
 
 Approved request:
@@ -181,47 +184,24 @@ safe telemetry, attribution/retention handling and OpenAPI together.
 
 These are future acceptance checks, not results executed by this design task.
 The [owner decision table](workouts.md#owner-decisions-and-approval-checklist)
-records approved D2 and remaining later-work decisions. This approval resolves search bounds and custom creation only; provider persistence and #23–#29 decisions remain separate.
+records approved D2 and remaining later-work decisions. The owner decision record now approves #21–#29, with actual licensing permission still needed for restricted real-provider data.
 
 ## Approved delivery boundaries
 
-ExerciseDB through RapidAPI at exercisedb.p.rapidapi.com is the owner's selected
-provider. Configuration presence does not establish retention rights. The
-[published API terms](https://exercisedb.notion.site/ExerciseDB-API-Terms-of-Use-226983b728ca8090bf7be79564e4b356),
-reviewed 2026-11-28, prohibit persistent metadata and media and limit operational
-caching to one hour. Confirm any different terms attached to the actual
-subscription before retaining provider data. The downloadable ExerciseDB.io
-product license must not be substituted for this API's terms.
+The [owner decision record](../architecture/api-delivery-decisions.md) approves
+the local search, synthetic/on-demand provider adapter and minimal-selection
+contracts above. Stored search uses normalized name then UUID, default 20/max 50
+and cursor. Live preview is separately bounded to 20; additional provider details
+and media are future on-demand requests with verified terms and safe telemetry.
 
-The approved first #21 delivery is stored search plus explicitly requested live
-read-only previews, with provider selection/persistence blocked. This releases
-search without storing provider content in templates, snapshots or logs.
-Preview responses use no-store and omit media in the first scope. Do not enable
-the proposed provider selection POST until permitted retention and snapshot
-rights are recorded. A user-created exercise must be independently authored;
-copying provider content to a custom row is not a retention workaround.
-
-Stored search uses case-insensitive substring matching, sorted by
-normalized name then stable UUID. Use a cursor and limit default 20, maximum 50.
-Return a separately bounded live preview list (maximum 20), an explicit provider
-status, and independent truncation flags. Fetch live name search only when
-live=true, with no automatic retry or bulk import and the budgets above.
-Do not claim live results are a complete vendor catalog. Provider categories
-and measurement kinds are unresolved for live previews and must not be guessed.
-Future selection must require an explicit reviewed equipment/category/body-part
-mapping; unknown mappings stay unselectable.
-
-Implement #22 independently using the create request and safe errors above.
-Bound trimmed names to 1–200 characters, matching the existing schema; reject
-unknown input fields. body_part_id identifies the explicit active None row
-when appropriate, rather than omission or null. Return only identity, name,
-category/body-part IDs, effective kind and source_type=custom. Use existing
-session authorization and exact-origin/CSRF rules. No new migration is expected
-for #22. Search and create may use separate modules/branches against the same
-existing schema and shared identity boundary.
+For #22 use name 1–200 after trimming and reject unknown fields. The explicit
+active None body-part row is required rather than omission/null. Return identity,
+name, category/body-part IDs, effective kind and source_type=custom. No new schema
+is expected. #21 and #22 can proceed independently, with one owner for shared
+router/telemetry registration to avoid parallel conflicts.
 ## Request tracking, telemetry and useful comments
 
-Reuse the implemented shared middleware and app/telemetry helpers. Add the two
+Reuse the implemented shared middleware and app/telemetry helpers. Add the three
 canonical exercise routes to their explicit route allowlists and tracing path;
 merely calling the existing helpers would otherwise classify these routes or
 operations as other. Keep the one application OTLP-to-Alloy export path and
@@ -238,8 +218,8 @@ by the caller. Do not add a new session ID or correlation-ID store.
 Extend existing HTTP request count and duration metrics, recording exactly
 once per request. Keep labels to canonical route, bounded method, status and
 failure category; IDs, query text and raw paths are never metric labels.
-Add bounded operation names for exercise.search, exercise.create and
-provider.search to existing operation counters/duration helpers. Use fixed
+Add bounded operation names for exercise.search, exercise.create, exercise.select,
+provider.search and provider.resolve to existing operation counters/duration helpers. Use fixed
 provider result categories (not_requested, available, unavailable) to distinguish
 a successful local fallback from a provider failure without naming raw errors.
 

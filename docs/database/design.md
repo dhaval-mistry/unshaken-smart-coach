@@ -882,79 +882,22 @@ Do not install an extension just because it may be useful later.
 
 ## Remaining future decisions and review boundary
 
-The owner has resolved the initial measurement requirements, timed Bodyweight,
-one-active policy, permanent source deletion with preserved retained history,
-template Save completeness, and the Cancel warning/Discard/partial-Save choice.
-Do not reopen these answers or approved seed names. The Discard exception
-applies only to an active draft; it does not grant deletion of saved history.
+The [owner-approved API delivery record](../architecture/api-delivery-decisions.md)
+and [canonical workout contracts](../api/workouts.md) resolve D3–D7/D9 for #21–#29.
+Google authentication and migrations 0001–0005 are implemented. Preserve their
+definitions. Ad-hoc source-free sessions and later additions are supported by
+the existing model, with an empty sealed initial capture and no post-start target
+snapshots. Saved partial Finish reuses cancelled sessions and cancelled pending
+sets. Completed actuals and immutable starting capture remain authoritative.
 
-The following still need their future feature designs; this document proposes
-keeping them outside the physical foundation rather than inventing behavior:
+A narrow successor for durable optional
+template-target candidate recovery may be needed. Review its exact schema
+before implementation; never reopen old capture or overwrite finished history.
+Retain D1's explicit least-privilege Discard boundary. No new history state enum,
+provider payload cache or per-workout-API schema is required.
 
-1. Custom-exercise editing details and completed-performance correction/undo.
-2. Previous-performance repeated-exercise/set matching; scope across templates
-   is approved, while saved-partial inclusion remains open.
-3. Exact template-update mapping, changed units, conflict/retry
-   resolution/expiry, whether a saved partial workout offers a template update,
-   and late-finish behavior.
-4. ExerciseDB version, payload mapping, caching/media terms and sync operations.
-5. Timer adjustment, skip, undo, pause/resume.
-6. Account linking/application-session storage and explicit first-login name/unit
-   collection are approved in [authentication](../architecture/authentication.md)
-   on 2026-11-26; implementation needs a separate story/migration. No onboarding
-   unit default is added. Sample administration, unlinking, recovery, merging,
-   account erasure and legacy Microsoft-only transition remain separate decisions.
-7. In-workout exercise removal/reordering beyond the specific unperformed-set
-   operation remains undecided. The owner has resolved saved-template completeness:
-   at least one exercise and at least one valid set per included exercise;
-   Start must refuse an incomplete template.
-8. Edit/admin behavior for compatible kind changes on unreferenced exercises,
-   provider remapping, and whether Assisted Bodyweight also needs duration. D2
-   already prohibits changing kind while any saved live template references
-   the exercise; that approved rule is not reopened here.
-
-The [API owner-decision table](../api/workouts.md#owner-decisions-and-approval-checklist)
-collects remaining cross-story choices and explicitly labelled recommendations.
-The #30 privileged-discard capability and conservative live-kind edit policy
-above are approved constraints. They close #30's architecture gates, so #30 can
-be marked Ready for a separately requested Developer. D3–D7 and D9 remain
-later-story gates. D8 was separately approved on 2026-11-26 and still needs
-implementation; none of these decisions is implied by #30 readiness.
-
-No API implementing those behaviors is included in #3/#4. The newly approved
-changes require a new migration and planned API work; they are not present in
-the foundation implementation. Do not rewrite the initial migration or
-pretend this document settled the remaining product rules.
-
-PR #17 supplied the reviewed representation for canonical units, unused-field
-NULL rules, one-time JSON capture, original UUIDs/live links, and deletion
-boundaries. The owner subsequently requested local implementation of #3/#4.
-Review the local code and verification evidence before publishing; no further
-approval of the same master values or confirmed product rules is being requested.
-
-## Verification and handoff for migration implementation
-
-The local implementation adds SQLAlchemy metadata, frozen Alembic schema/guard
-SQL, a separate versioned master-data migration, target confirmation tooling,
-and PostgreSQL integration tests. Diagrams/dictionary stay synchronized.
-Verification runs only on disposable PostgreSQL 17. The owner's development
-database is not migrated by this work. Publication remains the owner's action.
-
-Required future evidence includes fresh upgrade, all keys/indexes/guards,
-invalid rows and concurrent active-workout attempts, measurement boundaries,
-capture commit/immutability/removal cases, all source-deletion scenarios,
-preserved completed history/original lineage, optional-update result retention,
-safe timestamps, and disposable-only downgrade/upgrade limitations. Do not call
-real ExerciseDB/model services. Report exact commands, commit and limitations.
-
-Before later applying migrations to any existing/local/shared database, show
-only its nonsecret host, port, database name, current revision and planned
-changes; obtain the owner's authorization for that target. Never print secrets
-or a full connection string, drop data, or recreate volumes as routine setup.
-
-Logs/metrics/traces use shared telemetry and the maintained observability
-design. Do not store telemetry in these tables or log weights, measurements,
-notes, tokens, raw snapshots, SQL parameters, or credentials.
-
-Review the local code and validation results before publishing. No role is
-invoked automatically, and no changes are committed or pushed by this task.
+Real-provider retention needs applicable rights for minimal ID/name references
+and historical names. Synthetic provider development proceeds independently.
+Custom editing, deliberate performance correction, timer adjustment/skip/pause,
+automatic performance matching, unlinking/recovery/erasure, template-backed
+in-workout reordering/removal and sample administration remain future scope.
