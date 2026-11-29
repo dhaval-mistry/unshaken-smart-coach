@@ -174,3 +174,13 @@
   removed. Agent definition and whitespace checks passed. Three upstream
   deprecation warnings remain.
 - Existing services, private settings, migrations and schema were unchanged.
+
+## Approved #26/#27 architecture handoff
+
+- Owner approved the durable optional-template candidate/recovery successor and
+  dedicated least-privilege Discard login on 2026-11-28.
+- Canonical design: docs/database/workout-api-recovery.md, linked from workout
+  API and database contracts. Developer may implement this approved scope.
+- Preserve migrations 0001-0005, existing PostgreSQL data and running services.
+  Administrator grants/migrations on existing targets require separate rollout
+  authorization; use disposable PostgreSQL 17 for implementation verification.

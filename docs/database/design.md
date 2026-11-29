@@ -901,3 +901,10 @@ and historical names. Synthetic provider development proceeds independently.
 Custom editing, deliberate performance correction, timer adjustment/skip/pause,
 automatic performance matching, unlinking/recovery/erasure, template-backed
 in-workout reordering/removal and sample administration remain future scope.
+
+### Approved #26/#27 service storage and invocation
+
+The [approved technical design](workout-api-recovery.md) defines durable
+optional-template target storage and a separate least-privilege Discard invoker.
+It preserves existing history/session states, the D1/D2 boundaries and frozen
+migrations. The owner approved the successor migration and dedicated connection/grant design on 2026-11-28; existing database rollout remains separately authorized.

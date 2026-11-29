@@ -395,3 +395,10 @@ The existing discard function remains privileged. Define a least-privilege
 backend invoker with only the required function grant. Disposable-role tests
 can verify it; any grant on an existing database needs separate owner rollout
 authorization. Ordinary writers and PUBLIC receive no Discard grant.
+
+## Approved #26/#27 technical boundary
+
+The [Finish recovery and Discard design](../database/workout-api-recovery.md)
+specifies the narrow successor candidate table, atomic history/candidate commit,
+separate target application and bounded recovery, plus the dedicated trusted
+Discard login and connection. Product decisions above remain approved. The owner approved the physical successor storage and dedicated credential/capability setup on 2026-11-28. Existing database rollout still requires separate authorization.
