@@ -156,32 +156,71 @@ class FinishedWorkout(BaseModel):
 
 
 class ActiveSet(BaseModel):
-    """The stable and current fields of a captured set."""
-    model_config = ConfigDict(extra='allow')
+    """A captured target, actual performance, and rest event."""
     id: UUID
+    session_exercise_id: UUID
+    source_template_set_id: UUID | None
+    source_template_set_id_snapshot: UUID | None
     set_number: int
+    target_reps_snapshot: int | None
+    target_duration_seconds_snapshot: int | None
+    target_distance_meters_snapshot: float | None
+    suggested_weight_snapshot: float | None
+    suggested_weight_unit_snapshot: Literal['kg', 'lb'] | None
+    actual_reps: int | None
+    actual_duration_seconds: int | None
+    actual_distance_meters: float | None
+    actual_weight: float | None
+    weight_unit: Literal['kg', 'lb'] | None
     status: Literal['pending', 'completed', 'skipped', 'cancelled']
+    completed_at: datetime | None
     rest_seconds: int
     was_in_starting_plan: bool
+    rest_started_at: datetime | None
+    rest_ended_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class ActiveExercise(BaseModel):
     """A captured exercise and its current ordered sets."""
-    model_config = ConfigDict(extra='allow')
     id: UUID
+    session_id: UUID
+    exercise_id: UUID | None
+    exercise_id_snapshot: UUID
+    exercise_source_type_snapshot: Literal['provider', 'custom']
+    source_template_exercise_id: UUID | None
+    source_template_exercise_id_snapshot: UUID | None
     position: int
     name_snapshot: str
+    category_snapshot: str
+    body_part_snapshot: str
     measurement_kind_snapshot: Literal['reps', 'duration', 'duration_distance']
+    notes: str | None
     sets: list[ActiveSet]
 
 
 class ActiveWorkout(BaseModel):
     """The active captured workout and current ordered progress."""
-    model_config = ConfigDict(extra='allow')
     id: UUID
+    user_id: UUID
+    source_template_id: UUID | None
+    source_template_id_snapshot: UUID | None
+    source_template_type_snapshot: Literal['sample', 'personal'] | None
+    source_template_version: int | None
     status: Literal['in_progress']
     name_snapshot: str
+    starting_plan_snapshot: dict | None
     started_at: datetime
+    finished_at: datetime | None
+    notes: str | None
+    template_updated_at: datetime | None
+    template_update_requested: bool | None
+    template_update_status: Literal['not_applicable', 'pending', 'declined', 'applied', 'conflict']
+    applied_template_id: UUID | None
+    applied_template_id_snapshot: UUID | None
+    created_at: datetime
+    updated_at: datetime
     exercises: list[ActiveExercise]
 
 

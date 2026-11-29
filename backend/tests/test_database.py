@@ -1530,6 +1530,21 @@ def test_start_template_and_adhoc_capture(engine, exercise_api):
     started = browser.post('/api/v1/workout-sessions', headers=headers,
                            json={'template_id': template.json()['id']})
     assert started.status_code == 201, started.text
+    from app.api.workout_sessions import ActiveWorkout, ActiveExercise, ActiveSet
+    from app.main import app
+    active = browser.get('/api/v1/workout-sessions/active').json()
+    ActiveWorkout.model_validate(active)
+    exercise_snapshot = active['exercises'][0]
+    set_snapshot = exercise_snapshot['sets'][0]
+    components = app.openapi()['components']['schemas']
+    for actual, model in ((active, ActiveWorkout), (exercise_snapshot, ActiveExercise),
+                          (set_snapshot, ActiveSet)):
+        assert set(actual) == set(components[model.__name__]['properties'])
+    assert active['source_template_id_snapshot'] == template.json()['id']
+    assert exercise_snapshot['exercise_id_snapshot'] == exercise['id']
+    assert set_snapshot['target_reps_snapshot'] == 8
+    assert set_snapshot['actual_reps'] is None
+    assert set_snapshot['weight_unit'] is None
     active_conflict = browser.post('/api/v1/workout-sessions', headers=headers,
                                    json={'name': 'Second'})
     assert active_conflict.status_code == 409
