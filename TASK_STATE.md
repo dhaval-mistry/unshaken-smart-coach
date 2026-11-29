@@ -162,3 +162,15 @@
 - Windows disposable PostgreSQL 17 verification passed all 295 tests through
   0005 with no drift; the runner removed its container. Root 22 tests, agent
   definitions and whitespace checks passed. Three upstream warnings remain.
+
+## PR #53 search body admission fix
+
+- GET search rejects declared nonzero bodies before reading and stops at the
+  first forbidden byte for unknown-length input. It never buffers a full body.
+- A 250 ms receive deadline keeps stalled uploads outside DB/provider work.
+  Empty-body framing and the shared 422/401 correlation responses are preserved.
+- Six focused ASGI tests passed. The complete Windows disposable PostgreSQL 17
+  suite passed 301 tests through 0005 with no Alembic drift; its container was
+  removed. Agent definition and whitespace checks passed. Three upstream
+  deprecation warnings remain.
+- Existing services, private settings, migrations and schema were unchanged.

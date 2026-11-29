@@ -23,6 +23,7 @@ router = APIRouter(prefix='/api/v1/exercises', tags=['exercises'])
 provider_router = APIRouter(prefix='/api/v1/provider-exercises', tags=['exercises'])
 ERROR_RESPONSES = {code: {'model': ErrorResponse, 'headers': SHARED_RESPONSE_HEADERS}
                    for code in (401, 403, 404, 409, 422, 500, 503)}
+SEARCH_BODY_READ_TIMEOUT_SECONDS = 0.25
 
 
 class CreateExercise(BaseModel):
@@ -113,6 +114,32 @@ def _bad_input():
     raise RequestValidationError([])
 
 
+async def _reject_search_body(request: Request) -> None:
+    """Reject forbidden body bytes without buffering or waiting for a full stream.
+
+    The search contract allows zero body bytes. A declared body is rejected
+    before reading, and unknown-length bodies stop at their first nonempty
+    chunk. The absolute read deadline bounds a stalled receive.
+    """
+    lengths = request.headers.getlist('content-length')
+    if lengths:
+        declared = lengths[0].strip()
+        if len(lengths) != 1 or not declared or declared.strip('0'):
+            _bad_input()
+    deadline = time.monotonic() + SEARCH_BODY_READ_TIMEOUT_SECONDS
+    try:
+        async with asyncio.timeout(SEARCH_BODY_READ_TIMEOUT_SECONDS):
+            while True:
+                message = await request.receive()
+                if (message['type'] != 'http.request' or message.get('body')
+                        or time.monotonic() >= deadline):
+                    _bad_input()
+                if not message.get('more_body', False):
+                    return
+    except TimeoutError:
+        _bad_input()
+
+
 def _profile(connection, token):
     """Resolve ownership in the same bounded transaction as private data work."""
     from fastapi import HTTPException
@@ -172,9 +199,10 @@ async def search(request: Request, q: str, live: Literal['true', 'false'],
     from app.db.exercises import InvalidExerciseInput, decode_cursor, search_stored
     from app.db.readiness import DatabaseWorkUnavailable
     started = time.monotonic()
-    if (await request.body() or len(request.query_params.multi_items()) != len(set(request.query_params))
+    if (len(request.query_params.multi_items()) != len(set(request.query_params))
             or set(request.query_params) - {'q', 'live', 'limit', 'cursor'}):
         _bad_input()
+    await _reject_search_body(request)
     trimmed = q.strip()
     if not 1 <= len(trimmed) <= 100:
         _bad_input()
