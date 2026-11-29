@@ -1,6 +1,6 @@
 # Workout API design
 
-**Status: owner-approved contracts for #23–#29; implementation pending.**
+**Status: owner-approved contracts. #23–#27 are implemented in PR #54 and await independent review; #28–#29 remain planned.**
 The [approved delivery record](../architecture/api-delivery-decisions.md) records
 the owner's 2026-11-28 decisions and supersedes old proposal/exclusion language.
 Google authentication and migrations 0001–0005 are implemented. Preserve
@@ -250,6 +250,9 @@ Normal mode=complete requires at least one set and every current set completed,
 otherwise 409 unfinished_sets. mode=save_partial requires at least one completed
 set, retains completed/skipped work and cancels pending sets through the exact
 #27 transaction. Its stored status is cancelled and response outcome saved_partial;
+for a template-backed partial the frozen database records `template_update_status`
+as `pending` with no update request. This records that no Finish choice was made;
+it is not recoverable update work and never triggers template application.
 it is not a second history state or new schema enum. Source updates are false.
 ## Cancel with Save or Discard
 

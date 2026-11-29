@@ -1,7 +1,10 @@
 """Authenticated workout session entry points."""
 
 import logging
+import time
+from datetime import datetime
 from decimal import Decimal
+from functools import wraps
 from typing import Literal
 from uuid import UUID
 
@@ -15,6 +18,7 @@ from app.api.exercises import _profile
 from app.api.lookups import _get_database_resources
 from app.auth.sessions import SESSION_COOKIE
 from app.api.workout_templates import Plan
+from app.telemetry import operation_span, record_operation
 
 router = APIRouter(prefix='/api/v1/workout-sessions', tags=['workouts'])
 _LOG = logging.getLogger('app.workout.sessions')
@@ -96,6 +100,110 @@ class FinishWorkout(BaseModel):
     target_plan: Plan | None = None
 
 
+class SetReference(BaseModel):
+    """Identify a newly captured set in its exercise order."""
+    id: UUID
+    set_number: int
+
+
+class WorkoutStarted(BaseModel):
+    """Identify the newly captured active workout."""
+    id: UUID
+    status: Literal['in_progress']
+
+
+class ExerciseAdded(BaseModel):
+    """Identify an appended exercise and its initial sets."""
+    id: UUID
+    position: int
+    sets: list[SetReference]
+
+
+class SetsAdded(BaseModel):
+    """Return the stable identities of the appended sets."""
+    sets: list[SetReference]
+
+
+class CompletedSet(Actuals):
+    """Return committed actual values and the original rest event."""
+    id: UUID
+    status: Literal['completed']
+    completed_at: datetime
+    rest_started_at: datetime
+    rest_seconds: int
+
+
+class SavedPartial(BaseModel):
+    """Describe retained partial history and its cancelled pending sets."""
+    id: UUID
+    status: Literal['cancelled']
+    completed_sets: int
+    cancelled_sets: int
+    finished_at: datetime
+
+
+class DiscardedWorkout(BaseModel):
+    """Acknowledge a confirmed draft discard."""
+    id: UUID
+    status: Literal['discarded']
+
+
+class FinishedWorkout(BaseModel):
+    """Describe completed history and optional template update outcome."""
+    id: UUID
+    status: Literal['completed']
+    template_update: Literal['not_applicable', 'pending', 'declined', 'applied', 'conflict']
+
+
+class ActiveSet(BaseModel):
+    """The stable and current fields of a captured set."""
+    model_config = ConfigDict(extra='allow')
+    id: UUID
+    set_number: int
+    status: Literal['pending', 'completed', 'skipped', 'cancelled']
+    rest_seconds: int
+    was_in_starting_plan: bool
+
+
+class ActiveExercise(BaseModel):
+    """A captured exercise and its current ordered sets."""
+    model_config = ConfigDict(extra='allow')
+    id: UUID
+    position: int
+    name_snapshot: str
+    measurement_kind_snapshot: Literal['reps', 'duration', 'duration_distance']
+    sets: list[ActiveSet]
+
+
+class ActiveWorkout(BaseModel):
+    """The active captured workout and current ordered progress."""
+    model_config = ConfigDict(extra='allow')
+    id: UUID
+    status: Literal['in_progress']
+    name_snapshot: str
+    started_at: datetime
+    exercises: list[ActiveExercise]
+
+
+def instrument_workout(operation):
+    """Trace each bounded workout operation without recording input values."""
+    def decorate(function):
+        @wraps(function)
+        async def wrapped(*args, **kwargs):
+            started = time.monotonic()
+            outcome = 'error'
+            with operation_span(operation):
+                try:
+                    result = await function(*args, **kwargs)
+                    if not isinstance(result, Response) or result.status_code < 400:
+                        outcome = 'success'
+                    return result
+                finally:
+                    record_operation(operation, outcome, time.monotonic() - started)
+        return wrapped
+    return decorate
+
+
 async def _write(request, operation):
     """Run an owned session operation with the existing bounded transaction."""
     from app.db.readiness import DatabaseWorkUnavailable
@@ -103,16 +211,20 @@ async def _write(request, operation):
         NoCompletedSets, SetAlreadyCompleted, UnfinishedSets, WorkoutAlreadyFinished,
         WorkoutConflict, WorkoutNotFound,
     )
+    from app.db.workout_templates import TemplateIncomplete, TemplateNotFound
     token = _opaque_cookie(request, SESSION_COOKIE)
     _csrf(request, token, _runtime(request).settings.origin)
     try:
         def write(connection):
             """Recheck session ownership in the database transaction."""
-            user = _profile(connection, token)
-            return operation(connection, user['id'])
+            with operation_span('workout.database'):
+                user = _profile(connection, token)
+                return operation(connection, user['id'])
         return await _get_database_resources(request.app).execute(write, write=True)
-    except WorkoutNotFound:
+    except (WorkoutNotFound, TemplateNotFound):
         return error_response(request, 404, 'not_found', 'The requested resource was not found.')
+    except TemplateIncomplete:
+        return error_response(request, 422, 'incomplete_template', 'Complete the template before saving.')
     except NoCompletedSets:
         return error_response(request, 409, 'no_completed_sets', 'No sets have been completed.')
     except UnfinishedSets:
@@ -129,7 +241,8 @@ async def _write(request, operation):
         return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
 
 
-@router.get('/active', responses=READ_ERROR_RESPONSES)
+@router.get('/active', responses={**READ_ERROR_RESPONSES, 200: {'model': ActiveWorkout}})
+@instrument_workout('workout.active')
 async def get_active(request: Request):
     """Recover the caller's active workout without exposing another user's ID."""
     from app.db.readiness import DatabaseWorkUnavailable
@@ -138,8 +251,9 @@ async def get_active(request: Request):
     try:
         def read(connection):
             """Resolve the caller and read progress in the same bounded transaction."""
-            user = _profile(connection, token)
-            return active_workout(connection, user['id'])
+            with operation_span('workout.database'):
+                user = _profile(connection, token)
+                return active_workout(connection, user['id'])
         return await _get_database_resources(request.app).execute(read, write=True)
     except WorkoutNotFound:
         return error_response(request, 404, 'not_found', 'The requested resource was not found.')
@@ -147,7 +261,8 @@ async def get_active(request: Request):
         return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
 
 
-@router.post('', status_code=201, responses=ERROR_RESPONSES)
+@router.post('', status_code=201, responses={**ERROR_RESPONSES, 201: {'model': WorkoutStarted}})
+@instrument_workout('workout.start')
 async def start(request: Request, values: StartWorkout):
     """Capture the verified user's initial workout plan atomically."""
     from app.db.readiness import DatabaseWorkUnavailable
@@ -157,8 +272,9 @@ async def start(request: Request, values: StartWorkout):
     try:
         def write(connection):
             """Derive ownership inside the transaction that captures the plan."""
-            user = _profile(connection, token)
-            return start_workout(connection, user['id'], values.template_id, values.name)
+            with operation_span('workout.database'):
+                user = _profile(connection, token)
+                return start_workout(connection, user['id'], values.template_id, values.name)
         return await _get_database_resources(request.app).execute(write, write=True)
     except WorkoutNotFound:
         return error_response(request, 404, 'not_found', 'The requested resource was not found.')
@@ -173,7 +289,8 @@ async def start(request: Request, values: StartWorkout):
         raise
 
 
-@router.post('/{session_id}/exercises', status_code=201, responses=ERROR_RESPONSES)
+@router.post('/{session_id}/exercises', status_code=201, responses={**ERROR_RESPONSES, 201: {'model': ExerciseAdded}})
+@instrument_workout('workout.exercise.add')
 async def add_exercise(request: Request, session_id: UUID, values: AppendExercise):
     """Append an exercise to the caller's ad-hoc workout."""
     from app.db.workout_sessions import append_exercise
@@ -181,7 +298,8 @@ async def add_exercise(request: Request, session_id: UUID, values: AppendExercis
         c, user, session_id, values.exercise_id, values.position, values.set_count))
 
 
-@router.post('/{session_id}/exercises/{entry_id}/sets', status_code=201, responses=ERROR_RESPONSES)
+@router.post('/{session_id}/exercises/{entry_id}/sets', status_code=201, responses={**ERROR_RESPONSES, 201: {'model': SetsAdded}})
+@instrument_workout('workout.sets.add')
 async def add_sets(request: Request, session_id: UUID, entry_id: UUID, values: AppendSets):
     """Add a retry-safe batch of unplanned sets."""
     from app.db.workout_sessions import append_sets
@@ -189,14 +307,16 @@ async def add_sets(request: Request, session_id: UUID, entry_id: UUID, values: A
         c, user, session_id, entry_id, values.client_operation_id, values.set_count)})
 
 
-@router.post('/{session_id}/sets/{set_id}/complete', responses=ERROR_RESPONSES)
+@router.post('/{session_id}/sets/{set_id}/complete', responses={**ERROR_RESPONSES, 200: {'model': CompletedSet}})
+@instrument_workout('workout.set.complete')
 async def complete(request: Request, session_id: UUID, set_id: UUID, values: Actuals):
     """Commit or reconcile a completed set without resetting its rest timer."""
     from app.db.workout_sessions import complete_owned_set
     return await _write(request, lambda c, user: complete_owned_set(c, user, session_id, set_id, values))
 
 
-@router.post('/{session_id}/cancel', responses=ERROR_RESPONSES)
+@router.post('/{session_id}/cancel', responses={**ERROR_RESPONSES, 200: {'model': SavedPartial | DiscardedWorkout}})
+@instrument_workout('workout.cancel')
 async def cancel(request: Request, session_id: UUID, values: CancelWorkout):
     """Save partial work or invoke the isolated approved discard capability."""
     from app.db.workout_sessions import save_partial, verify_active_owner
@@ -214,8 +334,9 @@ async def cancel(request: Request, session_id: UUID, values: CancelWorkout):
     try:
         def discard(connection):
             """The function independently rechecks the owner and active state."""
-            connection.exec_driver_sql('SELECT public.usc_discard_active_session(%s,%s,%s)',
-                                       (session_id, owner, True))
+            with operation_span('workout.database'):
+                connection.exec_driver_sql('SELECT public.usc_discard_active_session(%s,%s,%s)',
+                                           (session_id, owner, True))
         await resources.execute(discard, write=True)
         return {'id': session_id, 'status': 'discarded'}
     except DatabaseWorkUnavailable:
@@ -227,7 +348,8 @@ async def cancel(request: Request, session_id: UUID, values: CancelWorkout):
         raise
 
 
-@router.post('/{session_id}/finish', responses=ERROR_RESPONSES)
+@router.post('/{session_id}/finish', responses={**ERROR_RESPONSES, 200: {'model': SavedPartial | FinishedWorkout}})
+@instrument_workout('workout.finish')
 async def finish(request: Request, session_id: UUID, values: FinishWorkout):
     """Commit history before attempting the optional target-plan update."""
     from app.db.workout_sessions import finish_workout, recover_template_update

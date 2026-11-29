@@ -1,5 +1,19 @@
 # Task state
 
+## PR #54 review correction checkpoint
+
+- Documented success responses for workout session operations and updated the
+  workout API implementation status. Added correlated, bounded workout
+  operation and database spans and counters with SDK parentage checks.
+- Unavailable target-plan exercises now return the same 404 for foreign and
+  unknown IDs before committing history. Targeted tests verify both paths.
+- Frozen partial-save semantics retain pending status with a null update
+  choice on cancelled template-backed sessions; recovery only applies to
+  completed sessions. Regression coverage verifies no candidate is created.
+- Windows disposable PostgreSQL 17 verification passed 326 tests through 0006
+  with no Alembic drift; the isolated test server was removed. Three upstream
+  deprecation warnings remain. Independent review and testing are pending.
+
 ## Latest completed milestone
 
 - Implemented issue #46 on feature/46-auth-storage. Revision 0004 adds

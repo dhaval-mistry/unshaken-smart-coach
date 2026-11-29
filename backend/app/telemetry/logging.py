@@ -13,6 +13,9 @@ EVENTS = {
 }
 OPERATIONS = {"database", "lookup", "request", "script", "demo", "exercise.search", "exercise.create", "exercise.select", "provider.search", "provider.resolve"}
 OPERATIONS.add('workout.template.save')
+OPERATIONS.update({'workout.database', 'workout.start', 'workout.active',
+                   'workout.exercise.add', 'workout.sets.add', 'workout.set.complete',
+                   'workout.finish', 'workout.cancel'})
 OUTCOMES = {"started", "success", "error", "not_requested", "available", "unavailable"}
 EXERCISE_ROUTES = {"/api/v1/exercises", "/api/v1/exercises/search", "/api/v1/provider-exercises"}
 EXERCISE_ROUTES |= {'/api/v1/workout-templates', '/api/v1/workout-templates/{template_id}'}

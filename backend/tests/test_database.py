@@ -1715,6 +1715,67 @@ def test_workout_routes_enforce_ownership_and_terminal_conflicts(engine, exercis
     assert terminal_append.json()['error']['code'] == 'workout_already_finished'
 
 
+def test_template_partial_save_keeps_frozen_choice_semantics(engine, exercise_api):
+    """A saved partial has no update choice and cannot enter candidate recovery."""
+    browser, _, headers, _ = exercise_api
+    exercise = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Partial source exercise', 'category_id': 4,
+        'body_part_id': 1, 'measurement_kind': 'reps',
+    }).json()
+    entry = {'exercise_id': exercise['id'], 'position': 1,
+             'sets': [{'set_number': 1, 'target_reps': 8}, {'set_number': 2, 'target_reps': 8}]}
+    template = browser.post('/api/v1/workout-templates', headers=headers,
+                            json={'name': 'Partial source', 'exercises': [entry]})
+    session = browser.post('/api/v1/workout-sessions', headers=headers,
+                           json={'template_id': template.json()['id']}).json()['id']
+    set_id = browser.get('/api/v1/workout-sessions/active').json()['exercises'][0]['sets'][0]['id']
+    assert browser.post(f'/api/v1/workout-sessions/{session}/sets/{set_id}/complete',
+                        headers=headers, json={'actual_reps': 7}).status_code == 200
+    assert browser.post(f'/api/v1/workout-sessions/{session}/finish', headers=headers,
+                        json={'mode': 'save_partial'}).status_code == 200
+    with engine.connect() as connection:
+        row = connection.execute(sa.select(s.workout_sessions).where(
+            s.workout_sessions.c.id == UUID(session))).mappings().one()
+        assert row['status'] == 'cancelled'
+        assert row['template_update_requested'] is None
+        assert row['template_update_status'] == 'pending'
+        assert connection.execute(sa.select(sa.func.count()).select_from(
+            s.workout_template_update_candidates).where(
+            s.workout_template_update_candidates.c.session_id == UUID(session))).scalar_one() == 0
+
+
+def test_finish_target_foreign_and_unknown_exercises_are_not_found(engine, exercise_api):
+    """A target plan cannot reveal another user's private exercise or finish history."""
+    browser, other, headers, _ = exercise_api
+    from app.auth.sessions import csrf_token
+    other_headers = {'Origin': headers['Origin'], 'X-CSRF-Token': csrf_token(
+        other.cookies.get('__Host-unshaken_session'))}
+    def create(client, auth, name):
+        return client.post('/api/v1/exercises', headers=auth, json={
+            'name': name, 'category_id': 4, 'body_part_id': 1, 'measurement_kind': 'reps',
+        }).json()['id']
+    owned = create(browser, headers, 'Owned synthetic')
+    foreign = create(other, other_headers, 'Foreign synthetic')
+    def plan(exercise):
+        return {'name': 'Owned plan', 'exercises': [{'exercise_id': exercise, 'position': 1,
+                'sets': [{'set_number': 1, 'target_reps': 8}]}]}
+    template = browser.post('/api/v1/workout-templates', headers=headers, json=plan(owned)).json()
+    session = browser.post('/api/v1/workout-sessions', headers=headers,
+                           json={'template_id': template['id']}).json()['id']
+    set_id = browser.get('/api/v1/workout-sessions/active').json()['exercises'][0]['sets'][0]['id']
+    assert browser.post(f'/api/v1/workout-sessions/{session}/sets/{set_id}/complete',
+                        headers=headers, json={'actual_reps': 8}).status_code == 200
+    for exercise in (foreign, str(uuid4())):
+        response = browser.post(f'/api/v1/workout-sessions/{session}/finish', headers=headers,
+                                json={'update_template': True, 'expected_version': 1,
+                                      'target_plan': plan(exercise)})
+        assert response.status_code == 404
+        assert response.json()['error']['code'] == 'not_found'
+    with engine.connect() as connection:
+        assert connection.execute(sa.select(s.workout_sessions.c.status).where(
+            s.workout_sessions.c.id == UUID(session))).scalar_one() == 'in_progress'
+
+
 def test_adhoc_append_failure_rolls_back_parent_and_children(engine, exercise_api, monkeypatch):
     """An injected failure after child writes leaves the empty draft unchanged."""
     browser, _, headers, _ = exercise_api
@@ -1924,6 +1985,17 @@ def test_workout_openapi_documents_safe_error_envelopes():
         assert responses['409']['content']['application/json']['schema']['$ref'].endswith('/ErrorResponse')
     active = document['paths']['/api/v1/workout-sessions/active']['get']['responses']
     assert {'401', '404', '500', '503'} <= set(active)
+    for path, method, status in (
+        ('/api/v1/workout-sessions', 'post', '201'),
+        ('/api/v1/workout-sessions/active', 'get', '200'),
+        ('/api/v1/workout-sessions/{session_id}/exercises', 'post', '201'),
+        ('/api/v1/workout-sessions/{session_id}/exercises/{entry_id}/sets', 'post', '201'),
+        ('/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete', 'post', '200'),
+        ('/api/v1/workout-sessions/{session_id}/finish', 'post', '200'),
+        ('/api/v1/workout-sessions/{session_id}/cancel', 'post', '200'),
+    ):
+        schema = document['paths'][path][method]['responses'][status]['content']['application/json']['schema']
+        assert '$ref' in schema or 'anyOf' in schema
 
 
 def test_discard_uses_dedicated_executor(engine, exercise_api, monkeypatch):
@@ -2211,6 +2283,15 @@ def test_api_sdk_signals_correlate_and_preserve_privacy(
         assert all(any(span.parent.span_id == parent.context.span_id and
                        parent.name in {"unshaken.exercise.create", "unshaken.exercise.search", "unshaken.exercise.select"}
                        for parent in spans) for span in db)
+        for response, operation in ((template, 'workout.template.save'),
+                                    (workout, 'workout.start'),
+                                    (active_workout, 'workout.active'),
+                                    (completed, 'workout.set.complete')):
+            http_parent = indexed[response.headers['X-Request-ID']]
+            operation_span = next(span for span in spans if span.name == f'unshaken.{operation}'
+                                  and span.parent.span_id == http_parent.context.span_id)
+            assert any(span.name == 'unshaken.workout.database'
+                       and span.parent.span_id == operation_span.context.span_id for span in spans)
         data = reader.get_metrics_data()
         exported = [metric for resource in data.resource_metrics
                     for scope in resource.scope_metrics for metric in scope.metrics]
