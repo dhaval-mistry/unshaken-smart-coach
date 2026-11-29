@@ -321,7 +321,7 @@ Do not include in-progress drafts or discarded drafts. A foreign/unknown session
 has the same safe `404`. Source catalog/template disappearance never makes
 an owned retained session disappear.
 
-Proposed summary fields: session ID, captured name, terminal status, start/finish
+Summary fields: session ID, captured name, terminal status, start/finish
 times and captured source kind/original ID. Detail additionally returns the
 starting-plan snapshot and ordered captured exercises/sets with their captured
 kind, starting targets, recorded actuals/units and event times. Distinguish the
@@ -343,7 +343,7 @@ maximum 100. Include completed and saved-partial statuses explicitly.
 current live FK, exercise name or current template is incorrect. Similarly
 named exercises with different original IDs remain distinct.
 
-Proposed result occurrences contain original exercise/session identity, captured
+Result occurrences contain original exercise/session identity, captured
 effective kind, terminal session status, set identity/order, actual measurements,
 optional recorded weight/unit and event times. A missing performance can return
 `200 {"items":[]}` without revealing another user's records. Do not require a

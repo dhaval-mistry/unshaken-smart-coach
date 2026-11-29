@@ -276,3 +276,12 @@
   migration 0006 with no Alembic drift, and 22 root regression tests. The
   disposable database was removed. Native Linux host verification is deferred.
 - PR #54 awaits owner merge approval. Issues #23-#27 remain open.
+
+## Issues #28/#29 history read milestone
+
+- Added owner-scoped terminal history list/detail and previous performance reads.
+  Keyset cursors use terminal/completion timestamps and stable UUID tie-breaks.
+- Synthetic completed and saved-partial workouts are produced through the real
+  lifecycle API, then verified for ownership, pagination and preserved lb/zero.
+- Disposable PostgreSQL 17 suite passed 327 tests through 0006 without drift.
+  Existing databases and services were not used.

@@ -2674,3 +2674,63 @@ def test_provider_resolution_rejects_mismatched_identity(
     with engine.connect() as c:
         assert c.execute(sa.select(sa.func.count()).select_from(s.exercises).where(
             s.exercises.c.name == adapter.reference.name)).scalar_one() == 0
+
+
+def test_history_reads_actual_completed_and_partial_lifecycle(engine, exercise_api):
+    """Retain owner-scoped pages, captured units and completed occurrences."""
+    browser, other, headers, _ = exercise_api
+    exercise = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Synthetic history source', 'category_id': 4,
+        'body_part_id': 1, 'measurement_kind': 'reps',
+    }).json()
+    template = browser.post('/api/v1/workout-templates', headers=headers, json={
+        'name': 'History plan', 'exercises': [{
+            'exercise_id': exercise['id'], 'position': 1,
+            'sets': [{'set_number': 1, 'target_reps': 8}],
+        }],
+    })
+    assert template.status_code == 201, template.text
+    started = browser.post('/api/v1/workout-sessions', headers=headers,
+                           json={'template_id': template.json()['id']})
+    assert started.status_code == 201, started.text
+    completed_id = started.json()['id']
+    set_id = browser.get('/api/v1/workout-sessions/active').json()['exercises'][0]['sets'][0]['id']
+    assert browser.post(f'/api/v1/workout-sessions/{completed_id}/sets/{set_id}/complete',
+                        headers=headers, json={'actual_reps': 8, 'actual_weight': 0, 'weight_unit': 'lb'}).status_code == 200
+    assert browser.post(f'/api/v1/workout-sessions/{completed_id}/finish',
+                        headers=headers, json={'update_template': False}).status_code == 200
+    started = browser.post('/api/v1/workout-sessions', headers=headers, json={'name': 'Partial history'})
+    assert started.status_code == 201, started.text
+    partial_id = started.json()['id']
+    added = browser.post(f'/api/v1/workout-sessions/{partial_id}/exercises', headers=headers,
+                         json={'exercise_id': exercise['id'], 'position': 1, 'set_count': 2})
+    assert added.status_code == 201, added.text
+    set_id = added.json()['sets'][0]['id']
+    assert browser.post(f'/api/v1/workout-sessions/{partial_id}/sets/{set_id}/complete',
+                        headers=headers, json={'actual_reps': 5}).status_code == 200
+    assert browser.post(f'/api/v1/workout-sessions/{partial_id}/finish', headers=headers,
+                        json={'mode': 'save_partial'}).status_code == 200
+    page = browser.get('/api/v1/workout-history', params={'limit': 1})
+    assert page.status_code == 200, page.text
+    assert page.json()['items'][0]['id'] == partial_id
+    assert page.json()['items'][0]['status'] == 'cancelled'
+    older = browser.get('/api/v1/workout-history', params={'limit': 1, 'cursor': page.json()['next_cursor']})
+    assert older.status_code == 200, older.text
+    assert older.json()['items'][0]['id'] == completed_id
+    detail = browser.get(f'/api/v1/workout-history/{partial_id}')
+    assert detail.status_code == 200, detail.text
+    assert [row['status'] for row in detail.json()['exercises'][0]['sets']] == ['completed', 'cancelled']
+    assert other.get(f'/api/v1/workout-history/{partial_id}').status_code == 404
+    assert other.get('/api/v1/workout-history').json()['items'] == []
+    first = browser.get(f'/api/v1/exercises/{exercise["id"]}/performances', params={'limit': 1})
+    assert first.status_code == 200, first.text
+    assert first.json()['items'][0]['session_id'] == partial_id
+    second = browser.get(f'/api/v1/exercises/{exercise["id"]}/performances',
+                         params={'limit': 1, 'cursor': first.json()['next_cursor']})
+    assert second.status_code == 200, second.text
+    assert second.json()['items'][0]['session_id'] == completed_id
+    assert second.json()['items'][0]['weight_unit'] == 'lb'
+    assert float(second.json()['items'][0]['actual_weight']) == 0
+    assert other.get(f'/api/v1/exercises/{exercise["id"]}/performances').json()['items'] == []
+    assert browser.get('/api/v1/workout-history', params={'cursor': 'invalid'}).status_code == 422
+    assert browser.get('/api/v1/workout-history', params={'limit': 101}).status_code == 422
