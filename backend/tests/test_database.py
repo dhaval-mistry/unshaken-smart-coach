@@ -2427,6 +2427,9 @@ def test_exercise_native_logging_filters():
     private_line = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, "%s", (
         "127.0.0.1", "GET", "/api/v1/exercises/search?q=private-synthetic", "HTTP/1.1", 200), None)
     assert not AuthAccessFilter().filter(private_line)
+    history_line = logging.LogRecord('uvicorn.access', logging.INFO, '', 0, '%s',
+        ('127.0.0.1', 'GET', '/api/v1/workout-history/synthetic?cursor=private', 'HTTP/1.1', 200), None)
+    assert not AuthAccessFilter().filter(history_line)
     assert not ProviderTransportFilter().filter(private_line)
 
 def test_search_shared_active_rows_and_literal_substrings(engine, exercise_api):
@@ -2694,6 +2697,8 @@ def test_history_reads_actual_completed_and_partial_lifecycle(engine, exercise_a
                            json={'template_id': template.json()['id']})
     assert started.status_code == 201, started.text
     completed_id = started.json()['id']
+    assert browser.get(f'/api/v1/workout-history/{completed_id}').status_code == 404
+    assert browser.get('/api/v1/workout-history').json()['items'] == []
     set_id = browser.get('/api/v1/workout-sessions/active').json()['exercises'][0]['sets'][0]['id']
     assert browser.post(f'/api/v1/workout-sessions/{completed_id}/sets/{set_id}/complete',
                         headers=headers, json={'actual_reps': 8, 'actual_weight': 0, 'weight_unit': 'lb'}).status_code == 200
@@ -2721,6 +2726,8 @@ def test_history_reads_actual_completed_and_partial_lifecycle(engine, exercise_a
     assert detail.status_code == 200, detail.text
     assert [row['status'] for row in detail.json()['exercises'][0]['sets']] == ['completed', 'cancelled']
     assert other.get(f'/api/v1/workout-history/{partial_id}').status_code == 404
+    assert browser.get(f'/api/v1/workout-history/{uuid4()}').status_code == 404
+    assert browser.get(f'/api/v1/workout-history/{completed_id}').json()['exercises'][0]['sets'][0]['weight_unit'] == 'lb'
     assert other.get('/api/v1/workout-history').json()['items'] == []
     first = browser.get(f'/api/v1/exercises/{exercise["id"]}/performances', params={'limit': 1})
     assert first.status_code == 200, first.text
