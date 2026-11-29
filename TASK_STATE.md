@@ -285,3 +285,11 @@
   lifecycle API, then verified for ownership, pagination and preserved lb/zero.
 - Disposable PostgreSQL 17 suite passed 327 tests through 0006 without drift.
   Existing databases and services were not used.
+
+## History review coverage follow-up
+
+- Added equal-timestamp cursor tie checks, source rename and FK detachment
+  against real retained history, and history-route SDK correlation/privacy tests
+  with a failing trace exporter.
+- Fresh disposable PostgreSQL 17 passed 328 tests, no drift. The runner removed
+  only its own disposable server.
