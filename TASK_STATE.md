@@ -200,12 +200,11 @@
 - Shared API session/CSRF/ownership behavior, lifecycle transaction and
   rollback paths, retry behavior, route telemetry correlation/privacy and
   exporter-failure behavior have synthetic disposable-database coverage.
-- **Release remains blocked:** the shared acceptance wording requires bounded
-  rate limiting, but the repository currently limits OAuth start/link only
-  and defines no approved rate-limit policy for workout APIs. Do not invent a
-  quota or reuse the authentication source window without Product Owner
-  direction. Keep PR #54 Draft and defer independent review/testing until
-  this criterion is resolved.
+- **Rate-limit interpretation resolved:** the Product Owner confirmed the
+  existing bounded OAuth source-window admission satisfies the shared
+  acceptance criterion; no workout-specific limiter or new quota is required.
+  The existing five-minute window allows at most 10 attempts per source for
+  authentication start/link. No code change was made for this decision.
 
 ## Issue #23 API-07 personal template save/edit
 
@@ -219,8 +218,28 @@
   incomplete/malformed input, safe ownership, rollback, concurrent stale edits,
   and unchanged snapshots/performance.
 - This implementation is part of Draft PR #54 and was verified with the
-  complete lifecycle suite recorded above. It is not independently reviewed
-  or ready to merge while the shared rate-limit acceptance is unresolved.
+  complete lifecycle suite recorded above.
+
+## Issues #24–#27 workout lifecycle completion
+
+- #24 template-backed/ad-hoc start, independent snapshots, owner-scoped active
+  additions, one-active-workout enforcement, retry/concurrency behavior and
+  terminal-state guards are implemented and covered by the disposable suite.
+- #25 kind-specific actual validation, atomic/idempotent set completion,
+  completion/rest event handling and retry recovery are implemented and covered.
+- #27 Save Partial and confirmed Discard preserve the approved history,
+  ownership, transaction and least-privilege boundaries; rollback and terminal
+  serialization paths are covered.
+- #26 full/partial Finish, explicit target-plan template updates, stale-version
+  handling and optional-update recovery are implemented. A recovery outage does
+  not roll back completed workout history.
+- Shared session, CSRF/Origin, safe-error, telemetry privacy/correlation,
+  exporter-failure, rollback and OpenAPI behavior are covered by the latest
+  disposable PostgreSQL 17 run: 324 backend tests passed with no Alembic drift;
+  root regression suite passed 22.
+- With the Product Owner's rate-limit interpretation recorded above, Developer
+  acceptance is complete. PR #54 is ready for independent Code Reviewer and
+  Tester verification; it remains unmerged and no issues were closed.
 
 ## Approved #26/#27 architecture handoff
 
