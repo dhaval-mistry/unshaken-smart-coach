@@ -105,3 +105,6 @@ app.include_router(exercises_router)
 app.include_router(provider_router)
 app.include_router(workout_templates_router)
 app.include_router(workout_sessions_router)
+
+from app.api.workout_history import router as workout_history_router
+app.include_router(workout_history_router)

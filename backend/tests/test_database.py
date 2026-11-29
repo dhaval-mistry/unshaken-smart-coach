@@ -2255,6 +2255,12 @@ def test_api_sdk_signals_correlate_and_preserve_privacy(
                 f'/api/v1/workout-sessions/{workout.json()["id"]}/sets/{workout_set_id}/complete',
                 headers=headers, json={'actual_reps': actual_reps},
             )
+        with caplog.at_level(logging.INFO, logger='unshaken.telemetry'):
+            finished = browser.post(f'/api/v1/workout-sessions/{workout.json()["id"]}/finish', headers=headers, json={})
+            history = browser.get('/api/v1/workout-history')
+            detail = browser.get(f'/api/v1/workout-history/{workout.json()["id"]}')
+            performance = browser.get(f'/api/v1/exercises/{created.json()["id"]}/performances')
+        assert all(r.status_code == 200 for r in (finished, history, detail, performance))
         assert created.status_code == 201, created.text
         assert found.status_code == 200, found.text
         assert invalid.status_code == 422
@@ -2266,12 +2272,12 @@ def test_api_sdk_signals_correlate_and_preserve_privacy(
         assert completed.status_code == 200, completed.text
         spans = collector.get_finished_spans()
         http_spans = [span for span in spans if span.name.startswith("HTTP ")]
-        assert len(http_spans) == 9
+        assert len(http_spans) == 13
         indexed = {span.attributes["request.id"]: span for span in http_spans}
         logs = [record for record in caplog.records if record.message == "http.request.completed"]
-        assert len(logs) == 9
+        assert len(logs) == 13
         for response in [created, found, selected, invalid, missing_workout, template,
-                         workout, active_workout, completed]:
+                         workout, active_workout, completed, finished, history, detail, performance]:
             request_id = response.headers["X-Request-ID"]
             assert request_id in indexed
             assert any(record.request_id == request_id for record in logs)
@@ -2283,7 +2289,7 @@ def test_api_sdk_signals_correlate_and_preserve_privacy(
         )
         sdk_logs = [entry.log_record for entry in log_exporter.get_finished_logs()
                     if entry.log_record.body == 'http.request.completed']
-        assert len(sdk_logs) == 9
+        assert len(sdk_logs) == 13
         for record in sdk_logs:
             parent = indexed[record.attributes['request_id']]
             assert record.trace_id == parent.context.trace_id
@@ -2301,7 +2307,10 @@ def test_api_sdk_signals_correlate_and_preserve_privacy(
         for response, operation in ((template, 'workout.template.save'),
                                     (workout, 'workout.start'),
                                     (active_workout, 'workout.active'),
-                                    (completed, 'workout.set.complete')):
+                                    (completed, 'workout.set.complete'), (finished, 'workout.finish'),
+                                    (history, 'workout.history.list'),
+                                    (detail, 'workout.history.detail'),
+                                    (performance, 'workout.performance.list')):
             http_parent = indexed[response.headers['X-Request-ID']]
             operation_span = next(span for span in spans if span.name == f'unshaken.{operation}'
                                   and span.parent.span_id == http_parent.context.span_id)
@@ -2312,10 +2321,10 @@ def test_api_sdk_signals_correlate_and_preserve_privacy(
                     for scope in resource.scope_metrics for metric in scope.metrics]
         counts = [point for metric in exported if metric.name == "unshaken.http.server.request.count"
                   for point in metric.data.data_points]
-        assert sum(point.value for point in counts) == 9
+        assert sum(point.value for point in counts) == 13
         durations = [point for metric in exported if metric.name == "unshaken.http.server.request.duration"
                      for point in metric.data.data_points]
-        assert sum(point.count for point in durations) == 9
+        assert sum(point.count for point in durations) == 13
         dimensions = str([point.attributes for point in counts + durations])
         span_fields = str([(span.name, dict(span.attributes)) for span in spans])
         log_fields = str([record.__dict__ for record in logs])
@@ -2427,6 +2436,9 @@ def test_exercise_native_logging_filters():
     private_line = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, "%s", (
         "127.0.0.1", "GET", "/api/v1/exercises/search?q=private-synthetic", "HTTP/1.1", 200), None)
     assert not AuthAccessFilter().filter(private_line)
+    history_line = logging.LogRecord('uvicorn.access', logging.INFO, '', 0, '%s',
+        ('127.0.0.1', 'GET', '/api/v1/workout-history/synthetic?cursor=private', 'HTTP/1.1', 200), None)
+    assert not AuthAccessFilter().filter(history_line)
     assert not ProviderTransportFilter().filter(private_line)
 
 def test_search_shared_active_rows_and_literal_substrings(engine, exercise_api):
@@ -2674,3 +2686,105 @@ def test_provider_resolution_rejects_mismatched_identity(
     with engine.connect() as c:
         assert c.execute(sa.select(sa.func.count()).select_from(s.exercises).where(
             s.exercises.c.name == adapter.reference.name)).scalar_one() == 0
+
+
+def test_history_reads_actual_completed_and_partial_lifecycle(engine, exercise_api):
+    """Retain owner-scoped pages, captured units and completed occurrences."""
+    browser, other, headers, _ = exercise_api
+    exercise = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Synthetic history source', 'category_id': 4,
+        'body_part_id': 1, 'measurement_kind': 'reps',
+    }).json()
+    template = browser.post('/api/v1/workout-templates', headers=headers, json={
+        'name': 'History plan', 'exercises': [{
+            'exercise_id': exercise['id'], 'position': 1,
+            'sets': [{'set_number': 1, 'target_reps': 8}],
+        }],
+    })
+    assert template.status_code == 201, template.text
+    started = browser.post('/api/v1/workout-sessions', headers=headers,
+                           json={'template_id': template.json()['id']})
+    assert started.status_code == 201, started.text
+    completed_id = started.json()['id']
+    assert browser.get(f'/api/v1/workout-history/{completed_id}').status_code == 404
+    assert browser.get('/api/v1/workout-history').json()['items'] == []
+    set_id = browser.get('/api/v1/workout-sessions/active').json()['exercises'][0]['sets'][0]['id']
+    assert browser.post(f'/api/v1/workout-sessions/{completed_id}/sets/{set_id}/complete',
+                        headers=headers, json={'actual_reps': 8, 'actual_weight': 0, 'weight_unit': 'lb'}).status_code == 200
+    assert browser.post(f'/api/v1/workout-sessions/{completed_id}/finish',
+                        headers=headers, json={'update_template': False}).status_code == 200
+    started = browser.post('/api/v1/workout-sessions', headers=headers, json={'name': 'Partial history'})
+    assert started.status_code == 201, started.text
+    partial_id = started.json()['id']
+    added = browser.post(f'/api/v1/workout-sessions/{partial_id}/exercises', headers=headers,
+                         json={'exercise_id': exercise['id'], 'position': 1, 'set_count': 2})
+    assert added.status_code == 201, added.text
+    set_id = added.json()['sets'][0]['id']
+    assert browser.post(f'/api/v1/workout-sessions/{partial_id}/sets/{set_id}/complete',
+                        headers=headers, json={'actual_reps': 5}).status_code == 200
+    assert browser.post(f'/api/v1/workout-sessions/{partial_id}/finish', headers=headers,
+                        json={'mode': 'save_partial'}).status_code == 200
+    page = browser.get('/api/v1/workout-history', params={'limit': 1})
+    assert page.status_code == 200, page.text
+    assert page.json()['items'][0]['id'] == partial_id
+    assert page.json()['items'][0]['status'] == 'cancelled'
+    older = browser.get('/api/v1/workout-history', params={'limit': 1, 'cursor': page.json()['next_cursor']})
+    assert older.status_code == 200, older.text
+    assert older.json()['items'][0]['id'] == completed_id
+    # Updating the source template after completion cannot rewrite history.
+    renamed = browser.put(f'/api/v1/workout-templates/{template.json()["id"]}', headers=headers, json={
+        'expected_version': 1, 'name': 'Renamed source',
+        'exercises': [{'exercise_id': exercise['id'], 'position': 1,
+                       'sets': [{'set_number': 1, 'target_reps': 9}]}],
+    })
+    assert renamed.status_code == 200, renamed.text
+    completed_detail = browser.get(f'/api/v1/workout-history/{completed_id}')
+    assert completed_detail.status_code == 200
+    assert completed_detail.json()['name_snapshot'] == 'History plan'
+    assert completed_detail.json()['exercises'][0]['sets'][0]['target_reps_snapshot'] == 8
+    detail = browser.get(f'/api/v1/workout-history/{partial_id}')
+    assert detail.status_code == 200, detail.text
+    assert [row['status'] for row in detail.json()['exercises'][0]['sets']] == ['completed', 'cancelled']
+    assert other.get(f'/api/v1/workout-history/{partial_id}').status_code == 404
+    assert browser.get(f'/api/v1/workout-history/{uuid4()}').status_code == 404
+    assert browser.get(f'/api/v1/workout-history/{completed_id}').json()['exercises'][0]['sets'][0]['weight_unit'] == 'lb'
+    assert other.get('/api/v1/workout-history').json()['items'] == []
+    # Foreign-key detachment must not hide retained snapshots or original IDs.
+    with engine.begin() as connection:
+        connection.execute(s.workout_templates.delete().where(
+            s.workout_templates.c.id == UUID(template.json()['id'])))
+        connection.execute(s.exercises.delete().where(s.exercises.c.id == UUID(exercise['id'])))
+    detached = browser.get(f'/api/v1/workout-history/{completed_id}')
+    assert detached.status_code == 200, detached.text
+    assert detached.json()['source_template_id'] is None
+    assert detached.json()['source_template_id_snapshot'] == template.json()['id']
+    assert detached.json()['exercises'][0]['exercise_id'] is None
+    assert detached.json()['exercises'][0]['exercise_id_snapshot'] == exercise['id']
+    first = browser.get(f'/api/v1/exercises/{exercise["id"]}/performances', params={'limit': 1})
+    assert first.status_code == 200, first.text
+    assert first.json()['items'][0]['session_id'] == partial_id
+    second = browser.get(f'/api/v1/exercises/{exercise["id"]}/performances',
+                         params={'limit': 1, 'cursor': first.json()['next_cursor']})
+    assert second.status_code == 200, second.text
+    assert second.json()['items'][0]['session_id'] == completed_id
+    assert second.json()['items'][0]['weight_unit'] == 'lb'
+    assert float(second.json()['items'][0]['actual_weight']) == 0
+    assert other.get(f'/api/v1/exercises/{exercise["id"]}/performances').json()['items'] == []
+    assert browser.get('/api/v1/workout-history', params={'cursor': 'invalid'}).status_code == 422
+    assert browser.get('/api/v1/workout-history', params={'limit': 101}).status_code == 422
+
+
+def test_history_cursor_tie_order_is_stable_in_postgresql(engine):
+    """Both descending keysets use UUID tie-breakers without duplicates."""
+    from datetime import datetime, timezone
+    from app.db.workout_history import _page
+    stamp = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    ids = sorted([uuid4() for _ in range(3)], reverse=True)
+    values = sa.values(sa.column('at', sa.DateTime(timezone=True)),
+                       sa.column('id', sa.Uuid()), name='items').data([(stamp, item) for item in ids])
+    query = sa.select(values.c.at, values.c.id)
+    with engine.connect() as c:
+        first = _page(c, query, values.c.at, values.c.id, 2, None)
+        second = _page(c, query, values.c.at, values.c.id, 2, first['next_cursor'])
+    assert [row['id'] for row in first['items'] + second['items']] == ids
+    assert second['next_cursor'] is None

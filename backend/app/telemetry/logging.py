@@ -16,6 +16,7 @@ OPERATIONS.add('workout.template.save')
 OPERATIONS.update({'workout.database', 'workout.start', 'workout.active',
                    'workout.exercise.add', 'workout.sets.add', 'workout.set.complete',
                    'workout.finish', 'workout.cancel'})
+OPERATIONS.update({'workout.history.list', 'workout.history.detail', 'workout.performance.list'})
 OUTCOMES = {"started", "success", "error", "not_requested", "available", "unavailable"}
 EXERCISE_ROUTES = {"/api/v1/exercises", "/api/v1/exercises/search", "/api/v1/provider-exercises"}
 EXERCISE_ROUTES |= {'/api/v1/workout-templates', '/api/v1/workout-templates/{template_id}'}
@@ -26,6 +27,8 @@ EXERCISE_ROUTES |= {
     '/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
     '/api/v1/workout-sessions/{session_id}/finish', '/api/v1/workout-sessions/{session_id}/cancel',
 }
+EXERCISE_ROUTES |= {'/api/v1/workout-history', '/api/v1/workout-history/{session_id}',
+                    '/api/v1/exercises/{original_exercise_id}/performances'}
 AUTH_ROUTES = {
     f"/api/v1/auth/{provider}/{action}"
     for provider in ("google", "apple")

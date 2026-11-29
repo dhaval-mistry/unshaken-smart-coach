@@ -316,12 +316,19 @@ completed set, otherwise 409 no_completed_sets. Repeated Save returns the alread
 saved partial outcome without rewriting it. Partial Save never updates a template.
 ## Read saved history
 
+The list returns `{"items": [...], "next_cursor": "..." | null}`.
+Pass `limit` (1–100, default 20) and the opaque `cursor` returned by the
+previous page. `GET /api/v1/workout-history/{session_id}` returns captured
+plan, source snapshots and ordered exercises/sets. Only retained owned sessions
+are visible. Unknown and foreign IDs both return the shared safe 404.
+
+
 #28 reads only the verified user's retained completed/cancelled sessions.
 Do not include in-progress drafts or discarded drafts. A foreign/unknown session
 has the same safe `404`. Source catalog/template disappearance never makes
 an owned retained session disappear.
 
-Proposed summary fields: session ID, captured name, terminal status, start/finish
+Summary fields: session ID, captured name, terminal status, start/finish
 times and captured source kind/original ID. Detail additionally returns the
 starting-plan snapshot and ordered captured exercises/sets with their captured
 kind, starting targets, recorded actuals/units and event times. Distinguish the
@@ -338,12 +345,19 @@ Order by (finished_at,id) descending with validated opaque cursor, default 20,
 maximum 100. Include completed and saved-partial statuses explicitly.
 ## Read previous performance
 
+`GET /api/v1/exercises/{original_exercise_id}/performances` returns
+`{"items": [...], "next_cursor": "..." | null}` with the same limit rules.
+An occurrence carries its session, captured exercise identity/kind, set order,
+actual values and original unit. Unknown or inaccessible exercise IDs yield an
+empty page without revealing another user's records.
+
+
 #29 uses `original_exercise_id` to search the user's retained snapshots across
 **all** templates/workouts, including sources since deleted. Matching only a
 current live FK, exercise name or current template is incorrect. Similarly
 named exercises with different original IDs remain distinct.
 
-Proposed result occurrences contain original exercise/session identity, captured
+Result occurrences contain original exercise/session identity, captured
 effective kind, terminal session status, set identity/order, actual measurements,
 optional recorded weight/unit and event times. A missing performance can return
 `200 {"items":[]}` without revealing another user's records. Do not require a
