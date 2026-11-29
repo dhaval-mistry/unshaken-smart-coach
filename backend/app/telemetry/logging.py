@@ -12,8 +12,17 @@ EVENTS = {
     "database_readiness.state_changed",
 }
 OPERATIONS = {"database", "lookup", "request", "script", "demo", "exercise.search", "exercise.create", "exercise.select", "provider.search", "provider.resolve"}
+OPERATIONS.add('workout.template.save')
 OUTCOMES = {"started", "success", "error", "not_requested", "available", "unavailable"}
 EXERCISE_ROUTES = {"/api/v1/exercises", "/api/v1/exercises/search", "/api/v1/provider-exercises"}
+EXERCISE_ROUTES |= {'/api/v1/workout-templates', '/api/v1/workout-templates/{template_id}'}
+EXERCISE_ROUTES |= {
+    '/api/v1/workout-sessions', '/api/v1/workout-sessions/active',
+    '/api/v1/workout-sessions/{session_id}/exercises',
+    '/api/v1/workout-sessions/{session_id}/exercises/{entry_id}/sets',
+    '/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
+    '/api/v1/workout-sessions/{session_id}/finish', '/api/v1/workout-sessions/{session_id}/cancel',
+}
 AUTH_ROUTES = {
     f"/api/v1/auth/{provider}/{action}"
     for provider in ("google", "apple")

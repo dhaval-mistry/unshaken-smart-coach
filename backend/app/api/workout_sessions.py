@@ -1,0 +1,211 @@
+"""Authenticated workout session entry points."""
+
+from uuid import UUID
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.api.authentication import _csrf, _opaque_cookie, _runtime
+from app.api.errors import error_response
+from app.api.exercises import _profile
+from app.api.lookups import _get_database_resources
+from app.auth.sessions import SESSION_COOKIE
+from app.api.workout_templates import Plan
+
+router = APIRouter(prefix='/api/v1/workout-sessions', tags=['workouts'])
+
+
+class StartWorkout(BaseModel):
+    """Select exactly one template or ad-hoc start mode."""
+    model_config = ConfigDict(extra='forbid')
+    template_id: UUID | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=150)
+
+    @field_validator('name', mode='before')
+    @classmethod
+    def trim_name(cls, value):
+        """Use the same whitespace convention as stored session names."""
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode='after')
+    def exactly_one_mode(self):
+        """Reject ambiguous or missing workout source."""
+        if (self.template_id is None) == (self.name is None):
+            raise ValueError('One workout start mode is required')
+        return self
+
+
+class AppendExercise(BaseModel):
+    """A catalog exercise and number of initially empty sets."""
+    model_config = ConfigDict(extra='forbid')
+    exercise_id: UUID
+    position: int = Field(gt=0)
+    set_count: int = Field(ge=1, le=100)
+
+
+class AppendSets(BaseModel):
+    """A retry-safe batch of extra sets."""
+    model_config = ConfigDict(extra='forbid')
+    client_operation_id: UUID
+    set_count: int = Field(ge=1, le=100)
+
+
+class Actuals(BaseModel):
+    """Explicit actual performance with optional weight and unit."""
+    model_config = ConfigDict(extra='forbid')
+    actual_reps: int | None = Field(default=None, gt=0)
+    actual_duration_seconds: int | None = Field(default=None, gt=0)
+    actual_distance_meters: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=3)
+    actual_weight: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=3)
+    weight_unit: Literal['kg', 'lb'] | None = None
+
+
+class CancelWorkout(BaseModel):
+    """Choose retained partial work or explicitly confirmed discard."""
+    model_config = ConfigDict(extra='forbid')
+    action: Literal['save', 'discard']
+    confirm_discard_completed_work: bool = False
+
+
+class FinishWorkout(BaseModel):
+    """Choose full or partial finish and an optional explicit target plan."""
+    model_config = ConfigDict(extra='forbid')
+    mode: Literal['complete', 'save_partial'] = 'complete'
+    update_template: bool = False
+    expected_version: int | None = Field(default=None, gt=0)
+    target_plan: Plan | None = None
+
+
+async def _write(request, operation):
+    """Run an owned session operation with the existing bounded transaction."""
+    from app.db.readiness import DatabaseWorkUnavailable
+    from app.db.workout_sessions import NoCompletedSets, UnfinishedSets, WorkoutConflict, WorkoutNotFound
+    token = _opaque_cookie(request, SESSION_COOKIE)
+    _csrf(request, token, _runtime(request).settings.origin)
+    try:
+        def write(connection):
+            """Recheck session ownership in the database transaction."""
+            user = _profile(connection, token)
+            return operation(connection, user['id'])
+        return await _get_database_resources(request.app).execute(write, write=True)
+    except WorkoutNotFound:
+        return error_response(request, 404, 'not_found', 'The requested resource was not found.')
+    except NoCompletedSets:
+        return error_response(request, 409, 'no_completed_sets', 'No sets have been completed.')
+    except UnfinishedSets:
+        return error_response(request, 409, 'unfinished_sets', 'The workout has unfinished sets.')
+    except WorkoutConflict:
+        return error_response(request, 409, 'workout_conflict', 'The workout has changed.')
+    except ValueError:
+        return error_response(request, 422, 'invalid_request', 'The request contains unsupported input.')
+    except DatabaseWorkUnavailable:
+        return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
+
+
+@router.get('/active')
+async def get_active(request: Request):
+    """Recover the caller's active workout without exposing another user's ID."""
+    from app.db.readiness import DatabaseWorkUnavailable
+    from app.db.workout_sessions import WorkoutNotFound, active_workout
+    token = _opaque_cookie(request, SESSION_COOKIE)
+    try:
+        def read(connection):
+            """Resolve the caller and read progress in the same bounded transaction."""
+            user = _profile(connection, token)
+            return active_workout(connection, user['id'])
+        return await _get_database_resources(request.app).execute(read, write=True)
+    except WorkoutNotFound:
+        return error_response(request, 404, 'not_found', 'The requested resource was not found.')
+    except DatabaseWorkUnavailable:
+        return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
+
+
+@router.post('', status_code=201)
+async def start(request: Request, values: StartWorkout):
+    """Capture the verified user's initial workout plan atomically."""
+    from app.db.readiness import DatabaseWorkUnavailable
+    from app.db.workout_sessions import ActiveWorkoutExists, WorkoutConflict, WorkoutNotFound, start_workout
+    token = _opaque_cookie(request, SESSION_COOKIE)
+    _csrf(request, token, _runtime(request).settings.origin)
+    try:
+        def write(connection):
+            """Derive ownership inside the transaction that captures the plan."""
+            user = _profile(connection, token)
+            return start_workout(connection, user['id'], values.template_id, values.name)
+        return await _get_database_resources(request.app).execute(write, write=True)
+    except WorkoutNotFound:
+        return error_response(request, 404, 'not_found', 'The requested resource was not found.')
+    except ActiveWorkoutExists as exc:
+        return error_response(request, 409, 'active_workout_exists',
+                              f'A workout is already active. Resume {exc.session_id}.')
+    except WorkoutConflict:
+        return error_response(request, 409, 'workout_conflict', 'The workout has changed.')
+    except DatabaseWorkUnavailable:
+        return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
+    except HTTPException:
+        raise
+
+
+@router.post('/{session_id}/exercises', status_code=201)
+async def add_exercise(request: Request, session_id: UUID, values: AppendExercise):
+    """Append an exercise to the caller's ad-hoc workout."""
+    from app.db.workout_sessions import append_exercise
+    return await _write(request, lambda c, user: append_exercise(
+        c, user, session_id, values.exercise_id, values.position, values.set_count))
+
+
+@router.post('/{session_id}/exercises/{entry_id}/sets', status_code=201)
+async def add_sets(request: Request, session_id: UUID, entry_id: UUID, values: AppendSets):
+    """Add a retry-safe batch of unplanned sets."""
+    from app.db.workout_sessions import append_sets
+    return await _write(request, lambda c, user: {'sets': append_sets(
+        c, user, session_id, entry_id, values.client_operation_id, values.set_count)})
+
+
+@router.post('/{session_id}/sets/{set_id}/complete')
+async def complete(request: Request, session_id: UUID, set_id: UUID, values: Actuals):
+    """Commit or reconcile a completed set without resetting its rest timer."""
+    from app.db.workout_sessions import complete_owned_set
+    return await _write(request, lambda c, user: complete_owned_set(c, user, session_id, set_id, values))
+
+
+@router.post('/{session_id}/cancel')
+async def cancel(request: Request, session_id: UUID, values: CancelWorkout):
+    """Save partial work or invoke the isolated approved discard capability."""
+    from app.db.workout_sessions import save_partial, verify_active_owner
+    if values.action == 'save':
+        return await _write(request, lambda c, user: save_partial(c, user, session_id))
+    if not values.confirm_discard_completed_work:
+        return error_response(request, 422, 'confirmation_required', 'Explicit confirmation is required.')
+    owner = await _write(request, lambda c, user: verify_active_owner(c, user, session_id))
+    if not isinstance(owner, UUID):
+        return owner
+    from app.db.readiness import DatabaseWorkUnavailable
+    resources = getattr(request.app.state, 'discard_database', None)
+    if resources is None:
+        return error_response(request, 503, 'discard_unavailable', 'Discard is temporarily unavailable.')
+    try:
+        def discard(connection):
+            """The function independently rechecks the owner and active state."""
+            connection.exec_driver_sql('SELECT public.usc_discard_active_session(%s,%s,%s)',
+                                       (session_id, owner, True))
+        await resources.execute(discard, write=True)
+        return {'id': session_id, 'status': 'discarded'}
+    except DatabaseWorkUnavailable:
+        return error_response(request, 503, 'discard_unavailable', 'Discard is temporarily unavailable.')
+    except Exception:
+        return error_response(request, 409, 'workout_conflict', 'The workout has changed.')
+
+
+@router.post('/{session_id}/finish')
+async def finish(request: Request, session_id: UUID, values: FinishWorkout):
+    """Commit history before attempting the optional target-plan update."""
+    from app.db.workout_sessions import finish_workout, recover_template_update
+    result = await _write(request, lambda c, user: finish_workout(c, user, session_id, values))
+    if isinstance(result, dict) and result.get('template_update') == 'pending':
+        recovered = await _write(request, lambda c, user: recover_template_update(c, session_id, user))
+        if isinstance(recovered, dict):
+            return recovered
+    return result

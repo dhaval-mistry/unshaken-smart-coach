@@ -175,6 +175,41 @@
   deprecation warnings remain.
 - Existing services, private settings, migrations and schema were unchanged.
 
+## Issues #23–#27 partial lifecycle implementation
+
+- Feature branch `feature/23-27-workout-lifecycle` still contains incomplete,
+  uncommitted template/session routes, candidate migration 0006 and tests.
+  Do not treat the branch as ready for review or apply its migration to an
+  existing database. Recovery, role security, contracts, telemetry and broader
+  regression coverage remain incomplete.
+- The #27 Discard commit-time failure is resolved in the unreleased 0006
+  successor: it forces only the three named deferred session constraints
+  immediate inside the protected Discard function. The restricted executor
+  remains limited to function execution; it receives no table-read grant.
+- Disposable PostgreSQL 17 verification passed all 305 tests through 0006,
+  including the restricted-role Discard API call through commit; Alembic
+  reported no drift and removed its disposable server. `git diff --check`
+  passed. The existing browser, development database and observability
+  services were not used.
+- The Discard fix has not been committed or published, and no PR is open.
+
+## Issue #23 API-07 personal template save/edit
+
+- Implemented authenticated complete-plan `POST /api/v1/workout-templates`
+  and version-checked `PUT /api/v1/workout-templates/{template_id}` using the
+  already merged #22 exercise-creation dependency and existing database guards.
+- Saves validate accessible active exercises, complete kind-specific targets,
+  order, optional weight/unit pairs and owner scope atomically. New sets use
+  the database's 120-second default; clients cannot override rest intervals.
+- Added API coverage for reps/duration/cardio, missing versus zero weight,
+  incomplete/malformed input and safe ownership, rollback after an injected
+  failure, concurrent stale edits, and unchanged snapshots/performance.
+- Disposable PostgreSQL 17 verification passed 317 tests through 0006 with no
+  Alembic drift; the test server was removed. `git diff --check` passed.
+- All work remains uncommitted on `feature/23-27-workout-lifecycle`; prior
+  #27 Discard changes and other in-progress stories were preserved. No existing
+  database, browser environment or observability service was used.
+
 ## Approved #26/#27 architecture handoff
 
 - Owner approved the durable optional-template candidate/recovery successor and

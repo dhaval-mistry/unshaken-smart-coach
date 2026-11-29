@@ -18,7 +18,8 @@ A saved template has at least one exercise and **at least one valid set per
 included exercise**, on creation and updates. Required targets depend on
 effective kind: reps, duration, or duration plus distance. Weight is optional;
 a supplied weight requires kg/lb and zero remains distinct from missing.
-New sets use the approved 120-second rest default.
+New sets use the approved 120-second rest default. The API does not accept a
+client-supplied rest interval; existing rest columns do not add timer controls.
 
 Starting captures a complete immutable plan, using an allowed personal or sample
 source. At most one workout per user may be active. Completing a pending set
@@ -119,6 +120,7 @@ Use `422 incomplete_template` for missing required plan/target data and
 `404 not_found` for inaccessible and unknown private exercise/template IDs.
 Template edits never change snapshots or actuals of existing sessions.
 #30 owns new completeness/effective-kind guards; #23 does not duplicate them.
+OpenAPI describes the successful response and shared safe error envelope.
 
 ## Start a workout
 

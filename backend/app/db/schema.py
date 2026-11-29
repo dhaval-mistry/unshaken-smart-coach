@@ -208,6 +208,18 @@ workout_sessions = sa.Table(
     sa.CheckConstraint("status <> 'completed' OR source_template_id_snapshot IS NULL OR template_update_requested IS NOT NULL", name="ck_workout_sessions_finish_choice"),
 )
 
+workout_template_update_candidates = sa.Table(
+    'workout_template_update_candidates', metadata,
+    sa.Column('session_id', UUID(as_uuid=True), sa.ForeignKey('workout_sessions.id', ondelete='RESTRICT'), primary_key=True),
+    sa.Column('expected_source_version', sa.Integer, nullable=False),
+    sa.Column('target_plan', JSONB, nullable=False),
+    sa.Column('request_fingerprint', sa.LargeBinary, nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False, server_default=sa.text('statement_timestamp()')),
+    sa.CheckConstraint('expected_source_version > 0'),
+    sa.CheckConstraint("jsonb_typeof(target_plan) = 'object' AND octet_length(target_plan::text) <= 262144"),
+    sa.CheckConstraint('octet_length(request_fingerprint) = 32'),
+)
+
 session_exercises = sa.Table(
     "session_exercises", metadata,
     sa.Column("id", UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),

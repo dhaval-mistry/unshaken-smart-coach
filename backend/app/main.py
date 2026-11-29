@@ -1,6 +1,8 @@
 """FastAPI application entry point for the UNShaken backend."""
 
 from contextlib import asynccontextmanager
+import os
+import asyncio
 
 from fastapi import FastAPI
 
@@ -11,6 +13,8 @@ from app.api.health import router as health_router, shutdown_database_readiness
 from app.api.lookups import router as lookups_router
 from app.api.exercises import router as exercises_router
 from app.api.exercises import provider_router
+from app.api.workout_templates import router as workout_templates_router
+from app.api.workout_sessions import router as workout_sessions_router
 from app.api.middleware import request_context
 from app.telemetry import initialize, shutdown
 
@@ -42,11 +46,29 @@ async def lifespan(_app: FastAPI):
     flush. `finally` makes shutdown run even if serving stops with an error.
     """
     _app.state.database_readiness = None
+    _app.state.discard_database = None
+    recovery_task = None
     initialize(service="unshaken-backend")
     try:
         async with authentication_runtime(_app):
+            if os.environ.get('DATABASE_DISCARD_URL'):
+                from app.db.discard import discard_resource
+                _app.state.discard_database = discard_resource()
+            if _app.state.authentication is not None:
+                from app.api.lookups import _get_database_resources
+                from app.db.workout_recovery import periodic_recovery
+                recovery_task = asyncio.create_task(periodic_recovery(_get_database_resources(_app)))
             yield
     finally:
+        if recovery_task is not None:
+            recovery_task.cancel()
+            try:
+                await recovery_task
+            except asyncio.CancelledError:
+                pass
+        if _app.state.discard_database is not None:
+            _app.state.discard_database.shutdown()
+            _app.state.discard_database = None
         shutdown_database_readiness(_app)
         shutdown()
 
@@ -81,3 +103,5 @@ app.include_router(lookups_router)
 app.include_router(authentication_router)
 app.include_router(exercises_router)
 app.include_router(provider_router)
+app.include_router(workout_templates_router)
+app.include_router(workout_sessions_router)

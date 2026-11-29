@@ -259,6 +259,8 @@ def test_cancel_save_preserves_results_and_frees_slot(engine):
         row = c.execute(sa.select(s.session_sets).where(s.session_sets.c.id == pending)).mappings().one()
         assert row["status"] == "cancelled" and row["actual_reps"] is None
         assert row["completed_at"] is None and row["rest_started_at"] is None
+    # The dedicated discard transaction commits before any new workout starts.
+    with engine.begin() as c:
         session(c, owner=owner)
 
 
@@ -360,6 +362,9 @@ def test_confirmed_discard_removes_only_owned_active_draft(engine):
         assert c.execute(sa.select(s.session_exercises.c.id).where(s.session_exercises.c.id == entry)).first() is None
         assert c.execute(sa.select(s.session_sets.c.id).where(s.session_sets.c.id.in_([st, pending, skipped]))).first() is None
         assert c.execute(sa.select(s.workout_sessions.c.id).where(s.workout_sessions.c.id == other_workout)).scalar_one() == other_workout
+    # The scoped flush makes only these named constraints immediate for the
+    # discard operation transaction; begin a fresh transaction before reuse.
+    with engine.begin() as c:
         session(c, owner=owner)
 
 
@@ -537,7 +542,7 @@ def test_upgrade_preserves_legacy_values_and_original_kind(engine, monkeypatch):
                 assert capture_legacy_rows(c) == before
                 assert c.execute(sa.select(s.exercises.c.measurement_kind).where(s.exercises.c.id == ex)).scalar_one() == "reps"
                 assert c.exec_driver_sql("SELECT bool_and(e.measurement_kind=c.measurement_kind) FROM exercises e JOIN exercise_categories c ON c.id=e.category_id").scalar_one() is True
-                assert MigrationContext.configure(c).get_current_revision() == "0005_apple_onboarding"
+                assert MigrationContext.configure(c).get_current_revision() == "0006_workout_update_candidates"
             command.check(cfg)
             patch.setenv("USC_ALLOW_DISPOSABLE_DOWNGRADE", "1")
             command.downgrade(cfg, "0002_master_records")
@@ -612,7 +617,7 @@ def test_downgrade_rejects_new_incompatible_history(engine, monkeypatch, case):
             with pytest.raises(RuntimeError, match="conflicts"):
                 command.downgrade(cfg, "0002_master_records")
             with db.connect() as c:
-                assert MigrationContext.configure(c).get_current_revision() == "0005_apple_onboarding"
+                assert MigrationContext.configure(c).get_current_revision() == "0006_workout_update_candidates"
         finally:
             db.dispose()
 

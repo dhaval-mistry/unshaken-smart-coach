@@ -1,6 +1,7 @@
 """Shared HTTP behavior applied to every response."""
 
 import time
+import re
 from uuid import uuid4
 
 from fastapi import Request
@@ -38,6 +39,17 @@ async def request_context(request: Request, call_next):
     request.state.request_id = request_id
 
     route = request.url.path if request.url.path in HTTP_ROUTES else None
+    if re.fullmatch(r'/api/v1/workout-templates/[0-9a-fA-F-]{36}', request.url.path):
+        route = '/api/v1/workout-templates/{template_id}'
+    for pattern, canonical in (
+        (r'/api/v1/workout-sessions/[0-9a-fA-F-]{36}/exercises', '/api/v1/workout-sessions/{session_id}/exercises'),
+        (r'/api/v1/workout-sessions/[0-9a-fA-F-]{36}/exercises/[0-9a-fA-F-]{36}/sets', '/api/v1/workout-sessions/{session_id}/exercises/{entry_id}/sets'),
+        (r'/api/v1/workout-sessions/[0-9a-fA-F-]{36}/sets/[0-9a-fA-F-]{36}/complete', '/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete'),
+        (r'/api/v1/workout-sessions/[0-9a-fA-F-]{36}/(finish|cancel)', '/api/v1/workout-sessions/{session_id}/' + request.url.path.rsplit('/', 1)[-1]),
+    ):
+        if re.fullmatch(pattern, request.url.path):
+            route = canonical
+            break
     started = time.perf_counter()
     status_code = 500
     failure_category = "internal_error"
