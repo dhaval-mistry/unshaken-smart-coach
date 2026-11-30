@@ -50,6 +50,10 @@
   reproduce the legacy failure and verify successful restricted Discard.
 - Await independent review and Tester verification, then present the exact
   target plan for owner approval. Do not apply 0007 to the existing database.
+- At implementation commit 7fc5ee5, independent Tester passed 333 tests on
+  disposable PostgreSQL 17 with 0007 and no drift. Reviewer found no new
+  actionable defects; dedicated terminal and temporary-shadow checks after
+  legacy repair remain unverified. Existing local target remains at 0006.
 
 ## PR #54 review correction checkpoint
 
