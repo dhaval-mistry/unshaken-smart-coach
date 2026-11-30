@@ -13,10 +13,11 @@ https://localhost:8443 {
 
 	header {
 		Cache-Control "no-store"
-		Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 		Referrer-Policy "no-referrer"
 		X-Content-Type-Options "nosniff"
 	}
+	@notSwagger not path /docs
+	header @notSwagger Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
 	# FastAPI Swagger UI loads its assets from jsDelivr and has inline bootstrap
 	# code. Restrict this exception to the loopback-only documentation page.

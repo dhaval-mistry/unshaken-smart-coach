@@ -23,6 +23,23 @@
   Browser sign-in, CSRF and full Postman lifecycle require the owner to trust
   the new local CA and complete interactive sign-in.
 
+## Local manual verification blocker
+
+- On the owner-approved local target, migrations 0004–0006 completed after a
+  backup was restored successfully to disposable PostgreSQL. Separate runtime
+  and Discard logins were provisioned without superuser access.
+- Through local HTTPS, a synthetic account passed 19 of 20 collection
+  requests, including CSRF rejection, template create/edit, full and partial
+  workout flows, history and performance. Discard returned HTTP 500.
+- PostgreSQL logged a type-resolution error while compiling usc_write_guard.
+  The existing database reported 0003 but its installed guard has no function
+  search-path setting and uses unqualified row types, unlike frozen 0003 source.
+  Treat this as a material security/schema drift and stop database changes
+  pending a reviewed correction. Existing user session was not used.
+- Caddy Swagger CSP ordering was corrected and the UI visibly loads. The
+  collection and code changes must not be merged until the Discard blocker and
+  full end-to-end verification are resolved.
+
 ## PR #54 review correction checkpoint
 
 - Documented success responses for workout session operations and updated the
