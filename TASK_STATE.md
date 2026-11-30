@@ -9,8 +9,19 @@
 - Prepared docs/setup/workout-manual-testing.md and a placeholder-only
   Postman lifecycle collection. The local Caddy configuration forwards API
   and Swagger paths on the existing loopback HTTPS origin.
-- Existing database migration and Discard-role provisioning are not performed.
-  Review the exact target and privilege plan before owner-authorized rollout.
+- The initial preparation did not modify an existing database. The later
+  owner-authorized local rollout is recorded below.
+
+## Local unshaken_development rollout
+
+- Owner approved the specific local database rollout. A custom-format backup
+  was restored successfully into disposable PostgreSQL 17 before upgrade.
+- The local target was upgraded from 0003 through 0006. Separate non-superuser
+  application and execute-only Discard roles were created. Their credentials
+  are in the user's private runtime file and are not repository contents.
+- Local backend readiness, HTTPS Swagger/OpenAPI and Google login start passed.
+  Browser sign-in, CSRF and full Postman lifecycle require the owner to trust
+  the new local CA and complete interactive sign-in.
 
 ## PR #54 review correction checkpoint
 

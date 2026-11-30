@@ -228,6 +228,47 @@
                                ]
                  },
                  {
+                     "name":  "Update template (version 1)",
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"Manual plan updated\",\"expected_version\":1,\"exercises\":[{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"sets\":[{\"set_number\":1,\"target_reps\":10}]}]}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PUT",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-templates/{{template_id}}",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-templates",
+                                                              "{{template_id}}"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 }
+                 },
+                 {
                      "request":  {
                                      "body":  {
                                                   "raw":  "{\"template_id\":\"{{template_id}}\"}",
