@@ -12,6 +12,7 @@ from alembic.migration import MigrationContext
 from app.db.cli import alembic_config
 from app.db.config import database_engine
 from app.db import schema
+from app.db.operations import save_cancelled_session
 from test_database import engine, new_disposable_database, session
 
 
@@ -65,9 +66,19 @@ def test_observed_drift_is_corrected_without_data_rewrite(engine, monkeypatch):
             assert c.exec_driver_sql("SELECT proacl::text FROM pg_proc WHERE oid='public.usc_discard_active_session(uuid,uuid,boolean)'::regprocedure").scalar_one() == acl
             assert not c.exec_driver_sql("SELECT has_table_privilege('drift_test_executor','public.exercises','SELECT')").scalar_one()
             c.exec_driver_sql("SET LOCAL ROLE drift_test_executor")
+            c.exec_driver_sql("CREATE TEMP TABLE exercises (id uuid) ON COMMIT DROP")
+            c.exec_driver_sql("SET LOCAL search_path = pg_temp, public")
             c.exec_driver_sql("SELECT public.usc_discard_active_session(%s,%s,true)", (workout, owner))
         with db.connect() as c:
             assert c.exec_driver_sql("SELECT count(*) FROM public.workout_sessions WHERE id=%s", (workout,)).scalar_one() == 0
+        with db.begin() as c:
+            _, terminal, _, _ = session(c, owner=owner)
+            save_cancelled_session(c, terminal, owner)
+        with pytest.raises(sa.exc.DBAPIError) as failure:
+            with db.begin() as c:
+                c.exec_driver_sql("SET LOCAL ROLE drift_test_executor")
+                c.exec_driver_sql("SELECT public.usc_discard_active_session(%s,%s,true)", (terminal, owner))
+        assert failure.value.orig.sqlstate == "23514"
     finally:
         db.dispose()
 

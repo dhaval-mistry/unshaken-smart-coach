@@ -54,6 +54,13 @@
   disposable PostgreSQL 17 with 0007 and no drift. Reviewer found no new
   actionable defects; dedicated terminal and temporary-shadow checks after
   legacy repair remain unverified. Existing local target remains at 0006.
+- Owner approved rollout. Additional repaired-legacy terminal and temporary
+  shadow checks passed on disposable PostgreSQL. A fresh local backup restored
+  successfully before 0007 was applied to unshaken_development. The original
+  synthetic failed Discard then returned 200, and all 20 collection requests
+  succeeded through local HTTPS with a separate synthetic session. Missing
+  CSRF correctly returned 403. These were programmatic collection replays,
+  not Postman UI execution; no Google session token was accessed.
 
 ## PR #54 review correction checkpoint
 
