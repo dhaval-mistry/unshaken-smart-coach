@@ -40,6 +40,17 @@
   collection and code changes must not be merged until the Discard blocker and
   full end-to-end verification are resolved.
 
+## Guard drift correction proposal
+
+- Read-only comparison found two drifted guard definitions at local revision
+  0006. Twelve other usc functions, 44 triggers and 171 constraints matched
+  a fresh PostgreSQL 17 reference. No existing rows were inspected or changed.
+- Draft 0007 restores only the canonical guard definitions after fingerprint,
+  ownership, privilege and read-only integrity preflight. Disposable tests
+  reproduce the legacy failure and verify successful restricted Discard.
+- Await independent review and Tester verification, then present the exact
+  target plan for owner approval. Do not apply 0007 to the existing database.
+
 ## PR #54 review correction checkpoint
 
 - Documented success responses for workout session operations and updated the
