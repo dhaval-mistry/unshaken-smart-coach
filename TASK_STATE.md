@@ -1,5 +1,17 @@
 # Task state
 
+## Local workout manual-testing preparation
+
+- Owner confirmed on-demand ExerciseDB search and minimal ID/name selection
+  where permitted. Synthetic adapter selection remains available for tests.
+  Actual subscription-specific retention permission is unverified; the
+  ExerciseDB adapter remains read-only.
+- Prepared docs/setup/workout-manual-testing.md and a placeholder-only
+  Postman lifecycle collection. The local Caddy configuration forwards API
+  and Swagger paths on the existing loopback HTTPS origin.
+- Existing database migration and Discard-role provisioning are not performed.
+  Review the exact target and privilege plan before owner-authorized rollout.
+
 ## PR #54 review correction checkpoint
 
 - Documented success responses for workout session operations and updated the

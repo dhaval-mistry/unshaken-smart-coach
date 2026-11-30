@@ -18,8 +18,13 @@ https://localhost:8443 {
 		X-Content-Type-Options "nosniff"
 	}
 
-	@auth path /api/v1/auth/google/start /api/v1/auth/google/callback /api/v1/auth/session /api/v1/auth/onboarding /api/v1/auth/logout
-	handle @auth {
+	# FastAPI Swagger UI loads its assets from jsDelivr and has inline bootstrap
+	# code. Restrict this exception to the loopback-only documentation page.
+	@swagger path /docs
+	header @swagger Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; img-src 'self' data: https://fastapi.tiangolo.com; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+
+	@api path /api/v1/* /docs /openapi.json
+	handle @api {
 		reverse_proxy 127.0.0.1:8000
 	}
 

@@ -16,6 +16,19 @@ Implementation, review, tests and merge remain separate workflow steps.
 - #22 creates private custom exercises atomically using session ownership,
   active classification choices, explicit None, and Bodyweight reps/duration.
   Names are 1–200 trimmed characters and need not be unique.
+
+## Local provider direction
+
+The owner confirms on-demand ExerciseDB search and selection using the existing
+replaceable adapter. Synthetic or explicitly permitted data may be selected and
+stored locally using only provider ID and name plus application-owned fields.
+Reuse existing provider identities. Do not import the catalog or persist provider
+descriptions, instructions, images, GIFs, or raw responses. Additional details
+are fetched on demand where permitted. Real ExerciseDB retention stays disabled
+until the actual subscription explicitly permits ID/name and snapshot retention;
+the published API terms prohibit persistent metadata. A subscription-specific
+exception must be verified before changing the server-side retention gate.
+No provider selection or licensing step blocks custom exercises and local workouts.
 - #23 saves complete ordered templates atomically, with at least one exercise
   and one valid set each, kind-compatible targets, optional weight/unit pairs,
   a 120-second new-set rest default, and stale-version rejection.
