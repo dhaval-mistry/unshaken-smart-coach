@@ -1,14 +1,17 @@
 """Regression checks for the observed guard drift on disposable PostgreSQL."""
 
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
+import psycopg
 import sqlalchemy as sa
 from alembic import command
 from alembic.migration import MigrationContext
 
 from app.db.cli import alembic_config
 from app.db.config import database_engine
+from app.db import schema
 from test_database import engine, new_disposable_database, session
 
 
@@ -29,12 +32,17 @@ def test_observed_drift_is_corrected_without_data_rewrite(engine, monkeypatch):
     db = database_engine(url)
     try:
         with db.begin() as c:
-            owner, workout, _, _ = session(c)
-            before = c.exec_driver_sql("SELECT to_jsonb(w) FROM public.workout_sessions w WHERE id=%s", (workout,)).scalar_one()
+            owner, workout, entry, set_id = session(c)
+            before = [
+                c.exec_driver_sql("SELECT to_jsonb(w) FROM public.workout_sessions w WHERE id=%s", (workout,)).scalar_one(),
+                c.exec_driver_sql("SELECT to_jsonb(e) FROM public.session_exercises e WHERE id=%s", (entry,)).scalar_one(),
+                c.exec_driver_sql("SELECT to_jsonb(s) FROM public.session_sets s WHERE id=%s", (set_id,)).scalar_one(),
+            ]
             _legacy(c)
             c.exec_driver_sql("CREATE ROLE drift_test_executor NOLOGIN")
             c.exec_driver_sql("GRANT USAGE ON SCHEMA public TO drift_test_executor")
             c.exec_driver_sql("GRANT EXECUTE ON FUNCTION public.usc_discard_active_session(uuid,uuid,boolean) TO drift_test_executor")
+            acl = c.exec_driver_sql("SELECT proacl::text FROM pg_proc WHERE oid='public.usc_discard_active_session(uuid,uuid,boolean)'::regprocedure").scalar_one()
         with pytest.raises(sa.exc.DBAPIError) as failure:
             with db.begin() as c:
                 c.exec_driver_sql("SET LOCAL ROLE drift_test_executor")
@@ -42,8 +50,19 @@ def test_observed_drift_is_corrected_without_data_rewrite(engine, monkeypatch):
         assert failure.value.orig.sqlstate == "42704"
         command.upgrade(cfg, "head")
         command.upgrade(cfg, "head")
+        with pytest.raises(sa.exc.DBAPIError) as failure:
+            with db.begin() as c:
+                c.exec_driver_sql("SET LOCAL ROLE drift_test_executor")
+                c.exec_driver_sql("SELECT public.usc_discard_active_session(%s,%s,true)", (workout, uuid4()))
+        assert failure.value.orig.sqlstate == "23514"
         with db.begin() as c:
-            assert c.exec_driver_sql("SELECT to_jsonb(w) FROM public.workout_sessions w WHERE id=%s", (workout,)).scalar_one() == before
+            after = [
+                c.exec_driver_sql("SELECT to_jsonb(w) FROM public.workout_sessions w WHERE id=%s", (workout,)).scalar_one(),
+                c.exec_driver_sql("SELECT to_jsonb(e) FROM public.session_exercises e WHERE id=%s", (entry,)).scalar_one(),
+                c.exec_driver_sql("SELECT to_jsonb(s) FROM public.session_sets s WHERE id=%s", (set_id,)).scalar_one(),
+            ]
+            assert after == before
+            assert c.exec_driver_sql("SELECT proacl::text FROM pg_proc WHERE oid='public.usc_discard_active_session(uuid,uuid,boolean)'::regprocedure").scalar_one() == acl
             assert not c.exec_driver_sql("SELECT has_table_privilege('drift_test_executor','public.exercises','SELECT')").scalar_one()
             c.exec_driver_sql("SET LOCAL ROLE drift_test_executor")
             c.exec_driver_sql("SELECT public.usc_discard_active_session(%s,%s,true)", (workout, owner))
@@ -85,5 +104,46 @@ def test_disabled_trigger_drift_aborts_atomically(engine, monkeypatch):
             command.upgrade(cfg, "head")
         with db.connect() as c:
             assert MigrationContext.configure(c).get_current_revision() == "0006_workout_update_candidates"
+    finally:
+        db.dispose()
+
+
+def test_lock_wait_is_bounded_and_revision_unchanged(engine, monkeypatch):
+    url = new_disposable_database(engine, "guard_locked")
+    monkeypatch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
+    cfg = alembic_config()
+    cfg.attributes["disposable_test"] = True
+    command.upgrade(cfg, "0006_workout_update_candidates")
+    db = database_engine(url)
+    try:
+        with db.begin() as blocker:
+            blocker.exec_driver_sql("LOCK TABLE public.workout_sessions IN ACCESS EXCLUSIVE MODE")
+            with pytest.raises(sa.exc.DBAPIError) as failure:
+                command.upgrade(cfg, "head")
+            assert failure.value.orig.sqlstate == "55P03"
+        with db.connect() as c:
+            assert MigrationContext.configure(c).get_current_revision() == "0006_workout_update_candidates"
+    finally:
+        db.dispose()
+
+
+def test_incomplete_deferred_plan_fails_preflight_and_rolls_back(engine, monkeypatch):
+    url = new_disposable_database(engine, "guard_invalid")
+    monkeypatch.setenv("DATABASE_URL", url.render_as_string(hide_password=False))
+    cfg = alembic_config()
+    cfg.attributes["disposable_test"] = True
+    command.upgrade(cfg, "0006_workout_update_candidates")
+    db = database_engine(url)
+    try:
+        with pytest.raises(psycopg.errors.CheckViolation):
+            with db.begin() as c:
+                c.execute(schema.workout_templates.insert().values(name="Incomplete synthetic", template_type="sample"))
+                cfg.attributes["connection"] = c
+                command.upgrade(cfg, "head")
+        cfg.attributes.pop("connection", None)
+        with db.connect() as c:
+            assert MigrationContext.configure(c).get_current_revision() == "0006_workout_update_candidates"
+            assert c.execute(sa.select(sa.func.count()).select_from(schema.workout_templates)
+                             .where(schema.workout_templates.c.name == "Incomplete synthetic")).scalar_one() == 0
     finally:
         db.dispose()
