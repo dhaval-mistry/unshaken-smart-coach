@@ -2,6 +2,12 @@
 
 ## Documentation and onboarding (#57–#59)
 
+- The approved classification-lock correction is in PR #62 at `d2fe9e9`.
+  Independent Code Reviewer found no actionable defects; Tester passed 337
+  tests on disposable PostgreSQL 17 with 0008 and no schema drift. No existing
+  database was changed. PR #60 depends on PR #62 being merged first; rollout
+  to an existing database requires separate approval. Earlier entries below
+  describe the pre-correction setup draft.
 - Owner approved the documentation structure, three stories and an optional
   non-destructive startup helper. Stories #57, #58 and #59 are in Project 5.
 - On `docs/developer-onboarding`, commit `bf23cdd` establishes the concise

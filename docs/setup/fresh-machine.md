@@ -85,19 +85,17 @@ docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target T
 docker compose run --rm --no-deps backend unshaken-db plan
 ```
 
-The second plan should report `0007_restore_workout_guards` with no pending
+After PR #62 is merged, the second plan should report `0008_classification_lock` with no pending
 migrations. A migration is an explicit operation; startup does not migrate.
 If a plan shows an unexpected target or revision, stop and investigate.
 
 ## 4. Create separate runtime and Discard logins
 
-**Security review pending:** The runtime grant below is suitable only for an
-isolated disposable test database until the classification-lock correction is
-reviewed and delivered. Do not use it on a database containing data you want
-to retain. The recommended correction is tracked in PR #60; it will be handled
-separately from this documentation change.
+**Dependency:** These steps require the classification-lock correction in
+[PR #62](https://github.com/dhaval-mistry/unshaken-smart-coach/pull/62). Use
+this guide only after that PR is merged and migration `0008` is available.
 
-Only on a disposable database initialized above, open an interactive administrator
+Only on the new database initialized above, open an interactive administrator
 session. The quoted command uses the container's private initialization
 settings without displaying them:
 
@@ -108,10 +106,8 @@ docker compose exec postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRE
 In `psql`, run the following. Replace `your_database` with the exact database
 identifier chosen above. Do not run this blindly on an existing database or if
 the roles already exist. Preserve the administrator for future migrations.
-The column-level `UPDATE(id)` grants allow the API's row locks, but also allow
-changes to those IDs when database constraints permit; they are not read-only.
-These example runtime privileges have not yet had a full security review. Have
-the database owner review them before applying them to a non-disposable system.
+The protected classification function acquires the API's row locks without
+granting the runtime login permission to update classification records.
 
 ```sql
 CREATE ROLE usc_runtime LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
@@ -119,8 +115,8 @@ CREATE ROLE usc_discard_executor LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATE
 GRANT CONNECT ON DATABASE your_database TO usc_runtime, usc_discard_executor;
 GRANT USAGE ON SCHEMA public TO usc_runtime, usc_discard_executor;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO usc_runtime;
--- The API takes row locks while checking active classifications.
-GRANT UPDATE(id) ON public.exercise_categories, public.body_parts TO usc_runtime;
+GRANT EXECUTE ON FUNCTION public.usc_lock_classifications(integer, integer)
+  TO usc_runtime;
 GRANT INSERT, UPDATE ON public.users, public.user_identities, public.exercises,
   public.provider_exercises, public.custom_exercises, public.workout_templates,
   public.template_exercises, public.template_sets, public.workout_sessions,
@@ -268,14 +264,16 @@ The documented manual workflow is currently the supported path.
 
 ## Validation limits
 
-The documented migration plan and SQL grants were exercised against a new,
-uniquely named disposable PostgreSQL 17 container on Windows. A separate
+The original migration plan and temporary SQL grants were exercised against a
+new, uniquely named disposable PostgreSQL 17 container on Windows. PR #62's
+replacement classification grant and migration were independently tested on
+disposable PostgreSQL 17. A separate
 isolated Compose test built FastAPI, migrated PostgreSQL through 0007, started
 Caddy, and reached the synthetic Google sign-in start through HTTPS on a random
-loopback port. It used a synthetic client, a separate database, and a Compose
+loopback port before PR #62. It used a synthetic client, a separate database, and a Compose
 override to avoid existing container names and ports; it did not verify real
 Google sign-in. The test removed its disposable project and image. Targeted API
-tests using the documented runtime role passed template creation and updates,
+tests using the earlier runtime role passed template creation and updates,
 completed-workout snapshot preservation, and partial-save behavior. This did
 not verify the complete fresh Compose/Caddy setup, real Google login, Postman,
 or native Linux. A separate history test reached a test-only administrative
