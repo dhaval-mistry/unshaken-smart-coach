@@ -6,7 +6,7 @@ from uuid import UUID
 
 import sqlalchemy as sa
 
-from app.db.schema import body_parts, custom_exercises, exercise_categories, exercises, provider_exercises
+from app.db.schema import custom_exercises, exercises, provider_exercises
 from app.telemetry import operation_span
 
 
@@ -62,25 +62,22 @@ def search_stored(connection, user_id, query: str, limit: int, cursor):
 
 def _classification(connection, values):
     """Lock explicitly selected active choices and derive their compatible kind."""
-    category = connection.execute(sa.select(exercise_categories).where(
-        exercise_categories.c.id == values.category_id,
-        exercise_categories.c.is_active.is_(True),
-    ).with_for_update(read=True)).mappings().one_or_none()
-    # None is a real active master row, never a null or omitted classification.
-    body = connection.execute(sa.select(body_parts.c.id).where(
-        body_parts.c.id == values.body_part_id, body_parts.c.is_active.is_(True),
-    ).with_for_update(read=True)).scalar_one_or_none()
-    if category is None or body is None:
+    # The owner-held helper acquires both row locks without giving the runtime
+    # login UPDATE privileges on classification records.
+    category = connection.execute(sa.text(
+        'SELECT * FROM public.usc_lock_classifications(:category, :body)'
+    ), {'category': values.category_id, 'body': values.body_part_id}).mappings().one_or_none()
+    if category is None:
         raise InvalidExerciseInput()
     kind = values.measurement_kind
-    if category['name'] == 'Bodyweight':
+    if category['category_name'] == 'Bodyweight':
         if kind not in {'reps', 'duration'}:
             raise InvalidExerciseInput()
     else:
-        if kind is not None and kind != category['measurement_kind']:
+        if kind is not None and kind != category['category_kind']:
             raise InvalidExerciseInput()
-        kind = category['measurement_kind']
-    return body, kind
+        kind = category['category_kind']
+    return category['selected_body_id'], kind
 
 
 def create_custom(connection, user_id, values):

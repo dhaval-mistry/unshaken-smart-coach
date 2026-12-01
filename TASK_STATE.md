@@ -5,7 +5,7 @@
 - The approved classification-lock correction is in PR #62 at `d2fe9e9`.
   Independent Code Reviewer found no actionable defects; Tester passed 337
   tests on disposable PostgreSQL 17 with 0008 and no schema drift. No existing
-  database was changed. PR #60 depends on PR #62 being merged first; rollout
+  database was changed. PR #62 is merged; rollout
   to an existing database requires separate approval. Earlier entries below
   describe the pre-correction setup draft.
 - Owner approved the documentation structure, three stories and an optional
@@ -21,14 +21,22 @@
 - Isolated Compose verification passed a fresh PostgreSQL 17 migration, FastAPI,
   Caddy HTTPS and synthetic Google sign-in start; its project was removed.
   Real Google onboarding, Postman and native Linux remain unverified.
-- Architect recommends a separately reviewed, narrowly scoped SECURITY DEFINER
-  classification-lock function and successor migration to replace the runtime
-  UPDATE grants. A disposable PostgreSQL 17 synthetic prototype confirmed
-  lock blocking, permission denial and temporary-schema safety; actual app and
-  migration verification remain outstanding. PR #60 stays draft until the
-  permission boundary and setup validation are resolved.
+- PR #60 stays open for the owner's manual documentation review. Real Google
+  onboarding, Postman and native Linux setup remain unverified.
 - Preserve canonical designs, existing PostgreSQL data and private credentials.
   Do not claim native Linux or live-provider testing without evidence.
+## Classification lock correction (#61)
+
+- Implemented successor migration 0008 and an owner-held helper that takes the
+  category/body locks without classification UPDATE access. PUBLIC execution
+  is revoked; an administrator must grant EXECUTE to the verified runtime role
+  and separately remove unnecessary direct/inherited UPDATE grants at rollout.
+- A disposable PostgreSQL 17 full suite passed 336 tests before the final
+  owner-check enhancement; the final code passed 4 focused tests, upgraded from
+  base and 0007, and showed no Alembic drift. Existing databases were untouched.
+- Independent Code Reviewer found no actionable defects; Tester passed 337
+  tests on the final commit. PR #62 was merged and issue #61 closed. Separate
+  owner authorization is required for existing-database rollout.
 
 ## Local rollout final verification
 
