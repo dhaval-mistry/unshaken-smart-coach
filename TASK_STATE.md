@@ -1,5 +1,15 @@
 # Task state
 
+## Proxy verifier image-cleanup regression (#52)
+
+- Added a mocked nonzero image-removal regression on
+  `test/52-proxy-image-cleanup`. It verifies cleanup ordering, failure status,
+  project-scoped instructions and redaction without creating Docker resources.
+- Existing local PostgreSQL was inspected read-only and remains at
+  `0007_restore_workout_guards`; migration 0008 has not been applied there.
+- Documentation PR #60 remains open for the owner's review; #57–#59 are in
+  Project 5's In Review status. Issue #51 is deferred until production ingress.
+
 ## Classification lock correction (#61)
 
 - Implemented successor migration 0008 and an owner-held helper that takes the
