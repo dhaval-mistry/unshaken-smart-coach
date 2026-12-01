@@ -7,9 +7,9 @@ follow-up on 2026-11-25. The original authentication design was approved
 on 2026-11-26. #14's total deadline, other private-route contracts and
 later-story mechanisms remain proposals; existing approvals are not reopened.
 
-Implementation status: **Partially implemented**. The FastAPI application,
-shared response and error behavior, and `GET /health/live` exist (issue #12).
-Readiness and lookup endpoints are not implemented yet.
+Implementation status: the FastAPI application, shared response and error
+behavior, liveness, readiness and lookup endpoints are implemented. The
+action table below records the original design sequence, not current status.
 
 Related context: [system overview](../architecture/overview.md),
 [database design](../database/design.md), [ER diagram](../database/er-diagram.mmd),
@@ -41,11 +41,10 @@ The other actions below show the next design steps, not approved API contracts.
 
 The owner selected Google-only sign-in for the initial release. Apple is deferred.
 The [approved authentication design](../architecture/authentication.md) defines
-login, sessions and local testing; these are not implemented.
+login, sessions and local testing, which are implemented for Google.
 A user ID in a header, request body, or development setting is not authentication.
-Bodyweight may use duration instead of reps after a new database migration.
-The current migration still treats Bodyweight as reps only. These approved
-rules do not change the four initial, read-only endpoint contracts below.
+Bodyweight can use duration or reps under the approved measurement rules.
+These rules do not change the four initial, read-only endpoint contracts below.
 
 ## Proposed endpoint summary
 

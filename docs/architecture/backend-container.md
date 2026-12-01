@@ -1,10 +1,10 @@
 # Local FastAPI backend container design
 
-Status: **owner-approved local design; not implemented**. The owner approved
-this design on 2026-11-13 against main `20d0f7c`. No backend Dockerfile, backend
-`.dockerignore`, or backend service exists in the root Compose file yet. Every
-container command below is a future contract for a separately requested
-Developer, not a command that works on the current checkout.
+Status: **owner-approved local design; implemented**. The owner approved
+this design on 2026-11-13 against main `20d0f7c`. The backend Dockerfile,
+`.dockerignore`, and Compose service now exist. Baseline and verification
+references below describe the state at design time; use the
+[fresh-machine guide](../setup/fresh-machine.md) for current commands.
 
 This document is the canonical design for building and running the existing
 FastAPI backend as a local Linux container. The current host-run instructions
@@ -386,8 +386,8 @@ Never include resolved Compose output or private values in evidence.
 
 ## Limitations and review boundary
 
-- `/health/live` proves only that the process can answer. `/health/ready` and
-  product database endpoints are not implemented.
+- `/health/live` proves only that the process can answer. `/health/ready`
+  checks the database and required reference data separately.
 - PostgreSQL `service_healthy` start ordering is not application readiness or
   proof that migrations are current.
 - The baseline uses one Uvicorn worker and initial local resource limits; it is
