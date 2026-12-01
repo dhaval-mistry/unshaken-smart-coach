@@ -22,7 +22,7 @@ approval for that exact target, run:
 docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target TOKEN_FROM_PLAN
 ```
 
-Run the plan again and confirm it reports `0006_workout_update_candidates`
+Run the plan again and confirm it reports `0007_restore_workout_guards`
 and no pending revisions. The database CLI does not create the Discard login.
 
 ## Discard role preparation

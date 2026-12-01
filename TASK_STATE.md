@@ -1,5 +1,16 @@
 # Task state
 
+## Local rollout final verification
+
+- Migration 0007 was applied to the approved local database after a
+  restore-verified backup. Discard and all 20 collection request definitions
+  passed through HTTPS with a synthetic authenticated session; CSRF rejection
+  was verified. Swagger loads. The Postman and authenticated Swagger interfaces
+  were not independently exercised. Earlier entries describe historical stages.
+- Independent testing passed 333 tests on disposable PostgreSQL 17. The final
+  repaired-legacy terminal-history and temporary-schema checks passed (5 tests),
+  and Code Reviewer found no actionable defects in the final test changes.
+
 ## Local workout manual-testing preparation
 
 - Owner confirmed on-demand ExerciseDB search and minimal ID/name selection
