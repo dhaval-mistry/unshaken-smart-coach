@@ -1,5 +1,78 @@
 # Task state
 
+## Local rollout final verification
+
+- Migration 0007 was applied to the approved local database after a
+  restore-verified backup. Discard and all 20 collection request definitions
+  passed through HTTPS with a synthetic authenticated session; CSRF rejection
+  was verified. Swagger loads. The Postman and authenticated Swagger interfaces
+  were not independently exercised. Earlier entries describe historical stages.
+- Independent testing passed 333 tests on disposable PostgreSQL 17. The final
+  repaired-legacy terminal-history and temporary-schema checks passed (5 tests),
+  and Code Reviewer found no actionable defects in the final test changes.
+
+## Local workout manual-testing preparation
+
+- Owner confirmed on-demand ExerciseDB search and minimal ID/name selection
+  where permitted. Synthetic adapter selection remains available for tests.
+  Actual subscription-specific retention permission is unverified; the
+  ExerciseDB adapter remains read-only.
+- Prepared docs/setup/workout-manual-testing.md and a placeholder-only
+  Postman lifecycle collection. The local Caddy configuration forwards API
+  and Swagger paths on the existing loopback HTTPS origin.
+- The initial preparation did not modify an existing database. The later
+  owner-authorized local rollout is recorded below.
+
+## Local unshaken_development rollout
+
+- Owner approved the specific local database rollout. A custom-format backup
+  was restored successfully into disposable PostgreSQL 17 before upgrade.
+- The local target was upgraded from 0003 through 0006. Separate non-superuser
+  application and execute-only Discard roles were created. Their credentials
+  are in the user's private runtime file and are not repository contents.
+- Local backend readiness, HTTPS Swagger/OpenAPI and Google login start passed.
+  Browser sign-in, CSRF and full Postman lifecycle require the owner to trust
+  the new local CA and complete interactive sign-in.
+
+## Local manual verification blocker
+
+- On the owner-approved local target, migrations 0004–0006 completed after a
+  backup was restored successfully to disposable PostgreSQL. Separate runtime
+  and Discard logins were provisioned without superuser access.
+- Through local HTTPS, a synthetic account passed 19 of 20 collection
+  requests, including CSRF rejection, template create/edit, full and partial
+  workout flows, history and performance. Discard returned HTTP 500.
+- PostgreSQL logged a type-resolution error while compiling usc_write_guard.
+  The existing database reported 0003 but its installed guard has no function
+  search-path setting and uses unqualified row types, unlike frozen 0003 source.
+  Treat this as a material security/schema drift and stop database changes
+  pending a reviewed correction. Existing user session was not used.
+- Caddy Swagger CSP ordering was corrected and the UI visibly loads. The
+  collection and code changes must not be merged until the Discard blocker and
+  full end-to-end verification are resolved.
+
+## Guard drift correction proposal
+
+- Read-only comparison found two drifted guard definitions at local revision
+  0006. Twelve other usc functions, 44 triggers and 171 constraints matched
+  a fresh PostgreSQL 17 reference. No existing rows were inspected or changed.
+- Draft 0007 restores only the canonical guard definitions after fingerprint,
+  ownership, privilege and read-only integrity preflight. Disposable tests
+  reproduce the legacy failure and verify successful restricted Discard.
+- Await independent review and Tester verification, then present the exact
+  target plan for owner approval. Do not apply 0007 to the existing database.
+- At implementation commit 7fc5ee5, independent Tester passed 333 tests on
+  disposable PostgreSQL 17 with 0007 and no drift. Reviewer found no new
+  actionable defects; dedicated terminal and temporary-shadow checks after
+  legacy repair remain unverified. Existing local target remains at 0006.
+- Owner approved rollout. Additional repaired-legacy terminal and temporary
+  shadow checks passed on disposable PostgreSQL. A fresh local backup restored
+  successfully before 0007 was applied to unshaken_development. The original
+  synthetic failed Discard then returned 200, and all 20 collection requests
+  succeeded through local HTTPS with a separate synthetic session. Missing
+  CSRF correctly returned 403. These were programmatic collection replays,
+  not Postman UI execution; no Google session token was accessed.
+
 ## PR #54 review correction checkpoint
 
 - Documented success responses for workout session operations and updated the

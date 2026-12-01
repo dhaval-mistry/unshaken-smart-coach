@@ -1,0 +1,787 @@
+{
+    "variable":  [
+                     {
+                         "key":  "base_url",
+                         "value":  "https://localhost:8443"
+                     },
+                     {
+                         "key":  "csrf_token",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "exercise_id",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "template_id",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "session_id",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "set_id",
+                         "value":  ""
+                     }
+                 ],
+    "info":  {
+                 "description":  "Synthetic manual requests. Sign in and add the secure cookie privately. Never export credentials.",
+                 "name":  "UNShaken local workout lifecycle",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+                 "_postman_id":  "dce2de4b-2991-4e1b-a279-d5c7a79cc5e8"
+             },
+    "item":  [
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/auth/session",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "auth",
+                                                              "session"
+                                                          ]
+                                             },
+                                     "header":  [
+
+                                                ]
+                                 },
+                     "name":  "Get session and CSRF",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "if(pm.response.code===200) pm.collectionVariables.set(\u0027csrf_token\u0027,pm.response.json().csrf_token);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "Categories",
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/exercise-categories",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "exercise-categories"
+                                                          ]
+                                             },
+                                     "header":  [
+
+                                                ]
+                                 }
+                 },
+                 {
+                     "name":  "Body parts",
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/body-parts",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "body-parts"
+                                                          ]
+                                             },
+                                     "header":  [
+
+                                                ]
+                                 }
+                 },
+                 {
+                     "name":  "Search exercises",
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/exercises/search?q=test\u0026live=false",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "exercises",
+                                                              "search?q=test\u0026live=false"
+                                                          ]
+                                             },
+                                     "header":  [
+
+                                                ]
+                                 }
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"Manual test exercise\",\"category_id\":6,\"body_part_id\":1}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/exercises",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "exercises"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "Create private exercise",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "if(pm.response.code===201) pm.collectionVariables.set(\u0027exercise_id\u0027,pm.response.json().id);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"Manual plan\",\"exercises\":[{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"sets\":[{\"set_number\":1,\"target_reps\":8}]}]}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-templates",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-templates"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "Create template",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "if(pm.response.code===201) pm.collectionVariables.set(\u0027template_id\u0027,pm.response.json().id);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "Update template (version 1)",
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"Manual plan updated\",\"expected_version\":1,\"exercises\":[{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"sets\":[{\"set_number\":1,\"target_reps\":10}]}]}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "PUT",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-templates/{{template_id}}",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-templates",
+                                                              "{{template_id}}"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 }
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"template_id\":\"{{template_id}}\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-sessions",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-sessions"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "Start template workout",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "if(pm.response.code===201) pm.collectionVariables.set(\u0027session_id\u0027,pm.response.json().id);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-sessions/active",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-sessions",
+                                                              "active"
+                                                          ]
+                                             },
+                                     "header":  [
+
+                                                ]
+                                 },
+                     "name":  "Get active and first set",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "if(pm.response.code===200){const x=pm.response.json();pm.collectionVariables.set(\u0027session_id\u0027,x.id);pm.collectionVariables.set(\u0027set_id\u0027,x.exercises[0].sets[0].id);}"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "Complete set",
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"actual_reps\":8,\"actual_weight\":0,\"weight_unit\":\"lb\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-sessions/{{session_id}}/sets/{{set_id}}/complete",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-sessions",
+                                                              "{{session_id}}",
+                                                              "sets",
+                                                              "{{set_id}}",
+                                                              "complete"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 }
+                 },
+                 {
+                     "name":  "Finish workout",
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"mode\":\"complete\",\"update_template\":false}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-sessions/{{session_id}}/finish",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-sessions",
+                                                              "{{session_id}}",
+                                                              "finish"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 }
+                 },
+                 {
+                     "name":  "History list",
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-history",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-history"
+                                                          ]
+                                             },
+                                     "header":  [
+
+                                                ]
+                                 }
+                 },
+                 {
+                     "name":  "History detail",
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-history/{{session_id}}",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-history",
+                                                              "{{session_id}}"
+                                                          ]
+                                             },
+                                     "header":  [
+
+                                                ]
+                                 }
+                 },
+                 {
+                     "name":  "Previous performance",
+                     "request":  {
+                                     "method":  "GET",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/exercises/{{exercise_id}}/performances",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "exercises",
+                                                              "{{exercise_id}}",
+                                                              "performances"
+                                                          ]
+                                             },
+                                     "header":  [
+
+                                                ]
+                                 }
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"Manual partial test\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-sessions",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-sessions"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "Start ad-hoc workout",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "if(pm.response.code===201) pm.collectionVariables.set(\u0027session_id\u0027,pm.response.json().id);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"set_count\":2}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-sessions/{{session_id}}/exercises",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-sessions",
+                                                              "{{session_id}}",
+                                                              "exercises"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "Add exercise",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "if(pm.response.code===201) pm.collectionVariables.set(\u0027set_id\u0027,pm.response.json().sets[0].id);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "Complete first set",
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"actual_reps\":5}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-sessions/{{session_id}}/sets/{{set_id}}/complete",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-sessions",
+                                                              "{{session_id}}",
+                                                              "sets",
+                                                              "{{set_id}}",
+                                                              "complete"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 }
+                 },
+                 {
+                     "name":  "Save partial",
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"mode\":\"save_partial\",\"update_template\":false}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-sessions/{{session_id}}/finish",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-sessions",
+                                                              "{{session_id}}",
+                                                              "finish"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 }
+                 },
+                 {
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"name\":\"Manual discard test\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-sessions",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-sessions"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 },
+                     "name":  "Start discard test",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "if(pm.response.code===201) pm.collectionVariables.set(\u0027session_id\u0027,pm.response.json().id);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "name":  "Confirm discard",
+                     "request":  {
+                                     "body":  {
+                                                  "raw":  "{\"action\":\"discard\",\"confirm_discard_completed_work\":true}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              },
+                                     "method":  "POST",
+                                     "url":  {
+                                                 "host":  [
+                                                              "{{base_url}}"
+                                                          ],
+                                                 "raw":  "{{base_url}}/api/v1/workout-sessions/{{session_id}}/cancel",
+                                                 "path":  [
+                                                              "api",
+                                                              "v1",
+                                                              "workout-sessions",
+                                                              "{{session_id}}",
+                                                              "cancel"
+                                                          ]
+                                             },
+                                     "header":  [
+                                                    {
+                                                        "key":  "Origin",
+                                                        "value":  "{{base_url}}"
+                                                    },
+                                                    {
+                                                        "key":  "X-CSRF-Token",
+                                                        "value":  "{{csrf_token}}"
+                                                    },
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ]
+                                 }
+                 }
+             ]
+}

@@ -1,4 +1,4 @@
-"""Issue #30 on disposable PostgreSQL 17, including genuine legacy upgrades.
+﻿"""Issue #30 on disposable PostgreSQL 17, including genuine legacy upgrades.
 
 These checks never connect to the development target. The imported session
 fixture refuses non-test database names; lifecycle cases create sibling test
@@ -542,7 +542,7 @@ def test_upgrade_preserves_legacy_values_and_original_kind(engine, monkeypatch):
                 assert capture_legacy_rows(c) == before
                 assert c.execute(sa.select(s.exercises.c.measurement_kind).where(s.exercises.c.id == ex)).scalar_one() == "reps"
                 assert c.exec_driver_sql("SELECT bool_and(e.measurement_kind=c.measurement_kind) FROM exercises e JOIN exercise_categories c ON c.id=e.category_id").scalar_one() is True
-                assert MigrationContext.configure(c).get_current_revision() == "0006_workout_update_candidates"
+                assert MigrationContext.configure(c).get_current_revision() == "0007_restore_workout_guards"
             command.check(cfg)
             patch.setenv("USC_ALLOW_DISPOSABLE_DOWNGRADE", "1")
             command.downgrade(cfg, "0002_master_records")
@@ -617,7 +617,7 @@ def test_downgrade_rejects_new_incompatible_history(engine, monkeypatch, case):
             with pytest.raises(RuntimeError, match="conflicts"):
                 command.downgrade(cfg, "0002_master_records")
             with db.connect() as c:
-                assert MigrationContext.configure(c).get_current_revision() == "0006_workout_update_candidates"
+                assert MigrationContext.configure(c).get_current_revision() == "0007_restore_workout_guards"
         finally:
             db.dispose()
 
