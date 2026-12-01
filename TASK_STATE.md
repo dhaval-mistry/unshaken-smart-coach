@@ -1,5 +1,17 @@
 # Task state
 
+## Classification lock correction (#61)
+
+- Implemented successor migration 0008 and an owner-held helper that takes the
+  category/body locks without classification UPDATE access. PUBLIC execution
+  is revoked; an administrator must grant EXECUTE to the verified runtime role
+  and separately remove unnecessary direct/inherited UPDATE grants at rollout.
+- A disposable PostgreSQL 17 full suite passed 336 tests before the final
+  owner-check enhancement; the final code passed 4 focused tests, upgraded from
+  base and 0007, and showed no Alembic drift. Existing databases were untouched.
+- Independent Code Reviewer and Tester verification and separate owner
+  authorization for any existing-database rollout remain outstanding.
+
 ## Local rollout final verification
 
 - Migration 0007 was applied to the approved local database after a
