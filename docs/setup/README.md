@@ -1,10 +1,12 @@
 # Local setup
 
-Follow these guides in order:
+Start with the [fresh-machine setup guide](fresh-machine.md) for the complete
+local backend, Google sign-in, PostgreSQL, HTTPS and API testing. The guides
+below provide more detailed reference material:
 
 1. [Install Docker](docker.md).
 2. [Start PostgreSQL in Docker](postgresql.md).
-3. [Get individual ExerciseDB API access](exercisedb.md).
+3. Optionally, [get individual ExerciseDB API access](exercisedb.md).
 4. [Prepare the backend development environment](backend.md).
 5. Optionally, [install pgAdmin and connect to PostgreSQL](pgadmin.md).
 

@@ -1,5 +1,23 @@
 # Task state
 
+## Documentation and onboarding (#57–#59)
+
+- Owner approved the documentation structure, three stories and an optional
+  non-destructive startup helper. Stories #57, #58 and #59 are in Project 5.
+- On `docs/developer-onboarding`, commit `bf23cdd` establishes the concise
+  architecture/navigation and contributor walkthroughs. The fresh-machine
+  guide and index are drafted; relative link targets were checked.
+- Disposable PostgreSQL 17 reached 0007. Runtime-role checks passed template
+  creation/edit, completed history snapshots and partial-save tests. Runtime
+  needs UPDATE(id) to take classification-row locks; this also permits changes
+  to those IDs within database constraints and needs a security review before
+  recommending it for non-disposable databases.
+- Full clean Compose/Caddy/Google/Postman setup and native Linux verification
+  remain outstanding. PR #60 stays draft until the security and validation
+  gaps are resolved; no existing database or service was modified.
+- Preserve canonical designs, existing PostgreSQL data and private credentials.
+  Do not claim native Linux or live-provider testing without evidence.
+
 ## Local rollout final verification
 
 - Migration 0007 was applied to the approved local database after a

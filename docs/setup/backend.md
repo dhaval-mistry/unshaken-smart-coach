@@ -71,7 +71,7 @@ Alembic revision, then prints only host, port, database, current revision,
 planned migration IDs, and a nonsecret target-confirmation token. It never
 prints credentials or a full connection string and does not create tables.
 
-For a fresh database the normal plan is:
+The first three migrations in a fresh database plan are:
 
 1. `0001_database_foundation`: 13 application tables, keys/indexes, checks,
    timestamp/ownership/history/snapshot/measurement guards.
@@ -80,6 +80,9 @@ For a fresh database the normal plan is:
 3. `0003_workout_follow_up`: effective exercise kinds, complete saved-template
    guards, cancelled-set consistency, and narrowly authorized active-draft
    discard while preserving terminal history.
+
+Later migrations add authentication, workout recovery and the guard correction;
+the current head and setup steps are in the [fresh-machine guide](fresh-machine.md).
 
 Alembic also owns its separate `alembic_version` tracking table. That is not
 a fourteenth application table.
