@@ -2,6 +2,16 @@
 
 ## Documentation and onboarding (#57–#59)
 
+- PR #62 was merged and #61 closed. PR #60 is synchronized with main and must
+  remain open for the owner's manual review. The review guide is
+  `docs/REVIEW.md`; the target-specific 0008 plan is
+  `docs/setup/migration-0008-rollout.md` and requires separate approval.
+- An isolated Compose verification after 0008 passed HTTPS, synthetic Google
+  sign-in start, forwarded-header protection and rate limiting, and cleaned up.
+  Native Linux, real Google onboarding and Postman UI are not verified as part
+  of a complete fresh-machine run. No existing database or service was changed.
+- Link targets, heading anchors, code fences and agent sync were checked. Mermaid
+  diagrams were inspected as text; automated rendering was unavailable.
 - The approved classification-lock correction is in PR #62 at `d2fe9e9`.
   Independent Code Reviewer found no actionable defects; Tester passed 337
   tests on disposable PostgreSQL 17 with 0008 and no schema drift. No existing

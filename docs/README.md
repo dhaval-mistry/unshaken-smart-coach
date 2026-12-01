@@ -4,6 +4,8 @@ Start here to run the project, understand its design, or make a contribution.
 Setup guides describe how to run the implementation; technical designs describe
 approved rules and may also record future work or historical decisions.
 
+Reviewing this documentation? Start with the [documentation review guide](REVIEW.md).
+
 ## Find what you need
 
 | I want to... | Start here |

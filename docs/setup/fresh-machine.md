@@ -85,15 +85,15 @@ docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target T
 docker compose run --rm --no-deps backend unshaken-db plan
 ```
 
-After PR #62 is merged, the second plan should report `0008_classification_lock` with no pending
+The second plan should report `0008_classification_lock` with no pending
 migrations. A migration is an explicit operation; startup does not migrate.
 If a plan shows an unexpected target or revision, stop and investigate.
 
 ## 4. Create separate runtime and Discard logins
 
-**Dependency:** These steps require the classification-lock correction in
-[PR #62](https://github.com/dhaval-mistry/unshaken-smart-coach/pull/62). Use
-this guide only after that PR is merged and migration `0008` is available.
+These steps use the classification-lock correction merged in
+[PR #62](https://github.com/dhaval-mistry/unshaken-smart-coach/pull/62) and
+require migration `0008`.
 
 Only on the new database initialized above, open an interactive administrator
 session. The quoted command uses the container's private initialization
@@ -268,9 +268,9 @@ The original migration plan and temporary SQL grants were exercised against a
 new, uniquely named disposable PostgreSQL 17 container on Windows. PR #62's
 replacement classification grant and migration were independently tested on
 disposable PostgreSQL 17. A separate
-isolated Compose test built FastAPI, migrated PostgreSQL through 0007, started
+isolated Compose test built FastAPI, migrated PostgreSQL through 0008, started
 Caddy, and reached the synthetic Google sign-in start through HTTPS on a random
-loopback port before PR #62. It used a synthetic client, a separate database, and a Compose
+loopback port. It used a synthetic client, a separate database, and a Compose
 override to avoid existing container names and ports; it did not verify real
 Google sign-in. The test removed its disposable project and image. Targeted API
 tests using the earlier runtime role passed template creation and updates,
