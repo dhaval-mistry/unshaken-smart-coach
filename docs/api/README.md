@@ -1,6 +1,6 @@
 # API design and review map
 
-Current API delivery approval is recorded in [the owner decision record](../architecture/api-delivery-decisions.md). #21–#29 contracts are approved; implementation follows their dependencies. This supersedes earlier proposal/gate wording below.
+Current API delivery approval is recorded in [the owner decision record](../architecture/api-delivery-decisions.md). The core exercise and workout APIs are implemented. Earlier baseline and issue snapshots below are historical, not current implementation status.
 
 **Review status: mixed.** Confirmed product decisions, issue #30 D1/D2 and
 #13's bounded synchronous database direction/error mapping and D8's
@@ -12,11 +12,11 @@ The owner explicitly approved D1/D2 in the Solution Architect follow-up on
 implemented on `main`, mark the issue Ready or authorize a merge. This document
 does not assign work, implement a migration or authorize applying one.
 
-**Implemented baseline:** application code through `a4cafb8` has the FastAPI
+**Historical baseline:** application code through `a4cafb8` had the FastAPI
 application, shared JSON errors/headers, `GET /health/live`, shared telemetry
 helpers, and database revisions `0001_database_foundation` and
 `0002_master_records`. Readiness, lookups, authenticated exercise/workout APIs
-and the #30 follow-up migration remain unimplemented. PR #34 merged this design
+and the #30 follow-up migration had not yet been implemented. PR #34 merged this design
 package into main at `5a10833`; merging documentation did not implement those
 contracts. Closed, unmerged PR #33 is not accepted implementation.
 
@@ -36,7 +36,7 @@ migration mechanism as approved.
 | Document | Owns |
 |---|---|
 | [Foundation](foundation.md) | Common HTTP/access rules, readiness, lookup reads, deadline/connection ownership and safe telemetry |
-| [Authentication](../architecture/authentication.md) | Approved Google login and browser sessions and private-route identity prerequisite (D8); not implemented |
+| [Authentication](../architecture/authentication.md) | Approved Google login, browser sessions and private-route identity prerequisite (D8) |
 | [Exercises](exercises.md) | Stored/live search, provider selection and retention gates, private custom creation |
 | [Workouts](workouts.md) | Template Save, start, completion, Finish choice, cancellation, history and previous performance |
 | [Database design](../database/design.md) | Physical representation, invariants, migration/rollback, privileged discard boundary and compatibility |

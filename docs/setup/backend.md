@@ -5,14 +5,14 @@ and Alembic. `backend/.python-version` selects the Python minor version;
 `backend/pyproject.toml` declares dependencies and `uv.lock` locks them.
 The verified interpreter was Python 3.12.10 on Windows. A minimal FastAPI
 application with a liveness check is available; see
-[Run the API locally](#run-the-api-locally).
+[Run the API locally](#run-the-api-locally-on-the-host).
 
 The API can run on the host or as the local Compose `backend` service. The
 [local backend container design](../architecture/backend-container.md) defines
 the implemented image, runtime, security and lifecycle boundaries.
 
-The shared Python telemetry package and synthetic FastAPI/script examples are
-now available. Product endpoints remain separate work. See
+The shared Python telemetry package and FastAPI product endpoints are
+available. See
 [telemetry examples](../../backend/examples/README.md) and
 [normal signal verification](observability.md#normal-local-verification).
 
@@ -59,7 +59,8 @@ an existing database, change its password, or authorize a reset.
 ## Preview before any application-schema changes
 
 The commands below are implemented and were verified on fresh disposable
-PostgreSQL 17. They have **not** been applied to the owner's development database.
+PostgreSQL 17. See [fresh-machine setup](fresh-machine.md) for the current
+local migration and role setup.
 
 ```text
 uv run unshaken-db plan
@@ -70,7 +71,7 @@ Alembic revision, then prints only host, port, database, current revision,
 planned migration IDs, and a nonsecret target-confirmation token. It never
 prints credentials or a full connection string and does not create tables.
 
-For a fresh database the normal plan is:
+The first three migrations in a fresh database plan are:
 
 1. `0001_database_foundation`: 13 application tables, keys/indexes, checks,
    timestamp/ownership/history/snapshot/measurement guards.
@@ -79,6 +80,9 @@ For a fresh database the normal plan is:
 3. `0003_workout_follow_up`: effective exercise kinds, complete saved-template
    guards, cancelled-set consistency, and narrowly authorized active-draft
    discard while preserving terminal history.
+
+Later migrations add authentication, workout recovery and the guard correction;
+the current head and setup steps are in the [fresh-machine guide](fresh-machine.md).
 
 Alembic also owns its separate `alembic_version` tracking table. That is not
 a fourteenth application table.
@@ -370,7 +374,8 @@ once with a stable server timer, and lock/check a template's captured version
 **before** a future optional-update mapping operation. Source-version comparison
 and mapping must use that transaction primitive; row guards alone cannot infer
 the exact mapping/retry behavior of a future API. Completed history is committed
-before that optional transaction. No workout API or template mapping is supplied.
+before that optional transaction. The workout APIs and template mapping are
+implemented; see [workout APIs](../api/workouts.md).
 
 For this initial foundation, a transaction advisory lock serializes guarded
 writes, and deferred guards inspect the database state at transaction end.
@@ -382,8 +387,7 @@ these guards are not authentication or a substitute for least-privilege roles.
 
 Package resources/migrations currently run from a repository checkout, not as a
 standalone deployed wheel. Runtime checks were on Windows/Docker Desktop;
-other operating systems were not exercised in this task. Database-backed API
-endpoints remain separate implementation stories.
+other operating systems were not exercised in this historical verification.
 
 ## Historical foundation verification evidence
 

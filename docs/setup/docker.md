@@ -1,10 +1,8 @@
 # Install Docker
 
-Docker currently runs PostgreSQL and the optional observability profile in a
-consistent environment. The owner-approved design for running FastAPI in Docker
-is documented in the
-[local backend container design](../architecture/backend-container.md). No
-backend Dockerfile or Compose service exists yet.
+Docker runs PostgreSQL and FastAPI, with an optional observability profile.
+See the [local backend container design](../architecture/backend-container.md)
+and [fresh-machine guide](fresh-machine.md).
 
 ## Windows
 

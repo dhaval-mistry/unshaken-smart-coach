@@ -1,38 +1,32 @@
-# Documentation
+﻿# Documentation
 
-Start here before writing code or fixing a bug. A design explains what we plan
-to build. A setup guide explains how to run what actually exists. Approval of a
-design does not mean the code is implemented or tested.
+Start here to run the project, understand its design, or make a contribution.
+Setup guides describe how to run the implementation; technical designs describe
+approved rules and may also record future work or historical decisions.
 
-## Before starting a story
+Reviewing this documentation? Start with the [documentation review guide](REVIEW.md).
 
-1. Read the GitHub issue, acceptance criteria, and relevant discussions. For a
-   bug, read the reproduction steps and identify the affected commit.
-2. Read the root [repository instructions](../AGENTS.md).
-3. Read the [system overview](architecture/overview.md) and the relevant design
-   listed in the [architecture index](architecture/README.md).
-4. Check design status and open questions. Preserve recorded approvals. Ask
-   about missing product rules; recommend routine engineering choices using
-   existing conventions.
-5. Read the relevant [setup guide](setup/README.md), then inspect actual code
-   and tests. Do not assume a planned file or command already exists.
-6. Implement only the agreed scope. In the PR, link the issue and design,
-   explain how the acceptance criteria were checked, and update affected docs.
+## Find what you need
 
-Example: a story about recording workout sets needs the database design for
-ownership and history rules, and the observability design for safe logs and
-traces. Installing Grafana alone does not decide either feature's behavior.
+| I want to... | Start here |
+|---|---|
+| Set up and run locally | [Fresh-machine setup](setup/fresh-machine.md) and [local setup reference](setup/README.md) |
+| Try workout APIs | [Manual workout testing](setup/workout-manual-testing.md) and [Postman collection](setup/workout-lifecycle.postman_collection.json) |
+| Understand the system | [Architecture overview](architecture/README.md) |
+| Review API rules | [API contracts](api/README.md), [exercises](api/exercises.md), and [workouts](api/workouts.md) |
+| Understand stored data and guards | [Database design and diagrams](database/README.md) |
+| Review key decisions | [Decision records](decisions/README.md) and [API delivery decisions](architecture/api-delivery-decisions.md) |
+| Learn from the code | [Contributor learning guides](learning/README.md) |
 
-## Where information belongs
+## Before changing code
 
-- [`setup/`](setup/README.md): local installation and development environment guides.
-- [`architecture/`](architecture/README.md): system design and component boundaries.
-- [`database/`](database/README.md): table definitions, data rules, and ER diagrams.
-- [`api/`](api/README.md): API contracts and examples.
-- [`decisions/`](decisions/README.md): architecture decision records (ADRs).
+1. Read the issue, its acceptance criteria, and [repository guidance](../AGENTS.md).
+2. Read the relevant API, database, authentication and observability designs.
+3. Check the existing implementation and tests; an approved design may contain
+   historical or future work as well as current rules.
+4. Keep changes within the agreed scope. Link the issue and design in the pull
+   request and explain the checks performed.
 
-Keep one maintained home for each design. GitHub holds the task discussion,
-approval, progress, and test evidence. Issues should link the relevant document
-and summarize what matters for that task, rather than maintain a second full
-design. Resolve contradictions explicitly; do not silently choose whichever
-source is easier to implement.
+Keep a single maintained home for each technical contract. Link to it rather
+than copying its rules into multiple guides. Resolve contradictions explicitly
+and preserve approved decisions and security boundaries.

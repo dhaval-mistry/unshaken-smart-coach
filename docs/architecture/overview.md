@@ -7,10 +7,10 @@ The [Alloy/Mimir observability direction](observability.md) is approved, includi
 local Mimir filesystem storage and initial application-only log collection.
 Docker container-log collection is deferred.
 
-Implementation status: **Application foundation started**. A minimal FastAPI
-application with a liveness check exists; product endpoints do not. This
-document does not create application code, packages, services, or database
-tables.
+Implementation status: the backend now includes authenticated exercise and
+workout APIs, and runs locally in Docker. The component descriptions below
+include historical planning context; see the current
+[architecture overview](README.md) and [setup guide](../setup/fresh-machine.md).
 
 Related work: [Database foundation](https://github.com/dhaval-mistry/unshaken-smart-coach/milestone/1)
 and [Local observability foundation](https://github.com/dhaval-mistry/unshaken-smart-coach/milestone/2).
@@ -18,19 +18,14 @@ The owner requested this documentation layout and shared-code guidance.
 
 ## What exists today
 
-The repository contains project/design/setup documents, agent definitions and
-their generator/tests, UI reference images, and a root Compose file defining
-PostgreSQL 17. The backend contains database migrations, schema and tests.
-The shared Python telemetry package and synthetic FastAPI/script examples are
-implemented. A minimal FastAPI application (`backend/app/main.py`) provides
-`GET /health/live` and the shared response and error behavior. Product API
-endpoints and React remain future work. Database revision
-`0003_workout_follow_up` is implemented through PR #37. The root Compose file
-currently runs PostgreSQL and optional observability services; it does not yet
-build or run the FastAPI backend. See the owner-approved
-[local backend container design](backend-container.md).
+The repository contains backend APIs, PostgreSQL migrations, shared telemetry,
+tests and setup documentation. Compose runs FastAPI and PostgreSQL with an
+optional observability stack; Caddy supplies local HTTPS for Google sign-in.
+React remains future work. See the approved
+[local backend container design](backend-container.md) and
+[architecture overview](README.md) for current components.
 
-## Planned components
+## Component design and ownership
 
 ```mermaid
 flowchart LR
@@ -51,15 +46,15 @@ for workout records and must not change an operation's result when export fails.
 
 The owner later approved a timed Bodyweight exercise option, complete targets
 before a template is saved, and a Cancel choice for an active workout. The
-planned backend must validate a complete template before publishing it. A
+backend validates a complete template before saving it. A
 confirmed **Discard** deletes only the user's in-progress draft, including
 completed sets, in one database transaction. **Save** retains completed sets
 and marks unfinished sets and exercises cancelled in partial history. The
 database's one-active-workout index and terminal-history protection still
 apply. The [database design](../database/design.md#approved-follow-up-design-timed-bodyweight-template-save-and-cancel)
-and [workout API proposal](../api/workouts.md) explain the database rules and
-remaining API choices. Revision `0003_workout_follow_up` implements the schema
-and guard changes; the product workout APIs do not implement these actions yet.
+and [workout API contract](../api/workouts.md) explain the database rules and
+API behavior. Revision `0003_workout_follow_up` implements the schema and
+guard changes, and the workout APIs implement these actions.
 
 ## Local backend container boundary
 

@@ -1,40 +1,47 @@
-# Architecture
+﻿# Architecture overview
 
-Current API delivery approval is recorded in [the owner decision record](api-delivery-decisions.md). #21–#29 contracts are approved; implementation follows their dependencies. This supersedes earlier proposal/gate wording below.
+UNShaken Smart Coach exposes authenticated workout APIs through FastAPI. In the
+local setup, Caddy provides HTTPS, PostgreSQL stores sessions and workout data,
+and an optional observability stack collects application telemetry.
 
-This directory will contain system diagrams, component boundaries, data-flow
-descriptions, and security considerations. The high-level proposal currently
-lives in the repository's root README.
+```mermaid
+flowchart LR
+    Client[Browser or Postman] -->|HTTPS on localhost| Proxy[Caddy]
+    Proxy --> API[FastAPI]
+    API -->|Private sessions and workouts| DB[(PostgreSQL)]
+    API -->|Identity verification| Google[Google sign-in]
+    API -->|On-demand search| Exercise[Exercise provider]
+    API -.->|Logs, metrics, traces| Obs[Alloy and Grafana stack]
+```
 
-- [Local observability design](observability.md): approved Alloy collection and
-  Mimir metrics direction with Grafana, Loki, Tempo and OpenTelemetry. Local
-  single-process filesystem storage and application-only log collection are
-  approved; the local stack and shared telemetry package are implemented.
-- [System overview](overview.md): planned components and folder responsibilities.
-- [Google/Apple authentication](authentication.md): owner-approved login, cookie
-  sessions, account linking, ownership and local setup; not implemented.
-- [Local backend container design](backend-container.md): owner-approved
-  immutable Python 3.12 image, Compose service, configuration boundaries,
-  explicit migrations and verification; not implemented.
-- [Database design](../database/design.md): tables, relationships and history.
-- [Database diagrams](../database/README.md): diagrams matching the design.
-- [Initial API design](../api/foundation.md): proposed endpoints and response rules.
-- [API review map](../api/README.md): all open API issues/#30, baseline versus
-  proposed contracts, prerequisites and owner decisions.
-- [Exercise API design](../api/exercises.md): private custom creation and
-  on-demand stored/provider search with explicit provider-rights gates.
-- [Workout API design](../api/workouts.md): template/start/completion/Finish/
-  cancellation/history contracts and unresolved mapping/retry choices.
+- **Authentication:** Google sign-in creates an application session. The API
+  checks ownership for private resources and protects state-changing requests
+  with CSRF checks. Apple sign-in and account linking are future work.
+- **Exercise and workouts:** The API supports custom exercises, templates,
+  workout sessions, history and previous performance. Provider search is
+  on demand; real ExerciseDB reference storage depends on permitted retention.
+- **Data:** PostgreSQL stores application data and enforces workout integrity.
+  Database administration, ordinary API access and protected Discard have
+  separate permissions.
+- **Observability:** OpenTelemetry supplies logs, metrics and traces. The local
+  stack is optional; telemetry excludes sensitive user data and credentials.
 
-The current application exposes liveness only; database revisions 0001–0003 and
-the shared telemetry helpers/examples exist. PR #37 implemented the approved
-workout schema follow-up on main; product workout APIs remain unimplemented.
-PostgreSQL and the optional observability stack have Compose services, but the
-FastAPI backend does not yet have a Dockerfile or Compose service.
+A frontend, AI coaching, nutrition features and cloud deployment are future
+work. This page is a map, not a replacement for the approved contracts below.
 
-## Keeping designs useful
+## Technical deep dives
 
-Record design approval, implementation status, related work and open questions
-separately. Update designs and diagrams when approved behavior changes. Use a
-short [decision record](../decisions/README.md) for important choices that need
-an explanation.
+- [Authentication](authentication.md): identity, sessions and access rules.
+- [Exercise API](../api/exercises.md) and [workout API](../api/workouts.md):
+  approved endpoint behavior and ownership rules.
+- [API delivery decisions](api-delivery-decisions.md): approved scope and
+  provider-retention boundary.
+- [Database design](../database/design.md), [diagrams](../database/README.md)
+  and [Discard recovery](../database/workout-api-recovery.md): data and guards.
+- [Backend container](backend-container.md): local image and runtime boundaries.
+- [Observability](observability.md): signals and local collection design.
+- [Other architecture notes](overview.md) and [decision records](../decisions/README.md).
+
+Some detailed documents retain historical implementation-status notes. Use the
+current code and [local setup](../setup/README.md) for what can run today, and
+preserve the approved technical rules when updating those notes.
