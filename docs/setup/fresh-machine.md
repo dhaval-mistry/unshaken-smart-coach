@@ -2,10 +2,11 @@
 
 This guide starts the current backend locally on Windows with Docker Desktop or
 Linux with Docker Engine and Compose. It creates a new PostgreSQL 17 database,
-uses Google sign-in and serves the API through local HTTPS. Windows Docker
-Desktop is the verified environment; native Linux commands are provided but
-have not yet been verified end to end. Never use these instructions to reset an
-existing database. For an existing volume, first identify its owner and take a
+uses Google sign-in and serves the API through local HTTPS. Parts of this setup
+have been verified on Windows Docker Desktop; the complete fresh-machine
+workflow and native Linux commands have not been verified end to end. Never use
+these instructions to reset an existing database. For an existing volume,
+first identify its owner and take a
 restore-tested backup; review and approve its exact migration plan separately.
 
 ## 1. Install and clone
@@ -90,7 +91,13 @@ If a plan shows an unexpected target or revision, stop and investigate.
 
 ## 4. Create separate runtime and Discard logins
 
-Only on the new database initialized above, open an interactive administrator
+**Security review pending:** The runtime grant below is suitable only for an
+isolated disposable test database until the classification-lock correction is
+reviewed and delivered. Do not use it on a database containing data you want
+to retain. The recommended correction is tracked in PR #60; it will be handled
+separately from this documentation change.
+
+Only on a disposable database initialized above, open an interactive administrator
 session. The quoted command uses the container's private initialization
 settings without displaying them:
 
@@ -262,7 +269,12 @@ The documented manual workflow is currently the supported path.
 ## Validation limits
 
 The documented migration plan and SQL grants were exercised against a new,
-uniquely named disposable PostgreSQL 17 container on Windows. Targeted API
+uniquely named disposable PostgreSQL 17 container on Windows. A separate
+isolated Compose test built FastAPI, migrated PostgreSQL through 0007, started
+Caddy, and reached the synthetic Google sign-in start through HTTPS on a random
+loopback port. It used a synthetic client, a separate database, and a Compose
+override to avoid existing container names and ports; it did not verify real
+Google sign-in. The test removed its disposable project and image. Targeted API
 tests using the documented runtime role passed template creation and updates,
 completed-workout snapshot preservation, and partial-save behavior. This did
 not verify the complete fresh Compose/Caddy setup, real Google login, Postman,

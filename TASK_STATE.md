@@ -12,9 +12,15 @@
   needs UPDATE(id) to take classification-row locks; this also permits changes
   to those IDs within database constraints and needs a security review before
   recommending it for non-disposable databases.
-- Full clean Compose/Caddy/Google/Postman setup and native Linux verification
-  remain outstanding. PR #60 stays draft until the security and validation
-  gaps are resolved; no existing database or service was modified.
+- Isolated Compose verification passed a fresh PostgreSQL 17 migration, FastAPI,
+  Caddy HTTPS and synthetic Google sign-in start; its project was removed.
+  Real Google onboarding, Postman and native Linux remain unverified.
+- Architect recommends a separately reviewed, narrowly scoped SECURITY DEFINER
+  classification-lock function and successor migration to replace the runtime
+  UPDATE grants. A disposable PostgreSQL 17 synthetic prototype confirmed
+  lock blocking, permission denial and temporary-schema safety; actual app and
+  migration verification remain outstanding. PR #60 stays draft until the
+  permission boundary and setup validation are resolved.
 - Preserve canonical designs, existing PostgreSQL data and private credentials.
   Do not claim native Linux or live-provider testing without evidence.
 

@@ -5,7 +5,7 @@ and Alembic. `backend/.python-version` selects the Python minor version;
 `backend/pyproject.toml` declares dependencies and `uv.lock` locks them.
 The verified interpreter was Python 3.12.10 on Windows. A minimal FastAPI
 application with a liveness check is available; see
-[Run the API locally](#run-the-api-locally).
+[Run the API locally](#run-the-api-locally-on-the-host).
 
 The API can run on the host or as the local Compose `backend` service. The
 [local backend container design](../architecture/backend-container.md) defines
