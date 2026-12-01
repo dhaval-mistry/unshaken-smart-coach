@@ -8,8 +8,9 @@
   revocations were verified; Discard permission was retained. Backend readiness
   and an authenticated synthetic custom-exercise request passed. Caddy uses the
   existing trusted certificate volumes through a private local override.
-- PR #62 was merged and #61 closed. PR #60 is synchronized with main and must
-  remain open for the owner's manual review. The review guide is
+- PR #62 was merged and #61 closed. The owner approved merging PR #60 and
+  closing #57–#59; documentation feedback will be handled in follow-up work.
+  The review guide is
   `docs/REVIEW.md`; the completed target-specific 0008 rollout record is
   `docs/setup/migration-0008-rollout.md`.
 - An isolated Compose verification after 0008 passed HTTPS, synthetic Google
@@ -33,8 +34,8 @@
 - Isolated Compose verification passed a fresh PostgreSQL 17 migration, FastAPI,
   Caddy HTTPS and synthetic Google sign-in start; its project was removed.
   Real Google onboarding, Postman and native Linux remain unverified.
-- PR #60 stays open for the owner's manual documentation review. Real Google
-  onboarding, Postman and native Linux setup remain unverified.
+- Real Google onboarding, Postman and native Linux fresh-machine setup remain
+  unverified; those limitations are recorded in the documentation.
 - Preserve canonical designs, existing PostgreSQL data and private credentials.
   Do not claim native Linux or live-provider testing without evidence.
 
@@ -45,8 +46,8 @@
   project-scoped instructions and redaction without creating Docker resources.
 - PR #63 was independently reviewed, passed four mocked tests and was merged;
   issue #52 was closed. The 0008 rollout was completed afterward as noted above.
-- Documentation PR #60 remains open for the owner's review; #57–#59 are in
-  Project 5's In Review status. Issue #51 is deferred until production ingress.
+- The owner approved merging documentation PR #60 and closing #57–#59. Issue
+  #51 remains in Todo, deferred until production ingress.
 
 ## Classification lock correction (#61)
 
