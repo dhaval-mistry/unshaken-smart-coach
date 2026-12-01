@@ -2,32 +2,34 @@
 
 ## Documentation and onboarding (#57–#59)
 
+- Owner approved local rollout. The 0008 migration was applied to
+  `unshaken_development` after the new backup was restored successfully to
+  disposable PostgreSQL 17. The runtime lock grant and classification UPDATE
+  revocations were verified; Discard permission was retained. Backend readiness
+  and an authenticated synthetic custom-exercise request passed. Caddy uses the
+  existing trusted certificate volumes through a private local override.
 - PR #62 was merged and #61 closed. PR #60 is synchronized with main and must
   remain open for the owner's manual review. The review guide is
-  `docs/REVIEW.md`; the target-specific 0008 plan is
-  `docs/setup/migration-0008-rollout.md` and requires separate approval.
+  `docs/REVIEW.md`; the completed target-specific 0008 rollout record is
+  `docs/setup/migration-0008-rollout.md`.
 - An isolated Compose verification after 0008 passed HTTPS, synthetic Google
   sign-in start, forwarded-header protection and rate limiting, and cleaned up.
   Native Linux, real Google onboarding and Postman UI are not verified as part
-  of a complete fresh-machine run. No existing database or service was changed.
+  of a complete fresh-machine run. That isolated check changed no existing data.
 - Link targets, heading anchors, code fences and agent sync were checked. Mermaid
   diagrams were inspected as text; automated rendering was unavailable.
 - The approved classification-lock correction is in PR #62 at `d2fe9e9`.
   Independent Code Reviewer found no actionable defects; Tester passed 337
-  tests on disposable PostgreSQL 17 with 0008 and no schema drift. No existing
-  database was changed. PR #62 is merged; rollout
-  to an existing database requires separate approval. Earlier entries below
-  describe the pre-correction setup draft.
+  tests on disposable PostgreSQL 17 with 0008 and no schema drift. That testing
+  changed no existing database; the later approved local rollout is noted above.
 - Owner approved the documentation structure, three stories and an optional
   non-destructive startup helper. Stories #57, #58 and #59 are in Project 5.
 - On `docs/developer-onboarding`, commit `bf23cdd` establishes the concise
   architecture/navigation and contributor walkthroughs. The fresh-machine
   guide and index are drafted; relative link targets were checked.
-- Disposable PostgreSQL 17 reached 0007. Runtime-role checks passed template
-  creation/edit, completed history snapshots and partial-save tests. Runtime
-  needs UPDATE(id) to take classification-row locks; this also permits changes
-  to those IDs within database constraints and needs a security review before
-  recommending it for non-disposable databases.
+- Before the 0008 correction, disposable runtime-role checks passed template
+  creation/edit, completed history snapshots and partial-save tests; those
+  earlier tests used a temporary classification UPDATE grant.
 - Isolated Compose verification passed a fresh PostgreSQL 17 migration, FastAPI,
   Caddy HTTPS and synthetic Google sign-in start; its project was removed.
   Real Google onboarding, Postman and native Linux remain unverified.
@@ -35,6 +37,17 @@
   onboarding, Postman and native Linux setup remain unverified.
 - Preserve canonical designs, existing PostgreSQL data and private credentials.
   Do not claim native Linux or live-provider testing without evidence.
+
+## Proxy verifier image-cleanup regression (#52)
+
+- Added a mocked nonzero image-removal regression on
+  `test/52-proxy-image-cleanup`. It verifies cleanup ordering, failure status,
+  project-scoped instructions and redaction without creating Docker resources.
+- PR #63 was independently reviewed, passed four mocked tests and was merged;
+  issue #52 was closed. The 0008 rollout was completed afterward as noted above.
+- Documentation PR #60 remains open for the owner's review; #57–#59 are in
+  Project 5's In Review status. Issue #51 is deferred until production ingress.
+
 ## Classification lock correction (#61)
 
 - Implemented successor migration 0008 and an owner-held helper that takes the
@@ -45,8 +58,8 @@
   owner-check enhancement; the final code passed 4 focused tests, upgraded from
   base and 0007, and showed no Alembic drift. Existing databases were untouched.
 - Independent Code Reviewer found no actionable defects; Tester passed 337
-  tests on the final commit. PR #62 was merged and issue #61 closed. Separate
-  owner authorization is required for existing-database rollout.
+  tests on the final commit. PR #62 was merged and issue #61 closed. The owner
+  later authorized and completed rollout to the specific local target above.
 
 ## Local rollout final verification
 

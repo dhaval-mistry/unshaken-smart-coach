@@ -76,8 +76,9 @@ tokens, connection strings or screenshots containing them.
   onboarding on a new machine, and running the collection in Postman's UI.
 - Mermaid diagrams were reviewed as text, but no Mermaid renderer was available
   for an automated rendering check. Please check their appearance in GitHub.
-- The existing owner database is still at `0007`. The proposed
-  [migration 0008 rollout plan](setup/migration-0008-rollout.md) is for review;
-  it must not be applied without separate approval.
+- The owner-approved migration `0008` was applied to the owner's local database
+  after a restore-verified backup. See the
+  [rollout record](setup/migration-0008-rollout.md). Other existing databases
+  still require their own target-specific approval before migration.
 - The optional startup helper has been evaluated but not implemented; the
   documented manual commands are the current approach. Frontend work is paused.

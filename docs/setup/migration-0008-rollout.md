@@ -1,10 +1,19 @@
 # Proposed local migration 0008 rollout
 
-**Review only — not authorized for execution.** This plan concerns only the
-existing local PostgreSQL target described below. Do not migrate it or change
-its roles until the owner separately approves the exact plan.
+**Completed for the approved local target.** The owner approved this plan for
+`unshaken_development` on `unshaken-postgres`. It is a historical record, not
+authorization to migrate another database or repeat its role changes.
 
-## Target and current evidence
+On 2026-12-01, a new backup was restored successfully into disposable
+PostgreSQL 17, then `0008` and the role changes were applied to the approved
+target. Readiness and a synthetic authenticated custom-exercise request passed.
+No existing user session or observability service was intentionally changed.
+After restart, Caddy was reconnected to the owner's existing trusted certificate
+volumes; a private local Compose override records those volume names. Two
+synthetic verification accounts were created, and one synthetic exercise was
+saved, without accessing the owner's Google session.
+
+## Target and pre-rollout evidence
 
 - Container: `unshaken-postgres`, running and healthy at inspection.
 - Database: `unshaken_development`; PostgreSQL 17.11; revision
@@ -18,7 +27,7 @@ its roles until the owner separately approves the exact plan.
   UPDATE grants reported. Audit these and other consumers again immediately
   before any change.
 
-## Proposed sequence after separate approval
+## Approved rollout sequence
 
 1. Verify the exact container, database, current revision and role membership
    again. Identify all consumers and direct, inherited and PUBLIC privileges;
