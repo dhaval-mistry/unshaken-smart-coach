@@ -6,7 +6,7 @@ import asyncio
 
 from fastapi import FastAPI
 
-from app.api.authentication import router as authentication_router
+from app.api.authentication import profile_router, router as authentication_router
 from app.auth.runtime import authentication_runtime
 from app.api.errors import register_error_handlers
 from app.api.health import router as health_router, shutdown_database_readiness
@@ -101,6 +101,7 @@ app.include_router(health_router)
 app.include_router(lookups_router)
 
 app.include_router(authentication_router)
+app.include_router(profile_router)
 app.include_router(exercises_router)
 app.include_router(provider_router)
 app.include_router(workout_templates_router)

@@ -66,9 +66,9 @@ Session IDs authenticate requests; request IDs and trace IDs only help debugging
 
 ## Epic 1 profile edit
 
-Approved and planned for Batch 3. The session response already supplies the
-caller's display name and preferred weight unit. Add `PATCH /api/v1/profile` for updating those two fields after
-onboarding. A request such as `{"preferred_weight_unit":"lb"}` returns `200`
+Implemented in Batch 3. Use `PATCH /api/v1/profile` to update the signed-in
+user's display name or preferred weight unit after onboarding. A request such
+as `{"preferred_weight_unit":"lb"}` returns `200`
 with `{"display_name":"Alex","preferred_weight_unit":"lb"}` in the same minimal
 profile shape. Omitted fields stay as they are.
 

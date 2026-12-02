@@ -14,6 +14,7 @@ EVENTS = {
 OPERATIONS = {"database", "lookup", "request", "script", "demo", "exercise.search", "exercise.create", "exercise.select", "provider.search", "provider.resolve"}
 OPERATIONS.update({'workout.template.save', 'workout.template.list', 'workout.template.detail'})
 OPERATIONS.add('exercise.browse')
+OPERATIONS.add('profile.update')
 OPERATIONS.update({'workout.database', 'workout.start', 'workout.active',
                    'workout.exercise.add', 'workout.sets.add', 'workout.set.complete',
                    'workout.finish', 'workout.cancel'})
@@ -35,7 +36,7 @@ AUTH_ROUTES = {
     for provider in ("google", "apple")
     for action in ("start", "callback")
 } | {
-    "/api/v1/auth/session", "/api/v1/auth/onboarding", "/api/v1/auth/logout",
+    "/api/v1/auth/session", "/api/v1/auth/onboarding", "/api/v1/auth/logout", "/api/v1/profile",
     "/api/v1/auth/identities/google/link", "/api/v1/auth/identities/apple/link",
     "/api/v1/auth/apple/notifications",
 }

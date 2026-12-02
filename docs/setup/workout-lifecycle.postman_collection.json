@@ -65,6 +65,20 @@
                                ]
                  },
                  {
+                     "name": "Update preferred weight unit",
+                     "request": {
+                         "description": "Changes the signed-in account's preference. Use your test account and select kg or lb as needed.",
+                         "method": "PATCH",
+                         "url": "{{base_url}}/api/v1/profile",
+                         "header": [
+                             {"key": "Origin", "value": "{{base_url}}"},
+                             {"key": "X-CSRF-Token", "value": "{{csrf_token}}"},
+                             {"key": "Content-Type", "value": "application/json"}
+                         ],
+                         "body": {"mode": "raw", "raw": "{\"preferred_weight_unit\":\"lb\"}"}
+                     }
+                 },
+                 {
                      "name":  "Categories",
                      "request":  {
                                      "method":  "GET",
