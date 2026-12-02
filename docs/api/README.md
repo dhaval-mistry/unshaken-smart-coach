@@ -15,15 +15,15 @@ original units.
 
 | Screen | Essential API work for review |
 |---|---|
-| Exercise Library | [Browse stored exercises and filter by classification](exercises.md#epic-1-stored-library-proposal). Existing search and creation stay available. |
-| Workout Templates | [List accessible templates and read one complete plan](workouts.md#epic-1-template-reads-proposal). Reuse the existing Save and Start routes. |
+| Exercise Library | [Browse stored exercises and filter by classification and source](exercises.md#epic-1-stored-library-proposal). Reuse browse fields for the current detail needs. |
+| Workout Templates | [List and open templates](workouts.md#epic-1-template-reads-proposal), [delete an owned template or set planned rest](workouts.md#epic-1-template-changes-proposal). Duplicate using detail and create. |
 | Profile and Settings | [Edit display name and preferred unit](../architecture/authentication.md#epic-1-profile-edit-proposal). Reuse the current session for reading them. |
 
-No new tables or migrations are proposed. Owner decisions are needed before
-adding dashboard totals or streaks, configurable rest or rep ranges, persistent
-timer controls, history filters or calculated performance, exercise management
-or media, and additional profile settings. Start with recorded history and
-existing workout events. Real provider persistence remains subject to the
+The proposals reuse existing tables. Template deletion needs a runtime
+permission review. Defer advanced dashboard statistics, calories, streaks,
+notifications and advanced performance calculations. Rep ranges, persistent
+timer controls, history filters, exercise management or media, and additional
+profile settings remain outside this backlog. Real provider persistence remains subject to the
 [approved retention rules](../architecture/api-delivery-decisions.md#local-provider-direction).
 
 ## Canonical design homes
@@ -102,6 +102,7 @@ issue status. All acceptance criteria must be verified in the implementation PR.
 
 ## Epic 1 review and implementation order
 
-After backlog approval, the template reads, stored exercise browse and profile
-edit can proceed independently. Classification filters build on the browse
-contract. Confirm the proposal details against the linked issues before coding.
+After backlog approval, template reads, stored exercise browse and profile
+edit can proceed independently. Classification and source filters build on
+browse. Planned rest extends template read/write fields. Confirm the delete
+permission approach before implementation.

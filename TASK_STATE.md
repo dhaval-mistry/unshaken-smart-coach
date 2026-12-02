@@ -1,6 +1,6 @@
 # Task state
 
-## Epic 1 — Frontend API Gap Closure (#64)
+## Frontend API Gap Closure
 
 - Product Owner and Solution Architect reviewed the seven UI concepts against
   the implemented APIs. The scoped backlog covers template list (#68) and
@@ -10,6 +10,10 @@
   are still open. The proposals reuse the existing schema. API implementation
   awaits owner approval of the final backlog. Frontend and frontend
   observability are outside this milestone.
+- The five stories are grouped by label. Tracking-only #64 is superseded.
+  PR #70 also proposes template deletion, stored source filtering and planned
+  rest. Duplication reuses read/create and current exercise fields cover the
+  reviewed detail needs. Implementation awaits final backlog approval.
 
 ## Documentation and onboarding (#57–#59)
 

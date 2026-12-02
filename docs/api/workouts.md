@@ -1,6 +1,6 @@
 # Workout API design
 
-**Status: #23–#29 are implemented. The Epic 1 read routes below are proposals.**
+**Status: #23–#29 are implemented. The Epic 1 additions below are proposals.**
 The [approved delivery record](../architecture/api-delivery-decisions.md) records
 the owner's 2026-11-28 decisions and supersedes old proposal/exclusion language.
 Google authentication and migrations 0001–0005 are implemented. Preserve
@@ -41,8 +41,35 @@ workout telemetry. Keep IDs, names, cursor values and plan details out of
 telemetry. Test empty and multiple pages, private ownership, ordered sets and
 version consistency through real PostgreSQL.
 
-The first builder keeps exact targets and the existing 120-second default.
-Rep ranges and configurable target rest need an owner decision.
+To duplicate a template, read its plan and submit those allowed exercises and
+targets to the existing create route with a new name. The result is a new
+personal template. This flow copies values and does not claim source lineage.
+Rep ranges remain outside the proposed scope.
+
+## Epic 1 template changes (proposal)
+
+- `DELETE /api/v1/workout-templates/{template_id}` returns `204` for a deleted
+  personal template and a uniform `404` for absent, shared or foreign templates.
+  Require the verified session, Origin and CSRF checks. Match ownership and
+  delete in one transaction using the existing write lock order. Follow the
+  [approved deletion rules](../database/design.md#permanent-deletion-while-preserving-history) for live links
+  and snapshots. An active workout can continue from its snapshot. An optional
+  update to a deleted source is unavailable. Test delete against active,
+  completed and saved-partial workouts, concurrent writes, and denied access.
+  Verify the least-privilege database write path before implementation. The
+  existing runtime grants do not include template deletion.
+- Add optional `rest_seconds` to each set in create and full-replacement edit,
+  and return the stored value in template detail. For example,
+  `{"set_number":1,"target_reps":8,"rest_seconds":90}`. Proposed range is
+  whole seconds from 0 (no delay) to 600, with 120 when omitted in create or
+  full replacement. Reject invalid values with `422`. The editor sends saved
+  rest values when replacing a plan. Reuse the existing stored field and
+  workout snapshot. Verify that new starts copy the chosen value, active and
+  historical snapshots stay intact, and Finish candidate retries remain
+  compatible with previously saved plans and fingerprints.
+
+Record only bounded operation outcomes and latency using existing workout
+telemetry. Keep template IDs and plan values out of telemetry.
 
 ## Approved workflow
 

@@ -24,14 +24,23 @@ call, catalog import or database migration is needed.
 - Example: `GET /api/v1/exercises?body_part_id=5&category_id=1&limit=20`
   returns `{"items":[],"next_cursor":null}` when no visible stored rows match.
   Each item uses the stored search fields including internal UUID, name,
-  classification IDs and measurement kind.
+  classification IDs, effective measurement kind and `source_type` (`custom`
+  or `provider`).
+- Proposed source filter: `GET /api/v1/exercises?source_type=custom` uses the
+  stored source enum. It combines with the other filters before pagination.
+  Include it in cursor validation and reject unsupported values with `422`.
+  Provider source refers to stored eligible records. Live previews stay on
+  their existing route and keep their existing retention rules.
 
 Show only active rows the verified caller can use: stored provider records
 and the caller's own custom exercises. Use existing safe errors and bounded
 lookup telemetry. Keep search terms, cursor values and private IDs out of
 telemetry. Test filters across page boundaries and two-user isolation; assert
-that browse never calls a provider. Distinct image or source-badge rules, and
-changes to private exercises or provider retention, are outside this proposal.
+that browse never calls a provider. For the seven concepts, a selected browse
+result supplies the ID, name, source, classification and measurement kind.
+Reuse it for selection and the current detail view. Add a detail endpoint only
+if a specific screen needs additional fields or direct loading by ID. Images,
+exercise management and provider retention changes remain outside this proposal.
 
 ## Approved constraints and dependencies
 
