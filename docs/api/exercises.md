@@ -1,12 +1,14 @@
 # Exercise API design
 
-**Status: #21 and #22 are implemented, with the real-provider retention gate still in place. The Epic 1 stored browse route below is a proposal.** This is the canonical
+**Status: #21 and #22 are implemented. The stored library additions below are approved and planned.** This is the canonical
 contract for issues [#21](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/21)
 and [#22](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/22).
 Use the [shared HTTP/access rules](foundation.md#private-access-and-error-boundary)
 and [database model](../database/design.md). The approved scope is stored search, live read-only previews and custom creation. Minimal provider references are approved subject to applicable retention rights; synthetic provider development may proceed now.
 
-## Epic 1 stored library (proposal)
+<a id="epic-1-stored-library-proposal"></a>
+
+## Epic 1 stored library
 
 Add `GET /api/v1/exercises` for browsing the database without a required search
 term. Leave live previews on the existing `GET /api/v1/exercises/search`.
@@ -26,7 +28,8 @@ call, catalog import or database migration is needed.
   Each item uses the stored search fields including internal UUID, name,
   classification IDs, effective measurement kind and `source_type` (`custom`
   or `provider`).
-- Proposed source filter: `GET /api/v1/exercises?source_type=custom` uses the
+- [#73](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/73) adds
+  `GET /api/v1/exercises?source_type=custom` using the
   stored source enum. It combines with the other filters before pagination.
   Include it in cursor validation and reject unsupported values with `422`.
   Provider source refers to stored eligible records. Live previews stay on
@@ -40,7 +43,7 @@ that browse never calls a provider. For the seven concepts, a selected browse
 result supplies the ID, name, source, classification and measurement kind.
 Reuse it for selection and the current detail view. Add a detail endpoint only
 if a specific screen needs additional fields or direct loading by ID. Images,
-exercise management and provider retention changes remain outside this proposal.
+exercise management and provider retention changes remain outside this backlog.
 
 ## Approved constraints and dependencies
 

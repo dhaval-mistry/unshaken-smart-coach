@@ -62,10 +62,12 @@ implemented Caddy HTTPS route used for authenticated browser testing.
 This cookie/hash approach follows [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 Session IDs authenticate requests; request IDs and trace IDs only help debugging.
 
-## Epic 1 profile edit (proposal)
+<a id="epic-1-profile-edit-proposal"></a>
 
-The session response already supplies the caller's display name and preferred
-weight unit. Add `PATCH /api/v1/profile` for updating those two fields after
+## Epic 1 profile edit
+
+Approved and planned for Batch 3. The session response already supplies the
+caller's display name and preferred weight unit. Add `PATCH /api/v1/profile` for updating those two fields after
 onboarding. A request such as `{"preferred_weight_unit":"lb"}` returns `200`
 with `{"display_name":"Alex","preferred_weight_unit":"lb"}` in the same minimal
 profile shape. Omitted fields stay as they are.

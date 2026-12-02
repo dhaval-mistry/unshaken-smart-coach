@@ -6,14 +6,13 @@
   the implemented APIs. The scoped backlog covers template list (#68) and
   detail (#65), stored exercise browse (#69) and filters (#67), and editing
   the signed-in user's display name and weight unit (#66).
-- The API index links the draft contracts and records product decisions that
-  are still open. The proposals reuse the existing schema. API implementation
-  awaits owner approval of the final backlog. Frontend and frontend
-  observability are outside this milestone.
-- The five stories are grouped by label. Tracking-only #64 is superseded.
-  PR #70 also proposes template deletion, stored source filtering and planned
-  rest. Duplication reuses read/create and current exercise fields cover the
-  reviewed detail needs. Implementation awaits final backlog approval.
+- The owner approved the API backlog, including personal-template deletion,
+  stored source filtering and planned rest from 0 to 600 seconds (default 120).
+  The API index links the contracts and the seven permanent UI concepts.
+- Delivery order is template reads, stored exercise browse and filters, profile
+  preferences, planned rest and template deletion, then integration checks.
+  Each batch requires Developer, Code Reviewer and Tester verification.
+  Frontend implementation and observability are outside this milestone.
 
 ## Documentation and onboarding (#57–#59)
 

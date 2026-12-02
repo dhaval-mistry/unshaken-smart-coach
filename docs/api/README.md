@@ -6,6 +6,8 @@ approved scope and to the design links below for detailed contracts.
 
 ## Epic 1 screen coverage
 
+The [seven UI concepts](../design/ui) are the screen references for these APIs.
+
 The implemented API already supports Google sign-in and onboarding. Home
 can reuse the session, active workout and recent workout history. Active
 Workout can reuse start, resume, extra exercises and sets, completion,
@@ -19,9 +21,9 @@ original units.
 | Workout Templates | [List and open templates](workouts.md#epic-1-template-reads-proposal), [delete an owned template or set planned rest](workouts.md#epic-1-template-changes-proposal). Duplicate using detail and create. |
 | Profile and Settings | [Edit display name and preferred unit](../architecture/authentication.md#epic-1-profile-edit-proposal). Reuse the current session for reading them. |
 
-The proposals reuse existing tables. Template deletion needs a runtime
-permission review. Defer advanced dashboard statistics, calories, streaks,
-notifications and advanced performance calculations. Rep ranges, persistent
+The approved backlog reuses existing tables. Template deletion needs a scoped
+database permission review in its batch. Defer advanced dashboard statistics,
+calories, streaks, notifications and advanced performance calculations. Rep ranges, persistent
 timer controls, history filters, exercise management or media, and additional
 profile settings remain outside this backlog. Real provider persistence remains subject to the
 [approved retention rules](../architecture/api-delivery-decisions.md#local-provider-direction).
@@ -102,7 +104,12 @@ issue status. All acceptance criteria must be verified in the implementation PR.
 
 ## Epic 1 review and implementation order
 
-After backlog approval, template reads, stored exercise browse and profile
-edit can proceed independently. Classification and source filters build on
-browse. Planned rest extends template read/write fields. Confirm the delete
-permission approach before implementation.
+Deliver and verify each batch before starting the next:
+
+1. List and read templates (#68, #65).
+2. Browse stored exercises and add classification and source filters (#69, #67, #73).
+3. Edit profile preferences (#66).
+4. Configure planned rest and delete personal templates (#71, #72). Review any migration
+   or permission changes before applying them to an existing database.
+5. Verify integration and regressions. Keep Swagger and the Postman collection
+   current as each batch ships.
