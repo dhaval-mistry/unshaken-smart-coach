@@ -86,8 +86,10 @@ independently authored reps exercise, create a template, start, inspect the
 active set ID, complete it, finish, and read history and previous performance.
 Use a second workout to exercise partial Save or confirmed Discard. Requests
 use synthetic names and values; the collection contains no credentials.
-The included template update uses expected version 1 immediately after creating
-the template. Use the latest returned version for subsequent edits.
+After creating a template, run **List saved templates** and **Read saved
+template** to see its summary and ordered plan. The included template update
+uses expected version 1 for the newly created template. Use the version from
+the detail response for subsequent edits.
 
 Real ExerciseDB preview is on-demand. Selection currently returns
 `409 provider_retention_not_permitted` unless a provider adapter has verified
