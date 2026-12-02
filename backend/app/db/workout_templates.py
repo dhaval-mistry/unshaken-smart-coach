@@ -1,13 +1,9 @@
 """Owner-scoped template reads and atomic personal template writes."""
 
-import base64
-import binascii
-import json
-from uuid import UUID
-
 import sqlalchemy as sa
 
 from app.db.schema import custom_exercises, exercises, template_exercises, template_sets, workout_templates
+from app.template_cursor import decode_template_cursor, encode_template_cursor
 
 
 class TemplateNotFound(ValueError):
@@ -39,29 +35,6 @@ def _visible_to(user_id):
                           workout_templates.c.owner_user_id == user_id))
 
 
-def _encode_cursor(name, identifier):
-    """Encode the last emitted name and UUID without exposing an SQL expression."""
-    payload = json.dumps([name, str(identifier)], ensure_ascii=False, separators=(',', ':')).encode()
-    return base64.urlsafe_b64encode(payload).decode().rstrip('=')
-
-
-def _decode_cursor(value):
-    """Validate the bounded, canonical template keyset cursor."""
-    try:
-        if not 1 <= len(value) <= 1024:
-            raise ValueError()
-        payload = base64.b64decode(value + '=' * (-len(value) % 4), altchars=b'-_', validate=True)
-        name, identifier = json.loads(payload.decode())
-        if not isinstance(name, str) or not 1 <= len(name) <= 150 or '\x00' in name:
-            raise ValueError()
-        identifier = UUID(identifier)
-        if _encode_cursor(name, identifier) != value:
-            raise ValueError()
-        return name, identifier
-    except (ValueError, TypeError, AttributeError, UnicodeError, binascii.Error, RecursionError):
-        raise ValueError('Invalid template cursor') from None
-
-
 def list_templates(connection, user_id, limit, cursor):
     """Page through visible template summaries by name and UUID."""
     name, identifier = workout_templates.c.name, workout_templates.c.id
@@ -70,9 +43,9 @@ def list_templates(connection, user_id, limit, cursor):
                       .correlate(workout_templates).scalar_subquery())
     query = sa.select(*_SUMMARY, exercise_count.label('exercise_count')).where(_visible_to(user_id))
     if cursor is not None:
-        query = query.where(sa.tuple_(name, identifier) > _decode_cursor(cursor))
+        query = query.where(sa.tuple_(name, identifier) > decode_template_cursor(cursor))
     rows = connection.execute(query.order_by(name, identifier).limit(limit + 1)).mappings().all()
-    next_cursor = _encode_cursor(rows[limit - 1]['name'], rows[limit - 1]['id']) if len(rows) > limit else None
+    next_cursor = encode_template_cursor(rows[limit - 1]['name'], rows[limit - 1]['id']) if len(rows) > limit else None
     return {'items': [dict(row) for row in rows[:limit]], 'next_cursor': next_cursor}
 
 

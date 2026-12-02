@@ -14,6 +14,7 @@ from app.api.errors import ErrorResponse, error_response
 from app.api.exercises import _profile
 from app.api.lookups import _get_database_resources
 from app.auth.sessions import SESSION_COOKIE
+from app.template_cursor import TEMPLATE_CURSOR_MAX_LENGTH, TEMPLATE_NAME_MAX_LENGTH
 from app.telemetry import operation_span, record_operation
 
 router = APIRouter(prefix='/api/v1/workout-templates', tags=['workouts'])
@@ -51,7 +52,7 @@ class TemplateEntry(BaseModel):
 class Plan(BaseModel):
     """A bounded complete personal workout plan."""
     model_config = ConfigDict(extra='forbid')
-    name: str = Field(min_length=1, max_length=150)
+    name: str = Field(min_length=1, max_length=TEMPLATE_NAME_MAX_LENGTH)
     exercises: list[TemplateEntry] = Field(min_length=1, max_length=100)
 
     @model_validator(mode='before')
@@ -160,7 +161,7 @@ async def _read(request, operation, query):
 
 @router.get('', response_model=TemplatePage, responses=READ_ERROR_RESPONSES)
 async def list_templates(request: Request, limit: int = Query(default=20, ge=1, le=100),
-                         cursor: str | None = Query(default=None, min_length=1, max_length=1024)):
+                         cursor: str | None = Query(default=None, min_length=1, max_length=TEMPLATE_CURSOR_MAX_LENGTH)):
     """List personal templates and eligible shared samples in name and ID order."""
     from app.db.workout_templates import list_templates as query_templates
 

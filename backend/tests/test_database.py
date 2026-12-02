@@ -1505,7 +1505,7 @@ def test_template_concurrent_edits_reject_stale_version(engine, exercise_api):
 
 def test_template_list_pages_owned_and_shared_templates(engine, exercise_api):
     """List duplicate names deterministically and hide foreign or archived plans."""
-    from app.db.workout_templates import _encode_cursor
+    from app.template_cursor import encode_template_cursor
 
     browser, other, headers, _ = exercise_api
     path = '/api/v1/workout-templates'
@@ -1513,7 +1513,9 @@ def test_template_list_pages_owned_and_shared_templates(engine, exercise_api):
         'name': 'Template read fixture', 'category_id': 1, 'body_part_id': 1,
     })
     assert created_exercise.status_code == 201, created_exercise.text
-    plan = {'name': 'Template read ordering', 'exercises': [{
+    # Each character takes six JSON bytes, so these pages exceed the former
+    # 1024-character cursor limit and exercise the actual API round trip.
+    plan = {'name': '\x01' * 150, 'exercises': [{
         'exercise_id': created_exercise.json()['id'], 'position': 1,
         'sets': [{'set_number': 1, 'target_reps': 8}],
     }]}
@@ -1528,6 +1530,7 @@ def test_template_list_pages_owned_and_shared_templates(engine, exercise_api):
                  updated_at=sa.func.clock_timestamp()))
 
     cursor = None
+    saw_long_cursor = False
     items = []
     for _ in range(100):
         params = {'limit': 1, 'cursor': cursor} if cursor else {'limit': 1}
@@ -1536,9 +1539,11 @@ def test_template_list_pages_owned_and_shared_templates(engine, exercise_api):
         body = page.json()
         items.extend(body['items'])
         cursor = body['next_cursor']
+        saw_long_cursor |= bool(cursor and len(cursor) > 1024)
         if cursor is None:
             break
     assert cursor is None
+    assert saw_long_cursor
     ids = [item['id'] for item in items]
     assert len(ids) == len(set(ids))
     assert [item['id'] for item in items if item['template_type'] == 'personal'] == sorted(
@@ -1547,7 +1552,7 @@ def test_template_list_pages_owned_and_shared_templates(engine, exercise_api):
             'version': 1, 'exercise_count': 1} in items
     assert hidden not in ids
     last = items[-1]
-    empty = browser.get(path, params={'cursor': _encode_cursor(last['name'], last['id'])})
+    empty = browser.get(path, params={'cursor': encode_template_cursor(last['name'], last['id'])})
     assert empty.status_code == 200
     assert empty.json() == {'items': [], 'next_cursor': None}
     assert all(item['template_type'] == 'sample' for item in other.get(path).json()['items'])

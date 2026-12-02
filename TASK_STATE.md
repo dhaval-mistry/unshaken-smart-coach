@@ -18,6 +18,9 @@
   include both routes. The disposable PostgreSQL 17 template checks passed
   (37 tests, migration 0008, no schema drift). Independent review and testing
   are next. No migration is needed for these reads.
+- PR #74 review caught a template cursor length mismatch for names with JSON
+  escapes. A shared bound and API round-trip test cover the largest name.
+  The focused disposable PostgreSQL suite passed 38 tests with no schema drift.
 
 ## Documentation and onboarding (#57–#59)
 
