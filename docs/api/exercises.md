@@ -1,10 +1,37 @@
 # Exercise API design
 
-**Status: owner-approved #21 search/minimal-reference selection and #22 custom creation; implementation proposed in PR #53.** This is the canonical
+**Status: #21 and #22 are implemented, with the real-provider retention gate still in place. The Epic 1 stored browse route below is a proposal.** This is the canonical
 contract for issues [#21](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/21)
 and [#22](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/22).
 Use the [shared HTTP/access rules](foundation.md#private-access-and-error-boundary)
 and [database model](../database/design.md). The approved scope is stored search, live read-only previews and custom creation. Minimal provider references are approved subject to applicable retention rights; synthetic provider development may proceed now.
+
+## Epic 1 stored library (proposal)
+
+Add `GET /api/v1/exercises` for browsing the database without a required search
+term. Leave live previews on the existing `GET /api/v1/exercises/search`.
+Reuse the stored query, ordering, ownership and result fields. No provider
+call, catalog import or database migration is needed.
+
+- Browse accepts optional `q`, `limit` (default 20, range 1–50) and `cursor`.
+  Omitted `q` lists visible exercises; a supplied term follows current stored
+  search validation. Sort by normalized name and UUID.
+- Add optional `category_id` and `body_part_id` after browse. Use the existing
+  lookup IDs, accept positive small integers, and apply filters together in SQL
+  before pagination. A well-formed filter with no matches returns an empty
+  page. Reject malformed, repeated or unknown query fields and cursors that
+  do not match the normalized term and filters with the shared `422`.
+- Example: `GET /api/v1/exercises?body_part_id=5&category_id=1&limit=20`
+  returns `{"items":[],"next_cursor":null}` when no visible stored rows match.
+  Each item uses the stored search fields including internal UUID, name,
+  classification IDs and measurement kind.
+
+Show only active rows the verified caller can use: stored provider records
+and the caller's own custom exercises. Use existing safe errors and bounded
+lookup telemetry. Keep search terms, cursor values and private IDs out of
+telemetry. Test filters across page boundaries and two-user isolation; assert
+that browse never calls a provider. Distinct image or source-badge rules, and
+changes to private exercises or provider retention, are outside this proposal.
 
 ## Approved constraints and dependencies
 

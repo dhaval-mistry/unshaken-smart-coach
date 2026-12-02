@@ -34,8 +34,8 @@ Google uses a GET callback. Reject replayed or mismatched responses.
 ## Application session and access
 
 Use one same-origin HTTPS browser entry point for UI and `/api` forwarding
-to FastAPI. Local authenticated browser testing needs a separate HTTPS setup;
-the existing loopback Docker service remains unchanged until implementation.
+to FastAPI. The [local setup guide](../setup/fresh-machine.md) covers the
+implemented Caddy HTTPS route used for authenticated browser testing.
 
 - Use an opaque 256-bit random session token in a `__Host-unshaken_session`
   cookie: `Secure; HttpOnly; SameSite=Lax; Path=/`, with no `Domain` attribute.
@@ -61,6 +61,26 @@ the existing loopback Docker service remains unchanged until implementation.
 
 This cookie/hash approach follows [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 Session IDs authenticate requests; request IDs and trace IDs only help debugging.
+
+## Epic 1 profile edit (proposal)
+
+The session response already supplies the caller's display name and preferred
+weight unit. Add `PATCH /api/v1/profile` for updating those two fields after
+onboarding. A request such as `{"preferred_weight_unit":"lb"}` returns `200`
+with `{"display_name":"Alex","preferred_weight_unit":"lb"}` in the same minimal
+profile shape. Omitted fields stay as they are.
+
+Accept one or both fields. Reject empty objects, null values and unknown fields
+with the shared `422`. Reuse the onboarding rules: a trimmed display name of
+1–150 characters and unit `kg` or `lb`. Use the session, exact Origin and CSRF
+checks already required for writes. Resolve the active user and update only
+that user's row in one bounded transaction. Never take an owner ID from the
+request. A preference change keeps all stored workout units and values intact.
+Reuse the existing user columns without a migration. Record only bounded
+profile update outcomes and latency, excluding field contents and session data.
+Verify invalid input, missing authentication/CSRF, two-user isolation and
+unchanged workout history. Account identity, email, avatar and other settings
+need separate decisions.
 
 ## Future providers
 

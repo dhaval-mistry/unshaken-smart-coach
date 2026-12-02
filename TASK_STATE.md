@@ -1,5 +1,16 @@
 # Task state
 
+## Epic 1 — Frontend API Gap Closure (#64)
+
+- Product Owner and Solution Architect reviewed the seven UI concepts against
+  the implemented APIs. The scoped backlog covers template list (#68) and
+  detail (#65), stored exercise browse (#69) and filters (#67), and editing
+  the signed-in user's display name and weight unit (#66).
+- The API index links the draft contracts and records product decisions that
+  are still open. The proposals reuse the existing schema. API implementation
+  awaits owner approval of the final backlog. Frontend and frontend
+  observability are outside this milestone.
+
 ## Documentation and onboarding (#57–#59)
 
 - Owner approved local rollout. The 0008 migration was applied to

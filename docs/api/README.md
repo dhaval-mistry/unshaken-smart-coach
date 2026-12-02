@@ -1,35 +1,30 @@
 # API design and review map
 
-Current API delivery approval is recorded in [the owner decision record](../architecture/api-delivery-decisions.md). The core exercise and workout APIs are implemented. Earlier baseline and issue snapshots below are historical, not current implementation status.
+The core exercise and workout APIs are implemented. Refer to the
+[owner decision record](../architecture/api-delivery-decisions.md) for their
+approved scope and to the design links below for detailed contracts.
 
-**Review status: mixed.** Confirmed product decisions, issue #30 D1/D2 and
-#13's bounded synchronous database direction/error mapping and D8's
-Google authentication design are approved; other new
-API paths, payloads and later-story decisions remain proposals until accepted.
-The owner explicitly approved D1/D2 in the Solution Architect follow-up on
-2026-11-11 and the #13 decisions in the Solution Architect follow-up on
-2026-11-25. #13's approval does not approve PR #40 as-is, claim the endpoint is
-implemented on `main`, mark the issue Ready or authorize a merge. This document
-does not assign work, implement a migration or authorize applying one.
+## Epic 1 screen coverage
 
-**Historical baseline:** application code through `a4cafb8` had the FastAPI
-application, shared JSON errors/headers, `GET /health/live`, shared telemetry
-helpers, and database revisions `0001_database_foundation` and
-`0002_master_records`. Readiness, lookups, authenticated exercise/workout APIs
-and the #30 follow-up migration had not yet been implemented. PR #34 merged this design
-package into main at `5a10833`; merging documentation did not implement those
-contracts. Closed, unmerged PR #33 is not accepted implementation.
+The implemented API already supports Google sign-in and onboarding. Home
+can reuse the session, active workout and recent workout history. Active
+Workout can reuse start, resume, extra exercises and sets, completion,
+previous performance, finish, partial save and confirmed Discard. History
+and Performance can reuse retained history and exercise performance in their
+original units.
 
-**GitHub review snapshot (2026-11-11):** the repository has 13 open issues,
-#13–#15 and #21–#30. Their descriptions are aligned with this merged design,
-with D1/D2 now approved and D3–D9 retained as later-story gates. The owner-authored
-[PR #33 description](https://github.com/dhaval-mistry/unshaken-smart-coach/pull/33)
-records the later decision that every saved template exercise needs at least
-one valid set on creation and update. That pull request was closed without
-merge, so its code and reported tests are not accepted implementation; its
-explicit owner-decision record is retained as product context. Issues #23, #24,
-#25 and #30 now record that resolved product rule without treating any proposed
-migration mechanism as approved.
+| Screen | Essential API work for review |
+|---|---|
+| Exercise Library | [Browse stored exercises and filter by classification](exercises.md#epic-1-stored-library-proposal). Existing search and creation stay available. |
+| Workout Templates | [List accessible templates and read one complete plan](workouts.md#epic-1-template-reads-proposal). Reuse the existing Save and Start routes. |
+| Profile and Settings | [Edit display name and preferred unit](../architecture/authentication.md#epic-1-profile-edit-proposal). Reuse the current session for reading them. |
+
+No new tables or migrations are proposed. Owner decisions are needed before
+adding dashboard totals or streaks, configurable rest or rep ranges, persistent
+timer controls, history filters or calculated performance, exercise management
+or media, and additional profile settings. Start with recorded history and
+existing workout events. Real provider persistence remains subject to the
+[approved retention rules](../architecture/api-delivery-decisions.md#local-provider-direction).
 
 ## Canonical design homes
 
@@ -61,7 +56,7 @@ issue status. All acceptance criteria must be verified in the implementation PR.
 | [#23](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/23) template Save/edit | [Save a complete template](workouts.md#save-a-complete-template) | Existing template rows; #30 completeness guard and auth |
 | [#24](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/24) template start | [Start a workout](workouts.md#start-a-workout) | Existing session/snapshot children; #30 and auth |
 | [#25](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/25) complete set/rest | [Complete a set once](workouts.md#complete-a-set-once) | Existing actual/event fields; #30 kind guards and auth |
-| [#26](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/26) Finish/optional update | [Finish and optional template update](workouts.md#finish-and-optional-template-update) | Existing finish/choice/template fields; mapping decision D3 still open |
+| [#26](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/26) Finish/optional update | [Finish and optional template update](workouts.md#finish-and-optional-template-update) | Existing finish, choice and template update fields |
 | [#27](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/27) Save/Discard cancel | [Cancel with Save or Discard](workouts.md#cancel-with-save-or-discard) | Existing rows with #30 cancelled-set/scoped-discard changes; decisions D4/D5 |
 | [#28](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/28) retained history | [Read saved history](workouts.md#read-saved-history) | Read-only stored snapshots/actuals; history-producing flows first |
 | [#29](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/29) prior performance | [Read previous performance](workouts.md#read-previous-performance) | Read-only cross-workout original identity; result semantics D6 |
@@ -91,9 +86,10 @@ issue status. All acceptance criteria must be verified in the implementation PR.
   the existing 120-second rest default; completion starts rest only once.
 - Only one workout per user is active. Snapshot and completed performance survive
   subsequent source edits/deletion; no completed-history correction feature is added.
-- Ask once at normal Finish: No leaves the source unchanged; Yes updates the
-  user's personal source or creates a personal copy of a shared sample. Completed
-  history survives optional-update failure. Exact mapping remains undecided.
+- At normal Finish, No leaves the source unchanged. Yes can update the user's
+  personal source using an explicit candidate and version check. Completed
+  history survives optional-update failure. Ad-hoc and shared-sample Finish
+  use No in the current release.
 - Confirmed active-draft Discard removes even completed draft work; Cancel → Save
   retains completed work and cancels pending sets. No automatic template update
   is added to partial Save.
@@ -104,28 +100,8 @@ issue status. All acceptance criteria must be verified in the implementation PR.
   template references it. References must first be explicitly removed/replaced;
   no targets or historical workout measurements are converted or rewritten.
 
-## Approval and implementation order
+## Epic 1 review and implementation order
 
-Review the approved #30 constraints and remaining later-story decisions in the
-[owner decision table](workouts.md#owner-decisions-and-approval-checklist).
-D1/D2 approval makes #30 ready for separate implementation; it does not answer
-D3–D7/D9 or authorize their affected API behavior. D8's authentication design
-is now approved, but its implementation prerequisite remains unmet.
-
-Public #13 → #14 → #15 can proceed independently of #30 and private sign-in.
-#13 still requires issue/PR alignment, corrected implementation and verification;
-its architecture approval alone does not make PR #40 merge-ready. #14 may reuse
-the shared infrastructure, but its total deadline remains a later owner decision
-that does not block #13.
-Issue #30 now has approved architecture and precedes effective-kind/template/
-cancellation APIs; implementation still requires a separately requested role.
-Verified identity is a prerequisite for every private route; the
-[approved authentication design](../architecture/authentication.md) must be
-implemented through #48. With that
-prerequisite, exercise choice/#22 and #23 lead to #24 → #25 → #26/#27 → #28 → #29.
-Provider persistence in #21 waits for verified rights, even if other APIs are ready.
-
-No implementation should create a separate migration for each dependent API.
-New schema requirements discovered in later designs must be reviewed explicitly.
-Use the [developer reading path](../README.md), current setup commands and
-implementation evidence; design examples are not proof an endpoint exists.
+After backlog approval, the template reads, stored exercise browse and profile
+edit can proceed independently. Classification filters build on the browse
+contract. Confirm the proposal details against the linked issues before coding.

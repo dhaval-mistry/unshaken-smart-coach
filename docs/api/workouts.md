@@ -1,6 +1,6 @@
 # Workout API design
 
-**Status: owner-approved contracts. #23–#27 are implemented in PR #54 and await independent review; #28–#29 remain planned.**
+**Status: #23–#29 are implemented. The Epic 1 read routes below are proposals.**
 The [approved delivery record](../architecture/api-delivery-decisions.md) records
 the owner's 2026-11-28 decisions and supersedes old proposal/exclusion language.
 Google authentication and migrations 0001–0005 are implemented. Preserve
@@ -11,6 +11,38 @@ All examples use synthetic UUIDs. Every route below requires verified
 Google identity and owner checks; no request user ID grants access.
 The [approved authentication design](../architecture/authentication.md) supplies
 the implemented Google session boundary. Apple and linking remain disabled.
+
+## Epic 1 template reads (proposal)
+
+The Template screen can already save, replace and start a plan. It cannot list
+saved templates or load a selected plan for editing. Add two independent reads
+using the existing template tables. No migration is proposed.
+
+- `GET /api/v1/workout-templates?limit=20` returns summaries for active personal
+  templates owned by the caller and active shared samples already eligible to
+  start. Use deterministic name/UUID ordering and an opaque cursor, default
+  20 and maximum 100. An empty list returns `200`; reject invalid limits or
+  cursors with the shared `422`. Example item:
+  `{"id":"00000000-0000-4000-8000-000000000001","name":"Push Day","template_type":"personal","version":2,"exercise_count":4}`.
+  The response contains `items` and `next_cursor`.
+- `GET /api/v1/workout-templates/{template_id}` returns the summary fields
+  plus the ordered complete plan. Each exercise gives its ID, name, effective
+  measurement kind, position and sets in set-number order. Use the existing
+  Save target fields and original units. For example, a reps set may have
+  `{"set_number":1,"target_reps":8,"suggested_weight":"40.000","weight_unit":"kg"}`.
+  Return the version and rows from one consistent database view, so an edit
+  cannot combine a new version with old targets. The editor sends that version
+  as `expected_version` to the existing PUT. Missing, archived and another user's
+  personal templates all return `404`; shared samples stay read-only to users.
+
+Both reads use the verified session, bounded database work and shared safe
+errors. Record bounded list/detail outcomes and latency through existing
+workout telemetry. Keep IDs, names, cursor values and plan details out of
+telemetry. Test empty and multiple pages, private ownership, ordered sets and
+version consistency through real PostgreSQL.
+
+The first builder keeps exact targets and the existing 120-second default.
+Rep ranges and configurable target rest need an owner decision.
 
 ## Approved workflow
 
