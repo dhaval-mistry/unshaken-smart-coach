@@ -1,11 +1,11 @@
-"""Authenticated complete-plan template creation and replacement."""
+"""Authenticated template discovery, plan reads, and personal writes."""
 
 import time
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
@@ -26,6 +26,7 @@ ERROR_RESPONSES = {
     500: {'model': ErrorResponse, 'description': 'Unexpected internal failure.'},
     503: {'model': ErrorResponse, 'description': 'Database is unavailable.'},
 }
+READ_ERROR_RESPONSES = {code: ERROR_RESPONSES[code] for code in (401, 404, 422, 500, 503)}
 
 
 class Target(BaseModel):
@@ -90,6 +91,88 @@ class TemplateResult(BaseModel):
     id: UUID
     version: int = Field(gt=0)
     exercise_count: int = Field(gt=0)
+
+
+class TemplateSummary(TemplateResult):
+    """Visible template identity, type and current version."""
+
+    name: str
+    template_type: Literal['personal', 'sample']
+
+
+class TemplatePage(BaseModel):
+    """A keyset page of accessible saved templates."""
+
+    items: list[TemplateSummary]
+    next_cursor: str | None
+
+
+class TemplateTarget(Target):
+    """Saved set values exposed on a template read."""
+
+
+class TemplateDetailEntry(BaseModel):
+    """Saved exercise identity and its current classification for the editor."""
+
+    exercise_id: UUID
+    name: str
+    measurement_kind: Literal['reps', 'duration', 'duration_distance']
+    position: int
+    sets: list[TemplateTarget]
+
+
+class TemplateDetail(TemplateSummary):
+    """The complete ordered plan and version from the same statement snapshot."""
+
+    exercises: list[TemplateDetailEntry]
+
+
+async def _read(request, operation, query):
+    """Resolve template visibility through the current authenticated session."""
+    from app.db.readiness import DatabaseWorkUnavailable
+
+    started = time.monotonic()
+    outcome = 'error'
+    with operation_span(operation):
+        try:
+            token = _opaque_cookie(request, SESSION_COOKIE)
+
+            def read(connection):
+                """Resolve identity and load data in the same bounded transaction."""
+                with operation_span('workout.database'):
+                    user = _profile(connection, token)
+                    return query(connection, user['id'])
+
+            # Session resolution refreshes its idle deadline, so this uses the
+            # same transaction mode as the existing authenticated history reads.
+            result = await _get_database_resources(request.app).execute(read, write=True)
+            if result is None:
+                return error_response(request, 404, 'not_found', 'The requested resource was not found.')
+            outcome = 'success'
+            return result
+        except ValueError:
+            return error_response(request, 422, 'invalid_request', 'The request is invalid.')
+        except DatabaseWorkUnavailable:
+            return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
+        finally:
+            record_operation(operation, outcome, time.monotonic() - started)
+
+
+@router.get('', response_model=TemplatePage, responses=READ_ERROR_RESPONSES)
+async def list_templates(request: Request, limit: int = Query(default=20, ge=1, le=100),
+                         cursor: str | None = Query(default=None, min_length=1, max_length=1024)):
+    """List personal templates and eligible shared samples in name and ID order."""
+    from app.db.workout_templates import list_templates as query_templates
+
+    return await _read(request, 'workout.template.list', lambda c, user: query_templates(c, user, limit, cursor))
+
+
+@router.get('/{template_id}', response_model=TemplateDetail, responses=READ_ERROR_RESPONSES)
+async def get_template(request: Request, template_id: UUID):
+    """Load the current version and complete ordered plan for an accessible template."""
+    from app.db.workout_templates import template_detail
+
+    return await _read(request, 'workout.template.detail', lambda c, user: template_detail(c, user, template_id))
 
 
 async def _save(request, plan, template_id=None):

@@ -1,4 +1,9 @@
-"""Atomic personal template writes with verified exercise ownership."""
+"""Owner-scoped template reads and atomic personal template writes."""
+
+import base64
+import binascii
+import json
+from uuid import UUID
 
 import sqlalchemy as sa
 
@@ -19,6 +24,79 @@ class TemplateInvalid(ValueError):
 
 class TemplateIncomplete(ValueError):
     """A required target is missing from an otherwise well-formed plan."""
+
+
+_SUMMARY = (workout_templates.c.id, workout_templates.c.name,
+            workout_templates.c.template_type, workout_templates.c.version)
+_TARGET_FIELDS = ('set_number', 'target_reps', 'target_duration_seconds',
+                  'target_distance_meters', 'suggested_weight', 'weight_unit')
+
+
+def _visible_to(user_id):
+    """Match the same owned or shared, non-archived templates as workout start."""
+    return sa.and_(workout_templates.c.archived_at.is_(None),
+                   sa.or_(workout_templates.c.template_type == 'sample',
+                          workout_templates.c.owner_user_id == user_id))
+
+
+def _encode_cursor(name, identifier):
+    """Encode the last emitted name and UUID without exposing an SQL expression."""
+    payload = json.dumps([name, str(identifier)], ensure_ascii=False, separators=(',', ':')).encode()
+    return base64.urlsafe_b64encode(payload).decode().rstrip('=')
+
+
+def _decode_cursor(value):
+    """Validate the bounded, canonical template keyset cursor."""
+    try:
+        if not 1 <= len(value) <= 1024:
+            raise ValueError()
+        payload = base64.b64decode(value + '=' * (-len(value) % 4), altchars=b'-_', validate=True)
+        name, identifier = json.loads(payload.decode())
+        if not isinstance(name, str) or not 1 <= len(name) <= 150 or '\x00' in name:
+            raise ValueError()
+        identifier = UUID(identifier)
+        if _encode_cursor(name, identifier) != value:
+            raise ValueError()
+        return name, identifier
+    except (ValueError, TypeError, AttributeError, UnicodeError, binascii.Error, RecursionError):
+        raise ValueError('Invalid template cursor') from None
+
+
+def list_templates(connection, user_id, limit, cursor):
+    """Page through visible template summaries by name and UUID."""
+    name, identifier = workout_templates.c.name, workout_templates.c.id
+    exercise_count = (sa.select(sa.func.count()).select_from(template_exercises)
+                      .where(template_exercises.c.template_id == identifier)
+                      .correlate(workout_templates).scalar_subquery())
+    query = sa.select(*_SUMMARY, exercise_count.label('exercise_count')).where(_visible_to(user_id))
+    if cursor is not None:
+        query = query.where(sa.tuple_(name, identifier) > _decode_cursor(cursor))
+    rows = connection.execute(query.order_by(name, identifier).limit(limit + 1)).mappings().all()
+    next_cursor = _encode_cursor(rows[limit - 1]['name'], rows[limit - 1]['id']) if len(rows) > limit else None
+    return {'items': [dict(row) for row in rows[:limit]], 'next_cursor': next_cursor}
+
+
+def template_detail(connection, user_id, template_id):
+    """Load the version and full plan from a single PostgreSQL statement snapshot."""
+    query = sa.select(
+        *_SUMMARY, template_exercises.c.position, template_exercises.c.exercise_id,
+        exercises.c.name.label('exercise_name'), exercises.c.measurement_kind,
+        *(template_sets.c[key] for key in _TARGET_FIELDS),
+    ).select_from(workout_templates.join(template_exercises).join(exercises).join(template_sets))
+    rows = connection.execute(query.where(
+        workout_templates.c.id == template_id, _visible_to(user_id),
+    ).order_by(template_exercises.c.position, template_sets.c.set_number)).mappings().all()
+    if not rows:
+        return None
+    entries = {}
+    for row in rows:
+        entry = entries.setdefault(row['position'], {
+            'exercise_id': row['exercise_id'], 'name': row['exercise_name'],
+            'measurement_kind': row['measurement_kind'], 'position': row['position'], 'sets': [],
+        })
+        entry['sets'].append({key: row[key] for key in _TARGET_FIELDS})
+    return {**{column.name: rows[0][column.name] for column in _SUMMARY},
+            'exercise_count': len(entries), 'exercises': list(entries.values())}
 
 
 def validate_plan(connection, user_id, plan):

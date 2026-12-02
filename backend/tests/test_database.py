@@ -1503,6 +1503,111 @@ def test_template_concurrent_edits_reject_stale_version(engine, exercise_api):
     assert row[0] in {'Concurrent A', 'Concurrent B'} and row[1] == 2
 
 
+def test_template_list_pages_owned_and_shared_templates(engine, exercise_api):
+    """List duplicate names deterministically and hide foreign or archived plans."""
+    from app.db.workout_templates import _encode_cursor
+
+    browser, other, headers, _ = exercise_api
+    path = '/api/v1/workout-templates'
+    created_exercise = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Template read fixture', 'category_id': 1, 'body_part_id': 1,
+    })
+    assert created_exercise.status_code == 201, created_exercise.text
+    plan = {'name': 'Template read ordering', 'exercises': [{
+        'exercise_id': created_exercise.json()['id'], 'position': 1,
+        'sets': [{'set_number': 1, 'target_reps': 8}],
+    }]}
+    owned = [browser.post(path, headers=headers, json=plan) for _ in range(3)]
+    assert all(response.status_code == 201 for response in owned)
+    hidden = owned.pop().json()['id']
+    with engine.begin() as connection:
+        shared, *_ = template(connection)
+        connection.execute(s.workout_templates.update().where(
+            s.workout_templates.c.id == UUID(hidden),
+        ).values(archived_at=sa.func.clock_timestamp(), version=2,
+                 updated_at=sa.func.clock_timestamp()))
+
+    cursor = None
+    items = []
+    for _ in range(100):
+        params = {'limit': 1, 'cursor': cursor} if cursor else {'limit': 1}
+        page = browser.get(path, params=params)
+        assert page.status_code == 200, page.text
+        body = page.json()
+        items.extend(body['items'])
+        cursor = body['next_cursor']
+        if cursor is None:
+            break
+    assert cursor is None
+    ids = [item['id'] for item in items]
+    assert len(ids) == len(set(ids))
+    assert [item['id'] for item in items if item['template_type'] == 'personal'] == sorted(
+        item.json()['id'] for item in owned)
+    assert {'id': str(shared), 'name': 'Synthetic plan', 'template_type': 'sample',
+            'version': 1, 'exercise_count': 1} in items
+    assert hidden not in ids
+    last = items[-1]
+    empty = browser.get(path, params={'cursor': _encode_cursor(last['name'], last['id'])})
+    assert empty.status_code == 200
+    assert empty.json() == {'items': [], 'next_cursor': None}
+    assert all(item['template_type'] == 'sample' for item in other.get(path).json()['items'])
+    assert browser.get(path, params={'cursor': 'invalid'}).status_code == 422
+    assert browser.get(path, params={'limit': 0}).status_code == 422
+    assert browser.get(path + '/' + hidden).status_code == 404
+    browser.cookies.clear()
+    assert browser.get(path).status_code == 401
+
+
+def test_template_detail_is_ordered_and_version_consistent(engine, exercise_api):
+    """Read a complete old or new plan and keep foreign template IDs private."""
+    from app.api.workout_templates import Replacement
+    from app.db.workout_templates import save_template
+
+    browser, other, headers, _ = exercise_api
+    path = '/api/v1/workout-templates'
+    ex = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Template details fixture', 'category_id': 1, 'body_part_id': 1,
+    })
+    assert ex.status_code == 201, ex.text
+    exercise_id = ex.json()['id']
+    weighted = {'set_number': 1, 'target_reps': 8, 'suggested_weight': '25.000', 'weight_unit': 'lb'}
+    plan = {'name': 'Template detail ordering', 'exercises': [
+        {'exercise_id': exercise_id, 'position': 2, 'sets': [{'set_number': 1, 'target_reps': 3}]},
+        {'exercise_id': exercise_id, 'position': 1, 'sets': [{'set_number': 2, 'target_reps': 5}, weighted]},
+    ]}
+    created = browser.post(path, headers=headers, json=plan)
+    assert created.status_code == 201, created.text
+    template_id = UUID(created.json()['id'])
+    detail_path = f'{path}/{template_id}'
+    with engine.begin() as connection:
+        owner = connection.execute(sa.select(s.workout_templates.c.owner_user_id).where(
+            s.workout_templates.c.id == template_id,
+        )).scalar_one()
+        replacement = Replacement.model_validate(dict(plan, expected_version=1, exercises=[{
+            'exercise_id': exercise_id, 'position': 3, 'sets': [{'set_number': 1, 'target_reps': 10}],
+        }]))
+        save_template(connection, owner, replacement, template_id)
+        old = browser.get(detail_path)
+        assert old.status_code == 200, old.text
+        assert old.json()['version'] == 1
+        assert [entry['position'] for entry in old.json()['exercises']] == [1, 2]
+        entry = old.json()['exercises'][0]
+        assert entry['name'] == 'Template details fixture' and entry['measurement_kind'] == 'reps'
+        assert [target['set_number'] for target in entry['sets']] == [1, 2]
+        assert {key: entry['sets'][0][key] for key in weighted} == weighted
+    new = browser.get(detail_path)
+    assert new.status_code == 200, new.text
+    assert new.json()['version'] == 2 and new.json()['exercise_count'] == 1
+    assert new.json()['exercises'][0]['position'] == 3
+    missing = other.get(f'{path}/{uuid4()}')
+    foreign = other.get(detail_path)
+    assert missing.status_code == foreign.status_code == 404
+    assert missing.json()['error']['code'] == foreign.json()['error']['code'] == 'not_found'
+    with engine.begin() as connection:
+        shared, *_ = template(connection)
+    assert other.get(f'{path}/{shared}').json()['template_type'] == 'sample'
+
+
 def test_template_openapi_documents_safe_responses_and_fixed_rest_default():
     """OpenAPI exposes the contract's response models without a rest override."""
     from app.main import app
@@ -1510,8 +1615,13 @@ def test_template_openapi_documents_safe_responses_and_fixed_rest_default():
     document = app.openapi()
     create = document['paths']['/api/v1/workout-templates']['post']
     replace = document['paths']['/api/v1/workout-templates/{template_id}']['put']
+    listing = document['paths']['/api/v1/workout-templates']['get']
+    detail = document['paths']['/api/v1/workout-templates/{template_id}']['get']
     assert {'201', '401', '403', '404', '409', '422', '500', '503'} <= set(create['responses'])
     assert {'200', '401', '403', '404', '409', '422', '500', '503'} <= set(replace['responses'])
+    for route, model in [(listing, 'TemplatePage'), (detail, 'TemplateDetail')]:
+        assert {'200', '401', '404', '422', '500', '503'} <= set(route['responses'])
+        assert route['responses']['200']['content']['application/json']['schema']['$ref'].endswith('/' + model)
     target = document['components']['schemas']['Target']
     assert 'rest_seconds' not in target['properties']
 
