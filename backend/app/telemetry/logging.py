@@ -13,6 +13,7 @@ EVENTS = {
 }
 OPERATIONS = {"database", "lookup", "request", "script", "demo", "exercise.search", "exercise.create", "exercise.select", "provider.search", "provider.resolve"}
 OPERATIONS.update({'workout.template.save', 'workout.template.list', 'workout.template.detail'})
+OPERATIONS.add('exercise.browse')
 OPERATIONS.update({'workout.database', 'workout.start', 'workout.active',
                    'workout.exercise.add', 'workout.sets.add', 'workout.set.complete',
                    'workout.finish', 'workout.cancel'})

@@ -16,11 +16,18 @@
 - Batch 1 (#68, #65) adds visible template summaries with name/ID pagination
   and a single-statement versioned detail read. Swagger and the Postman collection
   include both routes. The disposable PostgreSQL 17 template checks passed
-  (37 tests, migration 0008, no schema drift). Independent review and testing
-  are next. No migration is needed for these reads.
+  (37 tests, migration 0008, no schema drift). No migration is needed for these reads.
 - PR #74 review caught a template cursor length mismatch for names with JSON
   escapes. A shared bound and API round-trip test cover the largest name.
   The focused disposable PostgreSQL suite passed 38 tests with no schema drift.
+- Code Reviewer cleared #75 at `438eef1`; Tester independently confirmed the
+  long cursor fix on disposable PostgreSQL 17 at 0008 with no schema drift.
+  PR #74 remains open.
+- Batch 2 (#69, #67, #73) adds an authenticated stored exercise library with
+  optional search, classification and source filters, and a cursor tied to
+  all criteria. Existing search and provider previews retain their contracts.
+  Twenty focused PostgreSQL 17 tests passed, with migration 0008 and no drift.
+  OpenAPI, Postman and the manual guide include both browse examples.
 
 ## Documentation and onboarding (#57–#59)
 
