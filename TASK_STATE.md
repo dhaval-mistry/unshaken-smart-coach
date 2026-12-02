@@ -35,6 +35,14 @@
   Authentication and CSRF checks, caller isolation, identity and history
   preservation, and OpenAPI passed in six focused tests on disposable
   PostgreSQL 17 at 0008 with no schema drift. Postman includes a unit update.
+- At `244459f`, PR #77 passed independent review and eight targeted Tester
+  checks on disposable PostgreSQL 17 at 0008 with no drift. PRs #74, #76 and
+  #77 remain open in that order.
+- Batch 4 paused before implementation. A delete function that accepts an
+  owner ID cannot trust an ordinary runtime caller to supply that identity.
+  The proposed Discard-style execute-only role and private connection require
+  an owner decision. No Batch 4 runtime files, migrations or grants changed.
+  Planned rest and final integration verification remain pending.
 
 ## Documentation and onboarding (#57–#59)
 
