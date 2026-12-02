@@ -28,6 +28,13 @@
   all criteria. Existing search and provider previews retain their contracts.
   Twenty focused PostgreSQL 17 tests passed, with migration 0008 and no drift.
   OpenAPI, Postman and the manual guide include both browse examples.
+- For PR #76 (`b727a7c`), independent review passed. An initial legacy
+  search 422 did not recur in isolation or in the 13-case disposable PostgreSQL
+  17 rerun, which finished at 0008 with no schema drift.
+- Batch 3 (#66) adds session-bound editing of display name and weight unit.
+  Authentication and CSRF checks, caller isolation, identity and history
+  preservation, and OpenAPI passed in six focused tests on disposable
+  PostgreSQL 17 at 0008 with no schema drift. Postman includes a unit update.
 
 ## Documentation and onboarding (#57–#59)
 
