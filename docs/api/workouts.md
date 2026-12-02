@@ -1,6 +1,6 @@
 # Workout API design
 
-**Status: owner-approved contracts. #23–#27 are implemented in PR #54 and await independent review; #28–#29 remain planned.**
+**Status: #23–#29 are implemented. The Epic 1 additions below are approved and planned.**
 The [approved delivery record](../architecture/api-delivery-decisions.md) records
 the owner's 2026-11-28 decisions and supersedes old proposal/exclusion language.
 Google authentication and migrations 0001–0005 are implemented. Preserve
@@ -12,14 +12,83 @@ Google identity and owner checks; no request user ID grants access.
 The [approved authentication design](../architecture/authentication.md) supplies
 the implemented Google session boundary. Apple and linking remain disabled.
 
+<a id="epic-1-template-reads-proposal"></a>
+
+## Epic 1 template reads
+
+The Template screen can already save, replace and start a plan. It cannot list
+saved templates or load a selected plan for editing. Add two independent reads
+using the existing template tables. No migration is proposed.
+
+- `GET /api/v1/workout-templates?limit=20` returns summaries for active personal
+  templates owned by the caller and active shared samples already eligible to
+  start. Use deterministic name/UUID ordering and an opaque cursor, default
+  20 and maximum 100. An empty list returns `200`; reject invalid limits or
+  cursors with the shared `422`. Example item:
+  `{"id":"00000000-0000-4000-8000-000000000001","name":"Push Day","template_type":"personal","version":2,"exercise_count":4}`.
+  The response contains `items` and `next_cursor`.
+- `GET /api/v1/workout-templates/{template_id}` returns the summary fields
+  plus the ordered complete plan. Each exercise gives its ID, name, effective
+  measurement kind, position and sets in set-number order. Use the existing
+  Save target fields and original units. For example, a reps set may have
+  `{"set_number":1,"target_reps":8,"suggested_weight":"40.000","weight_unit":"kg"}`.
+  Return the version and rows from one consistent database view, so an edit
+  cannot combine a new version with old targets. The editor sends that version
+  as `expected_version` to the existing PUT. Missing, archived and another user's
+  personal templates all return `404`; shared samples stay read-only to users.
+
+Both reads use the verified session, bounded database work and shared safe
+errors. Record bounded list/detail outcomes and latency through existing
+workout telemetry. Keep IDs, names, cursor values and plan details out of
+telemetry. Test empty and multiple pages, private ownership, ordered sets and
+version consistency through real PostgreSQL.
+
+To duplicate a template, read its plan and submit those allowed exercises and
+targets to the existing create route with a new name. The result is a new
+personal template. This flow copies values and does not claim source lineage.
+Rep ranges remain outside this backlog.
+
+<a id="epic-1-template-changes-proposal"></a>
+
+## Epic 1 template changes
+
+- [#72](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/72) adds
+  `DELETE /api/v1/workout-templates/{template_id}`. Return `204` for a deleted
+  personal template and a uniform `404` for absent, shared or foreign templates.
+  Require the verified session, Origin and CSRF checks. Match ownership and
+  delete in one transaction using the existing write lock order. Follow the
+  [approved deletion rules](../database/design.md#permanent-deletion-while-preserving-history) for live links
+  and snapshots. An active workout can continue from its snapshot. An optional
+  update to a deleted source is unavailable. Test delete against active,
+  completed and saved-partial workouts, concurrent writes, and denied access.
+  The runtime role lacks template deletion permission. Review a scoped database
+  operation for owner-matched personal template deletion in this batch. Reuse
+  the existing protected-operation pattern and keep direct table DELETE outside
+  the runtime role. Review any successor migration before local rollout.
+- [#71](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/71) adds
+  optional `rest_seconds` to each set in create and full-replacement edit.
+  Return the stored value in template detail. For example,
+  `{"set_number":1,"target_reps":8,"rest_seconds":90}`. The allowed range is
+  whole seconds from 0 (no delay) to 600, with 120 when omitted in create or
+  full replacement. Reject invalid values with `422`. The editor sends saved
+  rest values when replacing a plan. Reuse the existing stored field and
+  workout snapshot. Verify that new starts copy the chosen value, active and
+  historical snapshots stay intact. Keep the canonical Finish payload and
+  fingerprint byte-for-byte compatible for plans that omit `rest_seconds`.
+  Preserve explicit custom rest in new candidates and their fingerprints.
+  Verify retries and recovery against candidates saved before this change.
+
+Record only bounded operation outcomes and latency using existing workout
+telemetry. Keep template IDs and plan values out of telemetry.
+
 ## Approved workflow
 
 A saved template has at least one exercise and **at least one valid set per
 included exercise**, on creation and updates. Required targets depend on
 effective kind: reps, duration, or duration plus distance. Weight is optional;
 a supplied weight requires kg/lb and zero remains distinct from missing.
-New sets use the approved 120-second rest default. The API does not accept a
-client-supplied rest interval; existing rest columns do not add timer controls.
+The currently implemented API uses the 120-second default. The approved
+template change above adds planned rest values in Batch 4.
 
 Starting captures a complete immutable plan, using an allowed personal or sample
 source. At most one workout per user may be active. Completing a pending set

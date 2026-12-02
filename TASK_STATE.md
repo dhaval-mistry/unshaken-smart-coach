@@ -1,5 +1,19 @@
 # Task state
 
+## Frontend API Gap Closure
+
+- Product Owner and Solution Architect reviewed the seven UI concepts against
+  the implemented APIs. The scoped backlog covers template list (#68) and
+  detail (#65), stored exercise browse (#69) and filters (#67), and editing
+  the signed-in user's display name and weight unit (#66).
+- The owner approved the API backlog, including personal-template deletion,
+  stored source filtering and planned rest from 0 to 600 seconds (default 120).
+  The API index links the contracts and the seven permanent UI concepts.
+- Delivery order is template reads, stored exercise browse and filters, profile
+  preferences, planned rest and template deletion, then integration checks.
+  Each batch requires Developer, Code Reviewer and Tester verification.
+  Frontend implementation and observability are outside this milestone.
+
 ## Documentation and onboarding (#57–#59)
 
 - Owner approved local rollout. The 0008 migration was applied to
