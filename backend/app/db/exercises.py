@@ -1,6 +1,7 @@
 """Ownership-scoped exercise reads and atomic custom subtype creation."""
 
 import base64
+import hashlib
 import json
 from uuid import UUID
 
@@ -14,7 +15,7 @@ class InvalidExerciseInput(ValueError):
     """Input cannot represent the approved exercise contract."""
 
 
-def decode_cursor(value: str | None, query: str):
+def decode_cursor(value: str | None, scope):
     """Bind keyset ordering to the normalized query, without accepting SQL."""
     if value is None:
         return None
@@ -22,25 +23,55 @@ def decode_cursor(value: str | None, query: str):
         if len(value) > 2048:
             raise ValueError
         fields = json.loads(base64.b64decode(value, altchars=b'-_', validate=True))
-        if (not isinstance(fields, list) or len(fields) != 3 or fields[0] != query
-                or not isinstance(fields[1], str) or len(fields[1]) > 200
+        if (not isinstance(fields, list) or len(fields) != 3 or fields[0] != scope
+                or not isinstance(fields[1], str) or len(fields[1]) > 200 or '\x00' in fields[1]
                 or not isinstance(fields[2], str)):
             raise ValueError
+        fields[1].encode('utf-8')
         return fields[1], UUID(fields[2])
-    except (ValueError, TypeError, UnicodeError):
+    except (ValueError, TypeError, UnicodeError, RecursionError):
         raise InvalidExerciseInput() from None
 
 
 def search_stored(connection, user_id, query: str, limit: int, cursor):
     """Filter private ownership in SQL before fetching any result."""
+    return _stored_page(connection, user_id, query, limit, cursor, scope=query)
+
+
+def browse_stored(connection, user_id, query, limit, cursor, category_id, body_part_id, source_type):
+    """Bind a library cursor to the normalized query and all optional filters."""
+    criteria = json.dumps([query, category_id, body_part_id, source_type], ensure_ascii=False).encode()
+    # The list namespace cannot match a legacy search cursor's string scope.
+    # Hashing the criteria also bounds the encoded size for long escaped names.
+    scope = ['library', hashlib.sha256(criteria).hexdigest()]
+    items, next_cursor, _ = _stored_page(
+        connection, user_id, query, limit, decode_cursor(cursor, scope), scope=scope,
+        category_id=category_id, body_part_id=body_part_id, source_type=source_type,
+        include_source=True,
+    )
+    return {'items': items, 'next_cursor': next_cursor}
+
+
+def _stored_page(connection, user_id, query, limit, cursor, *, scope,
+                 category_id=None, body_part_id=None, source_type=None, include_source=False):
+    """Apply visibility, filters and pagination in one bounded database query."""
     table, owner = exercises.c, custom_exercises.c
     normalized = sa.func.lower(table.name)
-    statement = sa.select(table.id, table.name, normalized.label('_sort_name'), table.category_id, table.body_part_id,
-                          table.measurement_kind).where(
-        table.is_active.is_(True), normalized.contains(query, autoescape=True),
+    columns = [table.id, table.name, normalized.label('_sort_name'), table.category_id,
+               table.body_part_id, table.measurement_kind]
+    if include_source:
+        columns.append(table.source_type)
+    statement = sa.select(*columns).where(
+        table.is_active.is_(True),
         sa.or_(table.source_type == 'provider', sa.exists(sa.select(1).where(
             owner.exercise_id == table.id, owner.created_by_user_id == user_id))),
     )
+    if query is not None:
+        statement = statement.where(normalized.contains(query, autoescape=True))
+    for column, value in ((table.category_id, category_id), (table.body_part_id, body_part_id),
+                          (table.source_type, source_type)):
+        if value is not None:
+            statement = statement.where(column == value)
     if cursor:
         statement = statement.where(sa.tuple_(normalized, table.id) > sa.tuple_(*cursor))
     with operation_span('database') as span:
@@ -55,7 +86,7 @@ def search_stored(connection, user_id, query: str, limit: int, cursor):
     if truncated:
         last = rows[limit - 1]
         next_cursor = base64.urlsafe_b64encode(json.dumps(
-            [query, last['_sort_name'], str(last['id'])], ensure_ascii=False,
+            [scope, last['_sort_name'], str(last['id'])], ensure_ascii=False,
         ).encode()).decode()
     return items, next_cursor, truncated
 

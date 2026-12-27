@@ -1,6 +1,6 @@
 # Exercise API design
 
-**Status: #21 and #22 are implemented. The stored library additions below are approved and planned.** This is the canonical
+**Status: #21, #22 and stored library reads (#69, #67, #73) are implemented.** This is the canonical
 contract for issues [#21](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/21)
 and [#22](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/22).
 Use the [shared HTTP/access rules](foundation.md#private-access-and-error-boundary)
@@ -10,15 +10,14 @@ and [database model](../database/design.md). The approved scope is stored search
 
 ## Epic 1 stored library
 
-Add `GET /api/v1/exercises` for browsing the database without a required search
-term. Leave live previews on the existing `GET /api/v1/exercises/search`.
-Reuse the stored query, ordering, ownership and result fields. No provider
-call, catalog import or database migration is needed.
+Use `GET /api/v1/exercises` to browse the database without a required search
+term. Live previews use `GET /api/v1/exercises/search`. Both reads share stored
+ordering and visibility rules. Browsing requires no provider calls.
 
 - Browse accepts optional `q`, `limit` (default 20, range 1–50) and `cursor`.
   Omitted `q` lists visible exercises; a supplied term follows current stored
   search validation. Sort by normalized name and UUID.
-- Add optional `category_id` and `body_part_id` after browse. Use the existing
+- `category_id` and `body_part_id` are optional. Use the existing
   lookup IDs, accept positive small integers, and apply filters together in SQL
   before pagination. A well-formed filter with no matches returns an empty
   page. Reject malformed, repeated or unknown query fields and cursors that
@@ -28,9 +27,9 @@ call, catalog import or database migration is needed.
   Each item uses the stored search fields including internal UUID, name,
   classification IDs, effective measurement kind and `source_type` (`custom`
   or `provider`).
-- [#73](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/73) adds
-  `GET /api/v1/exercises?source_type=custom` using the
-  stored source enum. It combines with the other filters before pagination.
+- `GET /api/v1/exercises?source_type=custom` uses the stored source enum
+  from [#73](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/73).
+  It combines with the other filters before pagination.
   Include it in cursor validation and reject unsupported values with `422`.
   Provider source refers to stored eligible records. Live previews stay on
   their existing route and keep their existing retention rules.

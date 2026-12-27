@@ -105,6 +105,20 @@
                                  }
                  },
                  {
+                     "name": "Browse stored exercises",
+                     "request": {
+                         "method": "GET",
+                         "url": "{{base_url}}/api/v1/exercises?limit=20"
+                     }
+                 },
+                 {
+                     "name": "Filter stored exercises",
+                     "request": {
+                         "method": "GET",
+                         "url": "{{base_url}}/api/v1/exercises?category_id=6&body_part_id=1&source_type=custom"
+                     }
+                 },
+                 {
                      "name":  "Search exercises",
                      "request":  {
                                      "method":  "GET",

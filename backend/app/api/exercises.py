@@ -92,6 +92,19 @@ class LivePreview(BaseModel):
     name: str
 
 
+class LibraryExercise(StoredExercise):
+    """Visible stored exercise with its persisted source type."""
+
+    source_type: Literal['custom', 'provider']
+
+
+class LibraryPage(BaseModel):
+    """A page from the stored library with a filter-bound continuation."""
+
+    items: list[LibraryExercise]
+    next_cursor: str | None
+
+
 class ProviderState(BaseModel):
     """A bounded provider availability result independent from local search."""
 
@@ -240,6 +253,55 @@ async def search(request: Request, q: str, live: Literal['true', 'false'],
             return error_response(request, 500, 'internal_error', 'An unexpected error occurred.')
         finally:
             record_operation('exercise.search', outcome, time.monotonic() - started)
+
+
+@router.get('', response_model=LibraryPage,
+            responses={code: ERROR_RESPONSES[code] for code in (401, 422, 500, 503)})
+async def browse(request: Request, q: str | None = None,
+                 category_id: int | None = Query(default=None, gt=0, le=32767),
+                 body_part_id: int | None = Query(default=None, gt=0, le=32767),
+                 source_type: Literal['custom', 'provider'] | None = None,
+                 limit: int = Query(default=20, ge=1, le=50),
+                 cursor: str | None = Query(default=None, min_length=1, max_length=2048)):
+    """Browse active, accessible stored exercises with optional filters."""
+    from app.db.exercises import InvalidExerciseInput, browse_stored
+    from app.db.readiness import DatabaseWorkUnavailable
+
+    params = request.query_params
+    if (len(params.multi_items()) != len(params)
+            or set(params) - {'q', 'category_id', 'body_part_id', 'source_type', 'limit', 'cursor'}):
+        _bad_input()
+    for key in ('category_id', 'body_part_id', 'limit'):
+        if key in params and (not params[key].isascii() or not params[key].isdecimal()):
+            _bad_input()
+    token = _opaque_cookie(request, SESSION_COOKIE)
+    await _reject_search_body(request)
+    if q is not None:
+        q = q.strip()
+        if not 1 <= len(q) <= 100 or '\x00' in q:
+            _bad_input()
+        q = q.lower()
+
+    started = time.monotonic()
+    outcome = 'error'
+    with operation_span('exercise.browse') as span:
+        try:
+            def read(connection):
+                """Resolve ownership and return the page within one transaction."""
+                user = _profile(connection, token)
+                return browse_stored(connection, user['id'], q, limit, cursor,
+                                     category_id, body_part_id, source_type)
+
+            result = await _get_database_resources(request.app).execute(read, write=True)
+            outcome = 'success'
+            return result
+        except InvalidExerciseInput:
+            _bad_input()
+        except DatabaseWorkUnavailable:
+            mark_error(span)
+            return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
+        finally:
+            record_operation('exercise.browse', outcome, time.monotonic() - started)
 
 
 @router.post('', status_code=201, response_model=ExerciseResult, responses=ERROR_RESPONSES)

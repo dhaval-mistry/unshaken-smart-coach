@@ -84,6 +84,9 @@ and CSRF header on mutations. Set IDs from responses in collection variables;
 choose active category and body-part IDs from the lookup requests. Create an
 independently authored reps exercise, create a template, start, inspect the
 active set ID, complete it, finish, and read history and previous performance.
+Use **Browse stored exercises** for an unfiltered page and **Filter stored
+exercises** for a category, body part and source combination. Run the filter
+again after creating the sample custom exercise to see that exercise in results.
 Use a second workout to exercise partial Save or confirmed Discard. Requests
 use synthetic names and values; the collection contains no credentials.
 After creating a template, run **List saved templates** and **Read saved

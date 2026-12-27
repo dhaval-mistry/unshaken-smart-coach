@@ -1123,6 +1123,97 @@ def test_exercise_creation_and_search_ownership(engine, exercise_api):
     assert mismatch.json()["error"]["request_id"] == mismatch.headers["X-Request-ID"]
 
 
+def test_exercise_library_paginates_after_filtering_and_keeps_rows_private(engine, exercise_api, monkeypatch):
+    """Keep ownership and filters in the SQL page even when a provider is configured."""
+    from app.api import exercises as exercise_routes
+    from app.auth.sessions import csrf_token
+
+    browser, other, headers, _ = exercise_api
+    path = '/api/v1/exercises'
+    token = other.cookies.get('__Host-unshaken_session')
+    other_headers = {'Origin': headers['Origin'], 'X-CSRF-Token': csrf_token(token)}
+    name = 'Library fixture ' + str(uuid4())
+
+    def create_custom(client, auth, category=1, body=2):
+        """Create a visible or private test row through the normal API."""
+        response = client.post(path, headers=auth, json={
+            'name': name, 'category_id': category, 'body_part_id': body,
+        })
+        assert response.status_code == 201, response.text
+        return response.json()['id']
+
+    owned = [create_custom(browser, headers) for _ in range(2)]
+    mismatched = {create_custom(browser, headers, category=2), create_custom(browser, headers, body=1)}
+    foreign = create_custom(other, other_headers)
+    inactive = create_custom(browser, headers)
+    with engine.begin() as c:
+        c.execute(s.exercises.update().where(s.exercises.c.id == UUID(inactive)).values(
+            is_active=False, updated_at=sa.func.clock_timestamp(),
+        ))
+        shared = exercise(c)
+        c.execute(s.exercises.update().where(s.exercises.c.id == shared).values(
+            name=name, body_part_id=2, updated_at=sa.func.clock_timestamp(),
+        ))
+
+    def reject_provider_selection(*args):
+        """Fail this test if browsing tries even to find a provider adapter."""
+        pytest.fail('Stored library called the live provider path')
+
+    monkeypatch.setattr(exercise_routes, 'configured_provider', reject_provider_selection)
+    unfiltered = browser.get(path, params={'source_type': 'custom'})
+    assert unfiltered.status_code == 200, unfiltered.text
+    assert {item['id'] for item in unfiltered.json()['items']} == set(owned) | mismatched
+
+    criteria = {'q': name, 'category_id': 1, 'body_part_id': 2, 'source_type': 'custom', 'limit': 1}
+    first = browser.get(path, params=criteria)
+    assert first.status_code == 200, first.text
+    cursor = first.json()['next_cursor']
+    assert cursor
+    second = browser.get(path, params={**criteria, 'q': name.upper(), 'cursor': cursor})
+    assert second.status_code == 200, second.text
+    assert second.json()['next_cursor'] is None
+    items = first.json()['items'] + second.json()['items']
+    assert [item['id'] for item in items] == sorted(owned)
+    assert all(item['source_type'] == 'custom' and item['source'] == 'stored' for item in items)
+    assert all(item['category_id'] == 1 and item['body_part_id'] == 2 for item in items)
+    for different in ({'q': 'different'}, {'category_id': 2}, {'body_part_id': 1}, {'source_type': 'provider'}):
+        assert browser.get(path, params={**criteria, **different, 'cursor': cursor}).status_code == 422
+    alternate = other.get(path, params=criteria).json()
+    assert [item['id'] for item in alternate['items']] == [foreign]
+
+    providers = browser.get(path, params={**criteria, 'source_type': 'provider'})
+    assert providers.status_code == 200, providers.text
+    assert [item['id'] for item in providers.json()['items']] == [str(shared)]
+    assert providers.json()['items'][0]['source_type'] == 'provider'
+    assert browser.get(path, params={'category_id': 32767}).json() == {'items': [], 'next_cursor': None}
+    legacy = browser.get(path + '/search', params={'q': name, 'live': 'false', 'limit': 1}).json()
+    assert 'source_type' not in legacy['items'][0]
+    assert browser.get(path, params={'q': name, 'cursor': legacy['next_cursor']}).status_code == 422
+
+
+def test_exercise_library_validates_inputs_and_documents_openapi(exercise_api):
+    """Reject unsupported and malformed library inputs through shared errors."""
+    browser, _, _, _ = exercise_api
+    path = '/api/v1/exercises'
+    for query in ('source_type=live_provider', 'category_id=0', 'category_id=1.0',
+                  'body_part_id=32768', 'body_part_id=1&body_part_id=2',
+                  'q=', 'q=%00', 'owner=other', 'live=true', 'cursor=bad', 'limit=51'):
+        response = browser.get(path + '?' + query)
+        assert response.status_code == 422, query
+        assert response.json()['error']['code'] == 'invalid_request'
+    assert browser.request('GET', path, content=b'not allowed').status_code == 422
+    browser.cookies.clear()
+    assert browser.get(path).status_code == 401
+
+    from app.main import app
+
+    contract = app.openapi()['paths'][path]['get']
+    assert {param['name'] for param in contract['parameters']} == {
+        'q', 'category_id', 'body_part_id', 'source_type', 'limit', 'cursor',
+    }
+    assert contract['responses']['200']['content']['application/json']['schema']['$ref'].endswith('/LibraryPage')
+
+
 def test_template_create_replace_ownership_and_version(engine, exercise_api):
     """Complete plans are private and stale replacements cannot overwrite them."""
     browser, other, headers, _ = exercise_api
