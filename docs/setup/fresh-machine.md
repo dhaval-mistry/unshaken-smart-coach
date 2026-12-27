@@ -50,7 +50,6 @@ or share connection strings. For a **new** empty volume choose your own values:
 |---|---|---|
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Database initialization | Database name, administrator login and private password. Defaults for name/login are in `.env.example`; password must be set. |
 | `BACKEND_CONTAINER_DATABASE_URL` | Backend and migration commands | `postgresql://USER:ENCODED_PASSWORD@postgres:5432/DATABASE`. Initially use the administrator; switch to the runtime user in step 4. |
-| `DATABASE_DISCARD_URL` | Confirmed Discard | Same database and host, using `usc_discard_executor`, set after step 4. The auth overlay forwards it. |
 | `USC_LOCAL_AUTH_FILE` | Google login | Path to the private JSON file in step 5; set in your shell. |
 | `EXERCISE_DB_API_KEY` | Optional live exercise preview | Leave blank when not using ExerciseDB. Stored search and custom exercises do not require it. |
 | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Optional Grafana | Choose private credentials before first start. |
@@ -85,15 +84,13 @@ docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target T
 docker compose run --rm --no-deps backend unshaken-db plan
 ```
 
-The second plan should report `0008_classification_lock` with no pending
+The second plan should report `0009_simple_workouts` with no pending
 migrations. A migration is an explicit operation; startup does not migrate.
 If a plan shows an unexpected target or revision, stop and investigate.
 
-## 4. Create separate runtime and Discard logins
+## 4. Create the app login
 
-These steps use the classification-lock correction merged in
-[PR #62](https://github.com/dhaval-mistry/unshaken-smart-coach/pull/62) and
-require migration `0008`.
+These steps need migration `0009`.
 
 Only on the new database initialized above, open an interactive administrator
 session. The quoted command uses the container's private initialization
@@ -105,45 +102,36 @@ docker compose exec postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRE
 
 In `psql`, run the following. Replace `your_database` with the exact database
 identifier chosen above. Do not run this blindly on an existing database or if
-the roles already exist. Preserve the administrator for future migrations.
+the role already exists. Preserve the administrator for future migrations.
 The protected classification function acquires the API's row locks without
 granting the runtime login permission to update classification records.
 
 ```sql
 CREATE ROLE usc_runtime LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-CREATE ROLE usc_discard_executor LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-GRANT CONNECT ON DATABASE your_database TO usc_runtime, usc_discard_executor;
-GRANT USAGE ON SCHEMA public TO usc_runtime, usc_discard_executor;
+GRANT CONNECT ON DATABASE your_database TO usc_runtime;
+GRANT USAGE ON SCHEMA public TO usc_runtime;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO usc_runtime;
 GRANT EXECUTE ON FUNCTION public.usc_lock_classifications(integer, integer)
   TO usc_runtime;
 GRANT INSERT, UPDATE ON public.users, public.user_identities, public.exercises,
   public.provider_exercises, public.custom_exercises, public.workout_templates,
   public.template_exercises, public.template_sets, public.workout_sessions,
-  public.workout_template_update_candidates, public.session_exercises,
-  public.session_sets, public.auth_sessions, public.auth_transactions,
+  public.session_exercises, public.session_sets, public.auth_sessions, public.auth_transactions,
   public.auth_source_windows, public.apple_revocation_credentials,
   public.apple_onboarding_credentials, public.apple_revoked_proofs TO usc_runtime;
-GRANT DELETE ON public.template_exercises, public.auth_transactions,
+GRANT DELETE ON public.template_exercises, public.workout_sessions,
+  public.session_exercises, public.session_sets, public.auth_transactions,
   public.auth_source_windows, public.apple_onboarding_credentials TO usc_runtime;
-GRANT EXECUTE ON FUNCTION public.usc_discard_active_session(uuid,uuid,boolean)
-  TO usc_discard_executor;
 \password usc_runtime
-\password usc_discard_executor
 \q
 ```
 
-Enter two different private passwords when prompted. The runtime user must not
-be a member of the Discard role; the executor must have no table privileges.
-Audit inherited `PUBLIC` privileges on an existing cluster before any grant;
-see [the Discard security boundary](../database/workout-api-recovery.md).
+Enter a private password when prompted.
 For future migrations, temporarily supply the administrator URL privately to
 the migration command, then restore the runtime URL before starting the app.
 
-In `.env`, change `BACKEND_CONTAINER_DATABASE_URL` to use `usc_runtime`, and
-set `DATABASE_DISCARD_URL` to the same host, port and database with login
-`usc_discard_executor`. Use the two passwords you just set, URL-encoded. Both
-URLs use `postgres:5432` inside Compose. Do not use the administrator URL as
+In `.env`, change `BACKEND_CONTAINER_DATABASE_URL` to use `usc_runtime` and the
+password you just set, URL-encoded. It uses `postgres:5432` inside Compose. Do not use the administrator URL as
 the normal app connection.
 
 ## 5. Configure Google and local HTTPS

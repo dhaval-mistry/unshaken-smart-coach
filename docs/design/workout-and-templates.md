@@ -17,14 +17,21 @@ flowchart TD
 | Delete the template | It is hidden. Past workouts stay and keep their link |
 | Look up "last time" | Found by you + the exercise, not by the template |
 
-## Coming next
+## How saving works
 
 ```mermaid
 flowchart LR
-    A["#79: save checks only what changed"] --> B["#80: remove work you won't do today"]
+    A[You tap Save] --> B[App checks it is yours and valid]
+    B --> C[Database saves it]
 ```
 
-- **[#79](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/79):** keep one link, workout → template. Today each exercise and set also has its own link, which makes saving slow.
+- You only wait for your own saves, never for other people.
+- Each set holds its target and what you did. There is no second copy.
+- Finish saves the workout and, if you ask, the template together. If the template can't be updated, the workout is still saved.
+- Discard deletes your own active workout.
+
+## Coming next
+
 - **[#80](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/80):** remove exercises or sets you haven't done, then complete the workout. History never shows "Skipped".
 
 Approved by the owner on 2026-12-26.

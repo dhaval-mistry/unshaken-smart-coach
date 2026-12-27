@@ -12,7 +12,7 @@ behavior, liveness, readiness and lookup endpoints are implemented. The
 action table below records the original design sequence, not current status.
 
 Related context: [system overview](../architecture/overview.md),
-[database design](../database/design.md), [ER diagram](../database/er-diagram.mmd),
+[database design](../database/design.md), [ER diagram](../database/design.md),
 [observability design](../architecture/observability.md), and
 [backend setup](../setup/backend.md). The owner's later approved workout
 choices and proposed contracts are in [workout API design](workouts.md).
@@ -99,8 +99,7 @@ signature, audience, expiry and stable subject at the shared identity
 boundary. Resolve that verified identity to the application's user; never use a
 submitted user ID, request ID, CORS origin, email alone or development header as
 proof. D8's approved cookie sessions, revocation and storage
-are collected in the [authentication design](../architecture/authentication.md);
-see the [decision table](workouts.md#owner-decisions-and-approval-checklist). Existing
+are collected in the [authentication design](../architecture/authentication.md). Existing
 `users`/`user_identities` do not implement sign-in by themselves.
 
 The trusted service supplies the verified user to database operations; clients
@@ -409,7 +408,7 @@ bounded infrastructure is the ordinary engineering direction and does not block
 #13.
 
 Keep the database's remaining decisions in its
-[decision list](../database/design.md#remaining-future-decisions-and-review-boundary).
+[decision list](../database/design.md#still-open).
 The owner has since resolved minimum-one-set completeness; this revision records
 that answer without deciding the other open behaviors. Identity design is needed
 before private exercise APIs; [workout design](workouts.md) records the remaining

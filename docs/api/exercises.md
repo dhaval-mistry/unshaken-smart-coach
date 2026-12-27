@@ -221,8 +221,7 @@ persistence refusal and storage failure. Inspect returned fields,
 safe telemetry, attribution/retention handling and OpenAPI together.
 
 These are future acceptance checks, not results executed by this design task.
-The [owner decision table](workouts.md#owner-decisions-and-approval-checklist)
-records approved D2 and remaining later-work decisions. The owner decision record now approves #21–#29, with actual licensing permission still needed for restricted real-provider data.
+The [database design](../database/design.md#still-open) lists what is still open. The owner decision record now approves #21–#29, with actual licensing permission still needed for restricted real-provider data.
 
 ## Approved delivery boundaries
 

@@ -66,9 +66,8 @@ point integration tests at a personal, existing or shared database. The
 [disposable verification runner](../../backend/scripts/verify_database.py)
 shows how the project creates and tests an isolated PostgreSQL 17 instance.
 
-Read the [database design](../database/design.md) for ownership, history and
-guard details. The application runtime login is separate from the administrative
-login; confirmed Discard uses a separate restricted capability.
+Read the [database design](../database/design.md) for the tables and rules. The
+app uses its own login, separate from the administrator.
 
 ## 3. Trace a workout from plan to history
 
@@ -91,12 +90,12 @@ flowchart LR
    [database operations](../../backend/app/db/workout_sessions.py); repeat
    requests are handled without resetting the recorded rest event.
 3. Finish the workout, or save completed work as a partial workout. Finishing
-   can also request a template update; committed workout history is retained
-   even if that later update needs recovery. A confirmed Discard is separate
+   can also update the template in the same step. If the template changed
+   meanwhile, the workout is still saved. A confirmed Discard is separate
    and applies only to an eligible active draft.
 4. Read history and previous exercise performance through the
    [history routes](../../backend/app/api/workout_history.py) and
-   [history queries](../../backend/app/db/workout_history.py). Snapshots preserve
+   [history queries](../../backend/app/db/workout_history.py). Workouts keep
    the recorded exercise details and original measurement units.
 
 The [workout API contract](../api/workouts.md) and

@@ -37,10 +37,13 @@
 - At `244459f`, PR #77 passed independent review and eight targeted Tester
   checks on disposable PostgreSQL 17 at 0008 with no drift. PRs #74, #76 and
   #77 were merged into main on 2026-12-26.
-- Batch 4 is in PR #78: planned rest (#71) and template delete (#72). Delete now
+- Batch 4 was merged in PR #78: planned rest (#71) and template delete (#72). Delete now
   only hides the template (owner decision, 2026-12-26). No migration is needed.
-- Next: #79 (faster saves, one template link per workout), then #80 (remove
-  undone work from today's workout). See `docs/design/workout-and-templates.md`.
+- #79 simplifies saving: migration `0009_simple_workouts` removes the heavy
+  database rules, duplicate plan copy, update table, background job and Discard
+  login. It is not applied to any existing database; that needs a backup and
+  owner approval. Next: #80 (remove undone work from today's workout).
+  See `docs/design/workout-and-templates.md`.
 
 ## Documentation and onboarding (#57–#59)
 
@@ -436,7 +439,7 @@
 
 - Owner approved the durable optional-template candidate/recovery successor and
   dedicated least-privilege Discard login on 2026-11-28.
-- Canonical design: docs/database/workout-api-recovery.md, linked from workout
+- Replaced on 2026-12-26 by #79. The old design is in Git history, linked from workout
   API and database contracts. Developer may implement this approved scope.
 - Preserve migrations 0001-0005, existing PostgreSQL data and running services.
   Administrator grants/migrations on existing targets require separate rollout

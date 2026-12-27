@@ -2,14 +2,10 @@
 
 import sqlalchemy as sa
 from uuid import uuid5
-import hashlib
-import json
-from decimal import Decimal
 
-from app.db.operations import seal_starting_plan
 from app.db.schema import (body_parts, custom_exercises, exercise_categories, exercises,
-                           session_exercises, session_sets, template_exercises, workout_template_update_candidates,
-                           template_sets, workout_sessions, workout_templates)
+                           session_exercises, session_sets, template_exercises,
+                           template_sets, users, workout_sessions, workout_templates)
 
 
 class WorkoutNotFound(ValueError):
@@ -42,8 +38,13 @@ class ActiveWorkoutExists(WorkoutConflict):
         self.session_id = session_id
 
 
+def lock_user(connection, user_id):
+    """Make one user's saves take turns without delaying anyone else."""
+    connection.execute(sa.select(users.c.id).where(users.c.id == user_id).with_for_update(key_share=True))
+
+
 def active_workout(connection, user_id):
-    """Recover the caller's stored snapshot and current ordered progress."""
+    """Read the caller's active workout and current ordered progress."""
     workout = connection.execute(sa.select(workout_sessions).where(
         workout_sessions.c.user_id == user_id, workout_sessions.c.status == 'in_progress',
     )).mappings().one_or_none()
@@ -62,8 +63,8 @@ def active_workout(connection, user_id):
 
 
 def start_workout(connection, user_id, template_id=None, name=None):
-    """Capture a template or sealed empty ad-hoc plan in one transaction."""
-    connection.exec_driver_sql('SELECT pg_advisory_xact_lock(746231901)')
+    """Copy a template, or start empty, in one transaction."""
+    lock_user(connection, user_id)
     active = connection.execute(sa.select(workout_sessions.c.id).where(
         workout_sessions.c.user_id == user_id, workout_sessions.c.status == 'in_progress',
     )).scalar_one_or_none()
@@ -75,15 +76,13 @@ def start_workout(connection, user_id, template_id=None, name=None):
             workout_templates.c.id == template_id, workout_templates.c.archived_at.is_(None),
             sa.or_(workout_templates.c.template_type == 'sample',
                    workout_templates.c.owner_user_id == user_id),
-        ).with_for_update()).mappings().one_or_none()
+        ).with_for_update(read=True)).mappings().one_or_none()
         if source is None:
             raise WorkoutNotFound()
     session_id = connection.execute(workout_sessions.insert().values(
-        user_id=user_id, source_template_id=template_id, source_template_id_snapshot=template_id,
-        source_template_type_snapshot=source['template_type'] if source else None,
+        user_id=user_id, source_template_id=template_id,
         source_template_version=source['version'] if source else None,
         name_snapshot=source['name'] if source else name, status='in_progress',
-        template_update_status='pending' if source else 'not_applicable',
     ).returning(workout_sessions.c.id)).scalar_one()
     if source:
         entries = connection.execute(sa.select(template_exercises, exercises,
@@ -101,9 +100,8 @@ def start_workout(connection, user_id, template_id=None, name=None):
                 raise WorkoutNotFound()
             source_entry = entry['id']
             captured_id = connection.execute(session_exercises.insert().values(
-                session_id=session_id, exercise_id=exercise_id, exercise_id_snapshot=exercise_id,
-                exercise_source_type_snapshot=entry['source_type'], source_template_exercise_id=source_entry,
-                source_template_exercise_id_snapshot=source_entry, name_snapshot=entry['name'],
+                session_id=session_id, exercise_id=exercise_id,
+                exercise_source_type_snapshot=entry['source_type'], name_snapshot=entry['name'],
                 category_snapshot=entry['category_name'], body_part_snapshot=entry['body_name'],
                 measurement_kind_snapshot=entry['measurement_kind'], position=entry['position'],
             ).returning(session_exercises.c.id)).scalar_one()
@@ -112,22 +110,20 @@ def start_workout(connection, user_id, template_id=None, name=None):
             ).mappings().all()
             for target in targets:
                 connection.execute(session_sets.insert().values(
-                    session_exercise_id=captured_id, source_template_set_id=target['id'],
-                    source_template_set_id_snapshot=target['id'], set_number=target['set_number'],
+                    session_exercise_id=captured_id, set_number=target['set_number'],
                     target_reps_snapshot=target['target_reps'],
                     target_duration_seconds_snapshot=target['target_duration_seconds'],
                     target_distance_meters_snapshot=target['target_distance_meters'],
                     suggested_weight_snapshot=target['suggested_weight'],
                     suggested_weight_unit_snapshot=target['weight_unit'], rest_seconds=target['rest_seconds'],
-                    status='pending', was_in_starting_plan=True,
+                    status='pending',
                 ))
-    seal_starting_plan(connection, session_id)
     return {'id': session_id, 'status': 'in_progress'}
 
 
 def _owned_adhoc(connection, user_id, session_id):
     """Lock the parent's operation boundary before inspecting mutable draft rows."""
-    connection.exec_driver_sql('SELECT pg_advisory_xact_lock(746231901)')
+    lock_user(connection, user_id)
     session = connection.execute(sa.select(workout_sessions).where(
         workout_sessions.c.id == session_id, workout_sessions.c.user_id == user_id,
     ).with_for_update()).mappings().one_or_none()
@@ -135,7 +131,7 @@ def _owned_adhoc(connection, user_id, session_id):
         raise WorkoutNotFound()
     if session['status'] != 'in_progress':
         raise WorkoutAlreadyFinished()
-    if session['source_template_id_snapshot'] is not None:
+    if session['source_template_id'] is not None:
         raise WorkoutConflict()
     return session
 
@@ -157,7 +153,7 @@ def append_exercise(connection, user_id, session_id, exercise_id, position, set_
     if item is None:
         raise WorkoutNotFound()
     entry_id = connection.execute(session_exercises.insert().values(
-        session_id=session_id, exercise_id=exercise_id, exercise_id_snapshot=exercise_id,
+        session_id=session_id, exercise_id=exercise_id,
         exercise_source_type_snapshot=item['source_type'], name_snapshot=item['name'],
         category_snapshot=item['category_name'], body_part_snapshot=item['body_name'],
         measurement_kind_snapshot=item['measurement_kind'], position=position,
@@ -166,7 +162,6 @@ def append_exercise(connection, user_id, session_id, exercise_id, position, set_
     for number in range(1, set_count + 1):
         set_id = connection.execute(session_sets.insert().values(
             session_exercise_id=entry_id, set_number=number, status='pending',
-            was_in_starting_plan=False,
         ).returning(session_sets.c.id)).scalar_one()
         sets.append({'id': set_id, 'set_number': number})
     return {'id': entry_id, 'position': position, 'sets': sets}
@@ -194,7 +189,7 @@ def append_sets(connection, user_id, session_id, entry_id, operation_id, set_cou
     for index in range(set_count):
         connection.execute(session_sets.insert().values(
             id=all_ids[index], session_exercise_id=entry_id, set_number=start + index + 1,
-            status='pending', was_in_starting_plan=False,
+            status='pending',
         ))
         result.append({'id': all_ids[index], 'set_number': start + index + 1})
     return result
@@ -202,7 +197,7 @@ def append_sets(connection, user_id, session_id, entry_id, operation_id, set_cou
 
 def complete_owned_set(connection, user_id, session_id, set_id, actuals):
     """Commit one set event, preserving prior actuals on an identical retry."""
-    connection.exec_driver_sql('SELECT pg_advisory_xact_lock(746231901)')
+    lock_user(connection, user_id)
     row = connection.execute(sa.select(session_sets, session_exercises.c.measurement_kind_snapshot,
         workout_sessions.c.status.label('workout_status')).select_from(
         session_sets.join(session_exercises).join(workout_sessions)).where(
@@ -233,22 +228,26 @@ def complete_owned_set(connection, user_id, session_id, set_id, actuals):
     return {key: saved[key] for key in ('id', 'status', *values, 'completed_at', 'rest_started_at', 'rest_seconds')}
 
 
-def verify_active_owner(connection, user_id, session_id):
-    """Resolve the active owner on the normal writer before privileged discard."""
-    row = connection.execute(sa.select(workout_sessions.c.status).where(
+def discard_workout(connection, user_id, session_id):
+    """Delete the caller's own active workout and everything in it."""
+    lock_user(connection, user_id)
+    status = connection.execute(sa.select(workout_sessions.c.status).where(
         workout_sessions.c.id == session_id, workout_sessions.c.user_id == user_id,
-    )).scalar_one_or_none()
-    if row is None:
+    ).with_for_update()).scalar_one_or_none()
+    if status is None:
         raise WorkoutNotFound()
-    if row != 'in_progress':
+    if status != 'in_progress':
         raise WorkoutAlreadyFinished()
-    return user_id
+    entries = sa.select(session_exercises.c.id).where(session_exercises.c.session_id == session_id)
+    connection.execute(session_sets.delete().where(session_sets.c.session_exercise_id.in_(entries)))
+    connection.execute(session_exercises.delete().where(session_exercises.c.session_id == session_id))
+    connection.execute(workout_sessions.delete().where(workout_sessions.c.id == session_id))
+    return {'id': session_id, 'status': 'discarded'}
 
 
 def save_partial(connection, user_id, session_id):
     """Save completed work and cancel pending sets in one locked transaction."""
-    from app.db.operations import save_cancelled_session
-    connection.exec_driver_sql('SELECT pg_advisory_xact_lock(746231901)')
+    lock_user(connection, user_id)
     row = connection.execute(sa.select(workout_sessions).where(
         workout_sessions.c.id == session_id, workout_sessions.c.user_id == user_id,
     ).with_for_update()).mappings().one_or_none()
@@ -265,43 +264,20 @@ def save_partial(connection, user_id, session_id):
     if row['status'] == 'cancelled':
         return {'id': session_id, 'status': 'cancelled', 'completed_sets': counts['completed'],
                 'cancelled_sets': counts.get('cancelled', 0), 'finished_at': row['finished_at']}
-    saved = save_cancelled_session(connection, session_id, user_id)
+    entries = sa.select(session_exercises.c.id).where(session_exercises.c.session_id == session_id)
+    connection.execute(session_sets.update().where(
+        session_sets.c.session_exercise_id.in_(entries), session_sets.c.status == 'pending',
+    ).values(status='cancelled'))
+    finished_at = connection.execute(workout_sessions.update().where(workout_sessions.c.id == session_id).values(
+        status='cancelled', finished_at=sa.func.clock_timestamp(),
+    ).returning(workout_sessions.c.finished_at)).scalar_one()
     return {'id': session_id, 'status': 'cancelled', 'completed_sets': counts['completed'],
-            'cancelled_sets': counts.get('pending', 0), 'finished_at': saved['finished_at']}
-
-
-def candidate_fingerprint(version, plan):
-    """Create a stable nonsecret comparison of the exact submitted update intent."""
-    payload = json.dumps({'version': version, 'plan': plan}, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
-    if len(payload.encode('utf-8')) > 262144:
-        raise ValueError('Target plan is too large')
-    return hashlib.sha256(payload.encode('utf-8')).digest()
-
-
-def canonical_plan(plan):
-    """Serialize exact decimal quantities in a deterministic three-place form."""
-    values = plan.model_dump(mode='json')
-    for entry, submitted_entry in zip(values['exercises'], plan.exercises, strict=True):
-        for target, submitted_target in zip(entry['sets'], submitted_entry.sets, strict=True):
-            # Before planned rest was configurable, this key never appeared
-            # in persisted candidates or the bytes used to fingerprint them.
-            if 'rest_seconds' not in submitted_target.model_fields_set:
-                del target['rest_seconds']
-            for key in ('target_distance_meters', 'suggested_weight'):
-                if target[key] is not None:
-                    target[key] = format(Decimal(target[key]).quantize(Decimal('0.001')), 'f')
-    return values
+            'cancelled_sets': counts.get('pending', 0), 'finished_at': finished_at}
 
 
 def finish_workout(connection, user_id, session_id, values):
-    """Commit finished history and its immutable update candidate together."""
-    from app.db.workout_templates import validate_plan
-    connection.exec_driver_sql('SELECT pg_advisory_xact_lock(746231901)')
-    workout = connection.execute(sa.select(workout_sessions).where(
-        workout_sessions.c.id == session_id, workout_sessions.c.user_id == user_id,
-    ).with_for_update()).mappings().one_or_none()
-    if workout is None:
-        raise WorkoutNotFound()
+    """Save the finished workout and, if asked, its template together."""
+    from app.db.workout_templates import TemplateConflict, TemplateNotFound, save_template, validate_plan
     if values.mode == 'save_partial':
         if values.update_template or values.target_plan is not None or values.expected_version is not None:
             raise ValueError('Partial update is unsupported')
@@ -310,72 +286,37 @@ def finish_workout(connection, user_id, session_id, values):
         raise ValueError('A complete target plan and version are required')
     if not values.update_template and (values.target_plan is not None or values.expected_version is not None):
         raise ValueError('Unexpected target plan')
-    plan_json = canonical_plan(values.target_plan) if values.target_plan else None
-    fingerprint = candidate_fingerprint(values.expected_version, plan_json) if values.update_template else None
+    lock_user(connection, user_id)
+    workout = connection.execute(sa.select(workout_sessions, workout_templates.c.template_type).outerjoin(
+        workout_templates, workout_templates.c.id == workout_sessions.c.source_template_id).where(
+        workout_sessions.c.id == session_id, workout_sessions.c.user_id == user_id,
+    ).with_for_update(of=workout_sessions)).mappings().one_or_none()
+    if workout is None:
+        raise WorkoutNotFound()
     if workout['status'] == 'completed':
-        if bool(workout['template_update_requested']) != values.update_template:
-            raise WorkoutConflict()
-        if values.update_template:
-            previous = connection.execute(sa.select(workout_template_update_candidates).where(
-                workout_template_update_candidates.c.session_id == session_id)).mappings().one_or_none()
-            if previous is None or previous['request_fingerprint'] != fingerprint:
-                raise WorkoutConflict()
+        # A repeated request reports what was saved the first time.
         return {'id': session_id, 'status': 'completed', 'template_update': workout['template_update_status']}
     if workout['status'] != 'in_progress':
         raise WorkoutAlreadyFinished()
     counts = dict(connection.execute(sa.select(session_sets.c.status, sa.func.count()).select_from(
         session_sets.join(session_exercises)).where(session_exercises.c.session_id == session_id)
         .group_by(session_sets.c.status)).all())
-    if not counts or counts.get('completed', 0) < 1 or any(key != 'completed' for key in counts):
+    if not counts or any(key != 'completed' for key in counts):
         raise UnfinishedSets()
+    outcome = 'declined' if workout['source_template_id'] else 'not_applicable'
     if values.update_template:
-        if (workout['source_template_type_snapshot'] != 'personal' or plan_json is None
-            or values.expected_version != workout['source_template_version']):
+        if workout['template_type'] != 'personal':
             raise WorkoutConflict()
+        # A bad plan is the caller's mistake: report it and leave the workout active.
         validate_plan(connection, user_id, values.target_plan)
-    status = 'pending' if values.update_template else ('declined' if workout['source_template_id_snapshot'] else 'not_applicable')
+        try:
+            save_template(connection, user_id, values.target_plan, workout['source_template_id'],
+                          values.expected_version)
+            outcome = 'applied'
+        except (TemplateConflict, TemplateNotFound):
+            # The template changed or was deleted meanwhile. Keep the workout.
+            outcome = 'conflict'
     connection.execute(workout_sessions.update().where(workout_sessions.c.id == session_id).values(
-        status='completed', finished_at=sa.func.clock_timestamp(),
-        template_update_requested=values.update_template if workout['source_template_id_snapshot'] else None,
-        template_update_status=status,
+        status='completed', finished_at=sa.func.clock_timestamp(), template_update_status=outcome,
     ))
-    if values.update_template:
-        connection.execute(workout_template_update_candidates.insert().values(
-            session_id=session_id, expected_source_version=values.expected_version,
-            target_plan=plan_json, request_fingerprint=fingerprint,
-        ))
-    return {'id': session_id, 'status': 'completed', 'template_update': status}
-
-
-def recover_template_update(connection, session_id, user_id=None):
-    """Apply a persisted update exactly once or record a durable source conflict."""
-    from app.api.workout_templates import Replacement
-    from app.db.workout_templates import TemplateConflict, TemplateInvalid, TemplateNotFound, save_template
-    connection.exec_driver_sql('SELECT pg_advisory_xact_lock(746231901)')
-    query = sa.select(workout_sessions).where(workout_sessions.c.id == session_id)
-    if user_id is not None:
-        query = query.where(workout_sessions.c.user_id == user_id)
-    workout = connection.execute(query.with_for_update()).mappings().one_or_none()
-    if workout is None:
-        raise WorkoutNotFound()
-    if workout['template_update_status'] != 'pending' or workout['status'] != 'completed':
-        return {'id': session_id, 'status': workout['status'], 'template_update': workout['template_update_status']}
-    candidate = connection.execute(sa.select(workout_template_update_candidates).where(
-        workout_template_update_candidates.c.session_id == session_id)).mappings().one()
-    try:
-        plan = Replacement.model_validate(dict(candidate['target_plan'], expected_version=candidate['expected_source_version']))
-        if workout['source_template_id'] is None:
-            raise TemplateNotFound()
-        save_template(connection, workout['user_id'], plan, workout['source_template_id'])
-    except (TemplateConflict, TemplateInvalid, TemplateNotFound):
-        connection.execute(workout_sessions.update().where(workout_sessions.c.id == session_id)
-                           .values(template_update_status='conflict'))
-        outcome = 'conflict'
-    else:
-        connection.execute(workout_sessions.update().where(workout_sessions.c.id == session_id).values(
-            template_update_status='applied', applied_template_id=workout['source_template_id'],
-            applied_template_id_snapshot=workout['source_template_id_snapshot'],
-            template_updated_at=sa.func.clock_timestamp(),
-        ))
-        outcome = 'applied'
     return {'id': session_id, 'status': 'completed', 'template_update': outcome}

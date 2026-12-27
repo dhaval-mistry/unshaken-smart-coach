@@ -81,7 +81,7 @@ The first three migrations in a fresh database plan are:
    guards, cancelled-set consistency, and narrowly authorized active-draft
    discard while preserving terminal history.
 
-Later migrations add authentication, workout recovery and the guard correction;
+`0009_simple_workouts` removes the heavy rules and duplicate data added above;
 the current head and setup steps are in the [fresh-machine guide](fresh-machine.md).
 
 Alembic also owns its separate `alembic_version` tracking table. That is not
@@ -361,33 +361,10 @@ can fail if records reference it, which safely aborts rollback; use fresh
 unreferenced disposable data for the lifecycle test. It is not an existing-data
 migration/recovery strategy, and application-history protection is not a backup.
 
-## Enforcement and current limits
+## Who checks what
 
-The database enforces source subtypes, ownership/lineage, weight pairs, required
-measurements, one active workout, atomic capture, completed-history immutability,
-source detachment, and timestamp chronology with constraints and triggers.
-Capture must insert initial rows and seal its snapshot in one transaction.
-See the [design](../database/design.md) for the JSON contract and deletion rules.
-
-`app.db.operations` supplies three internal primitives: seal capture, complete
-once with a stable server timer, and lock/check a template's captured version
-**before** a future optional-update mapping operation. Source-version comparison
-and mapping must use that transaction primitive; row guards alone cannot infer
-the exact mapping/retry behavior of a future API. Completed history is committed
-before that optional transaction. The workout APIs and template mapping are
-implemented; see [workout APIs](../api/workouts.md).
-
-For this initial foundation, a transaction advisory lock serializes guarded
-writes, and deferred guards inspect the database state at transaction end.
-This favors clear correctness for local development over throughput. It needs
-load testing and equivalent concurrency protections before substantial API
-traffic. Do not remove guards to improve performance without replacement tests.
-A privileged database owner can still alter/disable schema protections;
-these guards are not authentication or a substitute for least-privilege roles.
-
-Package resources/migrations currently run from a repository checkout, not as a
-standalone deployed wheel. Runtime checks were on Windows/Docker Desktop;
-other operating systems were not exercised in this historical verification.
+The app checks each request. The database keeps basic rules, such as valid links
+and one active workout per person. See the [design](../database/design.md).
 
 ## Historical foundation verification evidence
 

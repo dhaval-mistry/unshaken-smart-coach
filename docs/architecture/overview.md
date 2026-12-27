@@ -49,12 +49,9 @@ before a template is saved, and a Cancel choice for an active workout. The
 backend validates a complete template before saving it. A
 confirmed **Discard** deletes only the user's in-progress draft, including
 completed sets, in one database transaction. **Save** retains completed sets
-and marks unfinished sets and exercises cancelled in partial history. The
-database's one-active-workout index and terminal-history protection still
-apply. The [database design](../database/design.md#approved-follow-up-design-timed-bodyweight-template-save-and-cancel)
-and [workout API contract](../api/workouts.md) explain the database rules and
-API behavior. Revision `0003_workout_follow_up` implements the schema and
-guard changes, and the workout APIs implement these actions.
+and marks unfinished sets and exercises cancelled in partial history. See the
+[database design](../database/design.md) and
+[workout API](../api/workouts.md).
 
 ## Local backend container boundary
 

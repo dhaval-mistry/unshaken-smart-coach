@@ -26,8 +26,7 @@ class HistorySummary(BaseModel):
     status: Literal['completed', 'cancelled']
     started_at: datetime
     finished_at: datetime
-    source_template_id_snapshot: UUID | None
-    source_template_type_snapshot: Literal['sample', 'personal'] | None
+    source_template_id: UUID | None
     source_template_version: int | None
 
 
@@ -38,7 +37,7 @@ class HistoryPage(BaseModel):
 
 
 class HistoryDetail(ActiveWorkout):
-    """A retained workout with the original plan and captured progress."""
+    """A retained workout with its exercises and sets."""
     status: Literal['completed', 'cancelled']
     user_id: UUID | None = None
     exercises: list[ActiveExercise]
@@ -56,7 +55,7 @@ class Performance(BaseModel):
     weight_unit: Literal['kg', 'lb'] | None
     rest_started_at: datetime | None
     rest_ended_at: datetime | None
-    exercise_id_snapshot: UUID
+    exercise_id: UUID
     measurement_kind_snapshot: Literal['reps', 'duration', 'duration_distance']
     position: int
     session_id: UUID

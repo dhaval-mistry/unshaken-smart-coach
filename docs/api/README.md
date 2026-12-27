@@ -36,7 +36,7 @@ profile settings remain outside this backlog. Real provider persistence remains 
 | [Authentication](../architecture/authentication.md) | Approved Google login, browser sessions and private-route identity prerequisite (D8) |
 | [Exercises](exercises.md) | Stored/live search, provider selection and retention gates, private custom creation |
 | [Workouts](workouts.md) | Template Save, start, completion, Finish choice, cancellation, history and previous performance |
-| [Database design](../database/design.md) | Physical representation, invariants, migration/rollback, privileged discard boundary and compatibility |
+| [Database design](../database/design.md) | Tables, links and basic rules |
 | [Observability](../architecture/observability.md) | Approved SDK → Alloy → Loki/Mimir/Tempo route, privacy, retention and delivery evidence |
 
 Designs describe user actions, not a CRUD endpoint for every table. Database
@@ -55,14 +55,14 @@ issue status. All acceptance criteria must be verified in the implementation PR.
 | [#15](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/15) real API signals | [Logs, metrics and traces](foundation.md#logs-metrics-and-traces) | Instrument real reads; no application-table writes/new stack |
 | [#21](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/21) search/select provider exercise | [Search and provider selection](exercises.md#search-and-provider-selection) | Reads, plus conditional provider-catalog writes; auth and provider terms gate |
 | [#22](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/22) custom exercise | [Create a private custom exercise](exercises.md#create-a-private-custom-exercise) | Existing exercise/custom rows using #30 effective-kind field; auth gate |
-| [#23](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/23) template Save/edit | [Save a complete template](workouts.md#save-a-complete-template) | Existing template rows; #30 completeness guard and auth |
-| [#24](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/24) template start | [Start a workout](workouts.md#start-a-workout) | Existing session/snapshot children; #30 and auth |
-| [#25](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/25) complete set/rest | [Complete a set once](workouts.md#complete-a-set-once) | Existing actual/event fields; #30 kind guards and auth |
-| [#26](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/26) Finish/optional update | [Finish and optional template update](workouts.md#finish-and-optional-template-update) | Existing finish, choice and template update fields |
-| [#27](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/27) Save/Discard cancel | [Cancel with Save or Discard](workouts.md#cancel-with-save-or-discard) | Existing rows with #30 cancelled-set/scoped-discard changes; decisions D4/D5 |
-| [#28](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/28) retained history | [Read saved history](workouts.md#read-saved-history) | Read-only stored snapshots/actuals; history-producing flows first |
+| [#23](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/23) template Save/edit | [Save a complete template](workouts.md#save-a-complete-template) | Template rows and auth |
+| [#24](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/24) template start | [Start a workout](workouts.md#start-a-workout) | Workout rows and auth |
+| [#25](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/25) complete set/rest | [Complete a set once](workouts.md#complete-a-set-once) | Set results and auth |
+| [#26](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/26) Finish/optional update | [Finish and optional template update](workouts.md#finish-and-optional-template-update) | Workout and template saved together |
+| [#27](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/27) Save/Discard cancel | [Cancel with Save or Discard](workouts.md#cancel-with-save-or-discard) | Workout rows; decisions D4/D5 |
+| [#28](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/28) retained history | [Read saved history](workouts.md#read-saved-history) | Read-only |
 | [#29](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/29) prior performance | [Read previous performance](workouts.md#read-previous-performance) | Read-only cross-workout original identity; result semantics D6 |
-| [#30](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/30) schema follow-up | [Migration contract](../database/design.md#issue-30-migration-contract-for-review) | Sole owner of the new schema/guard migration; not API/auth/UI implementation |
+| [#30](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/30) schema follow-up | [Database design](../database/design.md) | Sole owner of the new schema/guard migration; not API/auth/UI implementation |
 
 ## Approved decisions retained
 
@@ -95,12 +95,8 @@ issue status. All acceptance criteria must be verified in the implementation PR.
 - Confirmed active-draft Discard removes even completed draft work; Cancel → Save
   retains completed work and cancels pending sets. No automatic template update
   is added to partial Save.
-- D1: Discard uses one narrowly scoped trusted database capability. PUBLIC and
-  ordinary writers cannot invoke or spoof it; it deletes only an explicitly
-  confirmed, owner-matched `in_progress` draft and never retained history.
-- D2: changing an exercise's effective kind is rejected while any saved live
-  template references it. References must first be explicitly removed/replaced;
-  no targets or historical workout measurements are converted or rewritten.
+- Discard deletes only your own active workout, after a clear confirmation
+  (simplified in #79; no special database login).
 
 ## Epic 1 review and implementation order
 
