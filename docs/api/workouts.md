@@ -100,6 +100,8 @@ flowchart LR
 | Add exercise (no template) | `POST /api/v1/workout-sessions/{session_id}/exercises` | `201` |
 | Add sets (no template) | `POST /api/v1/workout-sessions/{session_id}/exercises/{entry_id}/sets` | `201` |
 | Log a set | `POST /api/v1/workout-sessions/{session_id}/sets/{set_id}/complete` | `200` |
+| Remove an undone set | `DELETE /api/v1/workout-sessions/{session_id}/sets/{set_id}` | `204` |
+| Remove an undone exercise | `DELETE /api/v1/workout-sessions/{session_id}/exercises/{entry_id}` | `204` |
 | Finish | `POST /api/v1/workout-sessions/{session_id}/finish` | `200` |
 | Save partly done, or discard | `POST /api/v1/workout-sessions/{session_id}/cancel` | `200` |
 | List history | `GET /api/v1/workout-history` | `200` |
@@ -141,6 +143,14 @@ Send `{"template_id":"..."}` or `{"name":"My workout"}`, not both.
 - Results must fit the exercise kind. Weight is optional.
 - The rest timer starts once. Sending the same result again returns the saved one.
 - A different result returns `409 set_already_completed`.
+
+## Remove what you won't do
+
+- Works on your active workout only. The template does not change.
+- Removing an exercise's last set removes the exercise.
+- Logged sets stay: `409 set_already_completed`. An exercise with a logged set
+  can't be removed whole; remove its undone sets instead.
+- If nothing is left, add an exercise (no template) or discard the workout.
 
 ## Finish and optional template update
 

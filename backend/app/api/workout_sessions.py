@@ -338,6 +338,24 @@ async def complete(request: Request, session_id: UUID, set_id: UUID, values: Act
     return await _write(request, lambda c, user: complete_owned_set(c, user, session_id, set_id, values))
 
 
+@router.delete('/{session_id}/exercises/{entry_id}', status_code=204, response_class=Response, responses=ERROR_RESPONSES)
+@instrument_workout('workout.exercise.remove')
+async def remove_exercise(request: Request, session_id: UUID, entry_id: UUID):
+    """Remove an exercise the caller has not started from today's workout."""
+    from app.db.workout_sessions import remove_undone
+    failed = await _write(request, lambda c, user: remove_undone(c, user, session_id, entry_id=entry_id))
+    return failed or Response(status_code=204)
+
+
+@router.delete('/{session_id}/sets/{set_id}', status_code=204, response_class=Response, responses=ERROR_RESPONSES)
+@instrument_workout('workout.set.remove')
+async def remove_set(request: Request, session_id: UUID, set_id: UUID):
+    """Remove a set the caller has not done; an exercise's last set removes the exercise."""
+    from app.db.workout_sessions import remove_undone
+    failed = await _write(request, lambda c, user: remove_undone(c, user, session_id, set_id=set_id))
+    return failed or Response(status_code=204)
+
+
 @router.post('/{session_id}/cancel', responses={**ERROR_RESPONSES, 200: {'model': SavedPartial | DiscardedWorkout}})
 @instrument_workout('workout.cancel')
 async def cancel(request: Request, session_id: UUID, values: CancelWorkout):

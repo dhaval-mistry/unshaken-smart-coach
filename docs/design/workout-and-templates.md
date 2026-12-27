@@ -30,8 +30,15 @@ flowchart LR
 - Finish saves the workout and, if you ask, the template together. If the template can't be updated, the workout is still saved.
 - Discard deletes your own active workout.
 
-## Coming next
+## Not doing everything today?
 
-- **[#80](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/80):** remove exercises or sets you haven't done, then complete the workout. History never shows "Skipped".
+```mermaid
+flowchart LR
+    A[Today: upper + lower] --> B[Do upper]
+    B --> C[Remove lower]
+    C --> D[Workout completed]
+```
+
+Remove any exercise or set you haven't done, then finish. History shows only what you did, and never "Skipped".
 
 Approved by the owner on 2026-12-26.

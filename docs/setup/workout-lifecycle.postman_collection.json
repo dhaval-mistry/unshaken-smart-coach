@@ -633,7 +633,7 @@
                  {
                      "request":  {
                                      "body":  {
-                                                  "raw":  "{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"set_count\":2}",
+                                                  "raw":  "{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"set_count\":3}",
                                                   "options":  {
                                                                   "raw":  {
                                                                               "language":  "json"
@@ -675,7 +675,7 @@
                                    {
                                        "script":  {
                                                       "exec":  [
-                                                                   "if(pm.response.code===201) pm.collectionVariables.set(\u0027set_id\u0027,pm.response.json().sets[0].id);"
+                                                                   "if(pm.response.code===201) { pm.collectionVariables.set(\u0027set_id\u0027,pm.response.json().sets[0].id); pm.collectionVariables.set(\u0027undone_set_id\u0027,pm.response.json().sets[2].id); }"
                                                                ],
                                                       "type":  "text/javascript"
                                                   },
@@ -726,6 +726,26 @@
                                                     }
                                                 ]
                                  }
+                 },
+                 {
+                     "name": "Remove undone set",
+                     "request": {
+                         "method": "DELETE",
+                         "url": "{{base_url}}/api/v1/workout-sessions/{{session_id}}/sets/{{undone_set_id}}",
+                         "header": [
+                             {"key": "Origin", "value": "{{base_url}}"},
+                             {"key": "X-CSRF-Token", "value": "{{csrf_token}}"}
+                         ]
+                     },
+                     "event": [
+                         {
+                             "listen": "test",
+                             "script": {
+                                 "type": "text/javascript",
+                                 "exec": ["pm.test('undone set removed', () => pm.response.to.have.status(204));"]
+                             }
+                         }
+                     ]
                  },
                  {
                      "name":  "Save partial",
