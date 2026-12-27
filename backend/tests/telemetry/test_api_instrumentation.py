@@ -70,8 +70,9 @@ lookups._get_database_resources = lambda _app: MockLookupResources()
 main.initialize = lambda **_: False
 main.shutdown = lambda: True
 with TestClient(main.app) as client:
-    success = client.get("/api/v1/exercise-categories", headers={"X-Request-ID": "caller-value"})
-    failure = client.get("/api/v1/body-parts")
+    success = client.get("/api/v1/exercise-categories", headers={
+        "X-Request-ID": "caller-value", "traceparent": f"00-{'a' * 32}-{'b' * 16}-01", "tracestate": "x=caller-value"})
+    failure = client.get("/api/v1/body-parts", headers={"traceparent": f"00-{'c' * 32}-{'d' * 16}-00"})
     invalid = client.get("/api/v1/body-parts", params={"note": "synthetic-private-input"})
     probes = [client.get("/health/live") for _ in range(3)]
 
@@ -111,6 +112,12 @@ assert len(http_spans) == 3, [
 assert len(db_spans) == 2  # Invalid input is rejected before the mocked read.
 assert len(spans) == 5  # Native FastAPI spans and health-poll spans are disabled.
 by_request = {span.attributes["request.id"]: span for span in http_spans}
+# The app's trace continues in the API. An unsampled header cannot hide a request.
+joined = by_request[success.headers["x-request-id"]]
+assert format(joined.context.trace_id, "032x") == "a" * 32
+assert format(joined.parent.span_id, "016x") == "b" * 16
+assert by_request[failure.headers["x-request-id"]].parent is None
+assert format(by_request[failure.headers["x-request-id"]].context.trace_id, "032x") != "c" * 32
 for record in logs:
     parent = by_request[record.attributes["request_id"]]
     assert record.trace_id == parent.context.trace_id

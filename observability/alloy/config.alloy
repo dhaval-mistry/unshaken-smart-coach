@@ -1,3 +1,6 @@
+// Shared by local Grafana and Grafana Cloud. Where the signals go is decided by
+// the second file in this folder: export.local.alloy or export.cloud.alloy.
+
 // Receive only application OTLP. Docker logs are deliberately not collected.
 otelcol.receiver.otlp "applications" {
   http { endpoint = "0.0.0.0:4318" }
@@ -43,44 +46,86 @@ otelcol.processor.attributes "redact" {
     traces = [otelcol.processor.batch.signals.input]
   }
 }
-otelcol.processor.batch "signals" {
-  timeout = "5s"
-  send_batch_size = 512
+
+// The web app sends here through Caddy. Anyone can post to it, so keep only the
+// fields we know and set the service name ourselves.
+otelcol.receiver.otlp "browser" {
+  http {
+    endpoint = "0.0.0.0:4319"
+    max_request_body_size = "256KiB"
+  }
   output {
-    logs = [otelcol.exporter.otlphttp.loki.input]
-    metrics = [otelcol.exporter.prometheus.mimir.input]
-    traces = [otelcol.exporter.otlphttp.tempo.input]
+    logs = [otelcol.processor.transform.browser.input]
+    traces = [otelcol.processor.transform.browser.input]
   }
 }
-
-// Loki's base path is /otlp; the exporter adds /v1/logs.
-otelcol.exporter.otlphttp "loki" {
-  client { endpoint = "http://loki:3100/otlp" }
-  sending_queue { queue_size = 128 }
-  retry_on_failure { max_elapsed_time = "2m" }
+otelcol.processor.transform "browser" {
+  error_mode = "ignore"
+  trace_statements {
+    context = "resource"
+    statements = [
+      `keep_keys(attributes, [])`,
+      `set(attributes["service.name"], "unshaken-app")`,
+    ]
+  }
+  trace_statements {
+    context = "span"
+    statements = [
+      `keep_keys(attributes, ["http.route", "http.request.method", "http.response.status_code", "app.screen", "request.id"])`,
+      `set(attributes["http.route"], "other") where attributes["http.route"] == nil or not IsMatch(attributes["http.route"], "^/[a-z/{}-]{0,80}$")`,
+      `set(attributes["app.screen"], "other") where attributes["app.screen"] == nil or not IsMatch(attributes["app.screen"], "^/[a-z/{}-]{0,80}$")`,
+      `set(attributes["http.request.method"], "OTHER") where attributes["http.request.method"] == nil or not IsMatch(attributes["http.request.method"], "^(GET|POST|PUT|PATCH|DELETE)$")`,
+      `set(attributes["http.response.status_code"], 0) where attributes["http.response.status_code"] == nil or not IsInt(attributes["http.response.status_code"]) or attributes["http.response.status_code"] < 0 or attributes["http.response.status_code"] > 599`,
+      `delete_key(attributes, "request.id") where attributes["request.id"] != nil and not IsMatch(attributes["request.id"], "^[0-9a-f-]{36}$")`,
+      `set(name, Concat([attributes["http.request.method"], attributes["http.route"]], " "))`,
+      `set(status.message, "")`,
+    ]
+  }
+  log_statements {
+    context = "resource"
+    statements = [
+      `keep_keys(attributes, [])`,
+      `set(attributes["service.name"], "unshaken-app")`,
+    ]
+  }
+  log_statements {
+    context = "log"
+    statements = [
+      `keep_keys(attributes, ["http.route", "http.request.method", "http.response.status_code", "app.screen", "request.id", "error.type", "code.location"])`,
+      `truncate_all(attributes, 100)`,
+      `set(body, "other") where not IsString(body) or not IsMatch(body, "^app\\.(started|error|request\\.failed)$")`,
+    ]
+  }
+  output {
+    logs = [otelcol.processor.memory_limiter.guard.input]
+    traces = [
+      otelcol.processor.memory_limiter.guard.input,
+      otelcol.connector.spanmetrics.browser.input,
+    ]
+  }
 }
-otelcol.exporter.otlphttp "tempo" {
-  client { endpoint = "http://tempo:4318" }
-  sending_queue { queue_size = 128 }
-  retry_on_failure { max_elapsed_time = "2m" }
-}
-// Conversion keeps one metrics ingestion path; there is no Prometheus server.
-otelcol.exporter.prometheus "mimir" {
-  forward_to = [prometheus.remote_write.mimir.receiver]
-}
-prometheus.remote_write "mimir" {
-  endpoint {
-    url = "http://mimir:9009/api/v1/push"
-    queue_config {
-      capacity = 2000
-      max_shards = 4
-      max_samples_per_send = 500
-      sample_age_limit = "1h"
+// Count the app's requests here. Browsers that each sent their own counters
+// would overwrite each other's numbers.
+otelcol.connector.spanmetrics "browser" {
+  namespace = "unshaken.app"
+  exclude_dimensions = ["span.name", "span.kind"]
+  metrics_flush_interval = "15s"
+  dimension {
+    name = "http.route"
+  }
+  dimension {
+    name = "http.request.method"
+  }
+  dimension {
+    name = "http.response.status_code"
+  }
+  histogram {
+    unit = "s"
+    explicit {
+      buckets = ["50ms", "100ms", "250ms", "500ms", "1s", "2.5s", "5s", "10s"]
     }
   }
-  wal {
-    truncate_frequency = "1h"
-    min_keepalive_time = "5m"
-    max_keepalive_time = "1h"
+  output {
+    metrics = [otelcol.processor.memory_limiter.guard.input]
   }
 }

@@ -254,7 +254,9 @@ port overrides, and measured resource limits belong in the implementation PR.
 | `docs/architecture/observability.md` | This maintained design and approval record |
 | `docs/setup/observability.md` | Planned setup, later replaced by verified commands |
 | `compose.yaml` | Optional service wiring; existing PostgreSQL preserved |
-| `observability/alloy/config.alloy` | Receivers, processors, signal routing |
+| `observability/alloy/config.alloy` | Receivers and processors, shared |
+| `observability/alloy/export.local.alloy` | Sends to the local stores |
+| `observability/alloy/export.cloud.alloy` | Sends to Grafana Cloud |
 | `observability/mimir/mimir.yaml` | Local metrics storage, ingestion, retention |
 | `observability/loki/loki.yaml` | Native OTLP logs and retention |
 | `observability/tempo/tempo.yaml` | Trace ingestion, local storage, retention |

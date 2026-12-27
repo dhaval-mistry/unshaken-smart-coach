@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { expect, test, vi } from 'vitest'
 import { App } from './App'
+import { ErrorBoundary } from './components/ErrorBoundary'
 
 type Reply = { status: number; body?: unknown } | 'offline'
 const NO: Reply = { status: 401, body: { error: { code: 'unauthorized', request_id: 'r1' } } }
@@ -105,3 +106,10 @@ test.each<[string, Reply, string]>([
     expect(await screen.findByRole('heading', { name: 'Workouts' })).toBeTruthy()
   },
 )
+
+test('a broken screen shows a message, not a blank page', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const Broken = () => { throw new Error('broken') }
+  render(<ErrorBoundary><Broken /></ErrorBoundary>)
+  expect(screen.getByRole('heading', { name: 'Something went wrong' })).toBeTruthy()
+})

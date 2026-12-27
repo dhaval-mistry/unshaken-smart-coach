@@ -1,4 +1,5 @@
 /** The one place that talks to our API. */
+import { startRequest } from '../telemetry'
 
 export class ApiError extends Error {
   /** `status` is 0 when the API could not be reached. */
@@ -14,7 +15,8 @@ type Options = {
 }
 
 export async function api<T>(path: string, { method = 'GET', body, csrfToken }: Options = {}): Promise<T> {
-  const headers: Record<string, string> = {}
+  const request = startRequest(method, path)
+  const headers = { ...request.headers }
   if (csrfToken) headers['X-CSRF-Token'] = csrfToken
   if (body !== undefined) headers['Content-Type'] = 'application/json'
 
@@ -27,8 +29,10 @@ export async function api<T>(path: string, { method = 'GET', body, csrfToken }: 
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
+    request.end(0)
     throw new ApiError(0, 'unreachable')
   }
+  request.end(response.status, response.headers.get('X-Request-ID') ?? undefined)
   if (!response.ok) {
     const problem = await response.json().catch(() => null)
     throw new ApiError(response.status, problem?.error?.code ?? 'unknown', problem?.error?.request_id)

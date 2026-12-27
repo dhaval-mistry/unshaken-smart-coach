@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from .logging import HTTP_ROUTES, OPERATIONS, safe_request_id
 
 
@@ -31,14 +32,26 @@ def operation_span(operation: str):
             raise
 
 
+def _caller_context(traceparent: str | None):
+    """Join the app's trace, or start a new one if the header is missing or odd.
+
+    Only the trace and span IDs are read. A caller cannot turn tracing off for
+    its own request, so an unsampled header is ignored.
+    """
+    context = TraceContextTextMapPropagator().extract({"traceparent": traceparent or ""})
+    caller = trace.get_current_span(context).get_span_context()
+    return context if caller.is_valid and caller.trace_flags.sampled else None
+
+
 @contextmanager
-def http_request_span(route: str, method: str, request_id: str):
+def http_request_span(route: str, method: str, request_id: str, traceparent: str | None = None):
     """Trace one public lookup with only canonical route and safe correlation data."""
     safe_route = route if route in HTTP_ROUTES else "other"
     safe_method = method if method in {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} else "OTHER"
     tracer = trace.get_tracer("unshaken.telemetry")
     with tracer.start_as_current_span(
         f"HTTP {safe_method} {safe_route}",
+        context=_caller_context(traceparent),
         record_exception=False,
         set_status_on_exception=False,
     ) as span:
