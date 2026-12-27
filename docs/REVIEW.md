@@ -80,4 +80,4 @@ tokens, connection strings or screenshots containing them.
   [rollout record](setup/migration-0008-rollout.md). Other existing databases
   still require their own target-specific approval before migration.
 - The optional startup helper has been evaluated but not implemented; the
-  documented manual commands are the current approach. Frontend work is paused.
+  documented manual commands are the current approach.

@@ -215,7 +215,7 @@ def verify():
             if match is None:
                 raise RuntimeError("The disposable database plan did not return a confirmation token")
             run("exec", "-T", "backend", "unshaken-db", "upgrade", "--approve-target", match[1])
-            run("up", "-d", "--no-deps", "caddy")
+            run("up", "-d", "--no-deps", "--build", "caddy")
             peer_kind = check_published_https(run, database)
         finally:
             cleanup(run, project)

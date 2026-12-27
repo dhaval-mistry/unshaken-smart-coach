@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { expect, test, vi } from 'vitest'
@@ -80,11 +80,27 @@ test('sign out returns to the first screen, and a failure keeps me signed in', a
   expect(sent(fetch, '/logout')[0]!.headers).toMatchObject({ 'X-CSRF-Token': 'session-proof' })
 })
 
-test.each<[string, Reply]>([['no connection', 'offline'], ['an API problem', { status: 503, body: {} }]])(
+test('sign out works after signing in again in another tab', async () => {
+  const fetch = open('/profile', {
+    'GET /onboarding': [NO],
+    'GET /session': [SESSION, { status: 200, body: { display_name: 'Jamie', preferred_weight_unit: 'lb', csrf_token: 'newer-proof' } }],
+    'POST /logout': [{ status: 403, body: {} }, OK],
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+  await waitFor(() => expect(sent(fetch, '/session')).toHaveLength(2))
+  await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+  expect(await screen.findByRole('link', { name: 'Continue with Google' })).toBeTruthy()
+  expect(sent(fetch, '/logout')[1]!.headers).toMatchObject({ 'X-CSRF-Token': 'newer-proof' })
+})
+
+test.each<[string, Reply, string]>([
+  ['no connection', 'offline', "Can't connect"],
+  ['an API problem', { status: 503, body: {} }, 'Something went wrong'],
+])(
   '%s offers a retry, not a sign-in',
-  async (_, problem) => {
+  async (_, problem, title) => {
     open('/', { 'GET /onboarding': [NO], 'GET /session': [problem, SESSION] })
-    expect(await screen.findByRole('heading', { name: "Can't connect" })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: title })).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: 'Workouts' })).toBeTruthy()
   },

@@ -2,7 +2,11 @@ import { useState } from 'react'
 import { ApiError } from '../api/client'
 import { signOut, type Session } from '../api/session'
 
-export function Profile({ session, onSignedOut }: { session: Session; onSignedOut: () => void }) {
+export function Profile({ session, onSignedOut, onStale }: {
+  session: Session
+  onSignedOut: () => void
+  onStale: () => void
+}) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
 
@@ -14,8 +18,10 @@ export function Profile({ session, onSignedOut }: { session: Session; onSignedOu
       onSignedOut()
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) return onSignedOut()
-      setProblem("You're still signed in. Please try again.")
+      // Signing in again in another tab replaces the session this page knows.
       setBusy(false)
+      if (error instanceof ApiError && error.status === 403) return onStale()
+      setProblem("You're still signed in. Please try again.")
     }
   }
 

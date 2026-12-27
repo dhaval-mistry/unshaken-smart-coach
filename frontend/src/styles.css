@@ -17,7 +17,7 @@ h1 { font-size: 30px; line-height: 36px; letter-spacing: -0.02em; }
 a { color: var(--blue); text-decoration: none; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
-:focus-visible { outline: 3px solid #9dbbff; outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 
 .logo { display: block; color: var(--blue); }
 .muted { color: var(--muted); }

@@ -19,6 +19,11 @@ Implementation, review, tests and merge remain separate workflow steps.
 
 ## Local provider direction
 
+**Update, 2026-12-26:** the owner chose the ExerciseDB one-time pack. Its
+[license](https://exercisedb.io/terms) allows storing names, steps and GIFs inside
+the app, so #87 will import the pack. The pack's files never go into Git. The
+rules below still apply to the live API.
+
 The owner confirms on-demand ExerciseDB search and selection using the existing
 replaceable adapter. Synthetic or explicitly permitted data may be selected and
 stored locally using only provider ID and name plus application-owned fields.

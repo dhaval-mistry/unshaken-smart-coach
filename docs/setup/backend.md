@@ -402,7 +402,7 @@ References: [SQLAlchemy constraints](https://docs.sqlalchemy.org/en/20/core/cons
 
 ### Local browser authentication
 
-The opt-in Compose overlay serves a small verification page and the Google
+The opt-in Compose overlay serves the React app and the Google
 authentication routes at `https://localhost:8443`. It publishes HTTPS only
 on host loopback. FastAPI listens on loopback inside the shared network
 namespace and accepts forwarded addresses only from its Caddy peer.

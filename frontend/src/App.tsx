@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { ApiError } from './api/client'
 import { readSignInState, type SignInState } from './api/session'
 import { Layout } from './components/Layout'
 import { Empty } from './pages/Empty'
@@ -7,7 +8,7 @@ import { Profile } from './pages/Profile'
 import { SignIn } from './pages/SignIn'
 import { Welcome } from './pages/Welcome'
 
-type State = SignInState | { step: 'loading' } | { step: 'offline' }
+type State = SignInState | { step: 'loading' } | { step: 'problem'; unreachable: boolean }
 
 export function App() {
   const [state, setState] = useState<State>({ step: 'loading' })
@@ -16,17 +17,22 @@ export function App() {
 
   const load = useCallback(async () => {
     setState({ step: 'loading' })
-    setState(await readSignInState().catch(() => ({ step: 'offline' as const })))
+    setState(await readSignInState().catch((error: unknown) => ({
+      step: 'problem' as const,
+      unreachable: error instanceof ApiError && error.status === 0,
+    })))
   }, [])
   useEffect(() => { void load() }, [load])
 
   if (state.step === 'loading') return <main className="gate"><p role="status" className="muted">Loading…</p></main>
-  if (state.step === 'offline') {
+  if (state.step === 'problem') {
     return (
       <main className="gate">
         <div className="stack">
-          <h1>Can't connect</h1>
-          <p className="muted">Check your internet, then try again.</p>
+          <h1>{state.unreachable ? "Can't connect" : 'Something went wrong'}</h1>
+          <p className="muted">
+            {state.unreachable ? 'Check your internet, then try again.' : "It's our side, not yours. Please try again soon."}
+          </p>
           <button className="button primary" onClick={load}>Try again</button>
         </div>
       </main>
@@ -54,7 +60,7 @@ export function App() {
         <Route index element={<Empty title="Workouts" note="Your templates will show here." />} />
         <Route path="exercises" element={<Empty title="Exercises" note="Your exercises will show here." />} />
         <Route path="history" element={<Empty title="History" note="Your past workouts will show here." />} />
-        <Route path="profile" element={<Profile session={state.session} onSignedOut={signedOut} />} />
+        <Route path="profile" element={<Profile session={state.session} onSignedOut={signedOut} onStale={load} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

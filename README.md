@@ -11,7 +11,9 @@ A collaborative learning project building a fitness coaching application. Contri
 
 ExerciseDB search is on demand. Storing real provider references remains disabled until the subscription permits the required retention; custom exercises and synthetic provider data support local testing. See the [approved provider direction](docs/architecture/api-delivery-decisions.md#local-provider-direction).
 
-**Future work:** a frontend, AI workout coaching, nutrition features, Apple sign-in and cloud deployment. The backend APIs are available for local development; this does not mean those future features are complete.
+- **App screens:** sign-in and menu. Other screens are being built; see the [frontend guide](docs/frontend/README.md).
+
+**Future work:** AI workout coaching, nutrition features, Apple sign-in and cloud deployment. The backend APIs are available for local development; this does not mean those future features are complete.
 
 ## How the local system fits together
 
