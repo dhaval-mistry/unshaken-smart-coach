@@ -8,7 +8,7 @@ export class ApiError extends Error {
   }
 }
 
-type Options = {
+export type Options = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
   csrfToken?: string

@@ -1,0 +1,189 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, test } from 'vitest'
+import type { Target } from '../api/templates'
+import { NO, open, sent, SESSION, SIGNED_IN, type Reply } from '../test/open'
+import { setWidth } from '../test/setup'
+
+const LIST = 'GET /workout-templates?limit=100'
+const FIND = 'GET /exercises?limit=50'
+const ok = (body: unknown, status = 200): Reply => ({ status, body })
+const set = { set_number: 1, target_reps: 12, target_duration_seconds: null, target_distance_meters: null, suggested_weight: '30.000', weight_unit: 'lb', rest_seconds: 120 }
+const LEGS = { id: 't1', name: 'Leg Day', version: 3, exercise_count: 1, template_type: 'personal' }
+const PUSH = { ...LEGS, id: 't2', name: 'Push Day', exercise_count: 2 }
+const DETAIL = { ...LEGS, exercises: [{ exercise_id: 'e1', name: 'Squat', measurement_kind: 'reps', position: 1, sets: [set] }] }
+const PLANK = { id: 'e2', name: 'Plank', body_part_id: 6, measurement_kind: 'duration', source_type: 'custom' }
+const PARTS = { 'GET /body-parts': [ok({ items: [{ id: 1, name: 'None' }, { id: 6, name: 'Core' }] })] }
+const SAVED = { id: 't1', version: 4, exercise_count: 1 }
+const legs = (...more: Reply[]) => ({ ...SIGNED_IN, [LIST]: [ok({ items: [LEGS], next_cursor: null })], 'GET /workout-templates/t1': [ok(DETAIL), ...more] })
+
+const button = (name: string | RegExp) => screen.findByRole('button', { name })
+const click = async (name: string | RegExp) => userEvent.click(await button(name))
+async function type(label: string, text: string) {
+  const input = await screen.findByLabelText(label)
+  await userEvent.clear(input)
+  if (text) await userEvent.type(input, text)
+}
+const body = (options: RequestInit | undefined) => JSON.parse(options!.body as string)
+
+test('the list shows every page of templates, and one opens', async () => {
+  open('/', {
+    ...legs(),
+    [LIST]: [ok({ items: [LEGS], next_cursor: 'a+b' })],
+    'GET /workout-templates?limit=100&cursor=a%2Bb': [ok({ items: [PUSH], next_cursor: null })],
+  })
+  expect(await screen.findByRole('link', { name: /Push Day\s*2 exercises/ })).toBeTruthy()
+  await userEvent.click(screen.getByRole('link', { name: /Leg Day\s*1 exercise$/ }))
+  expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
+  expect(screen.getByText('1 set of 12 reps, 30 lb')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: /Push Day/ })).toBeNull()
+})
+
+test('a wide screen shows the first template beside the list', async () => {
+  setWidth('wide')
+  open('/', legs())
+  expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: /Leg Day/ }).getAttribute('aria-current')).toBe('true')
+})
+
+test('a first template: make an exercise, fill the sets, save', async () => {
+  const fetch = open('/', {
+    ...legs(), ...PARTS, [LIST]: [ok({ items: [], next_cursor: null })],
+    [FIND]: [ok({ items: [], next_cursor: null })],
+    'GET /exercise-categories': [ok({ items: [{ id: 1, name: 'Barbell' }, { id: 4, name: 'Bodyweight' }] })],
+    'POST /exercises': [ok(PLANK, 201)],
+    'POST /workout-templates': [ok(SAVED, 201)],
+  })
+  await userEvent.click(await screen.findByRole('link', { name: 'New template' }))
+  await type('Template name', 'Core')
+  await click('Add exercises')
+  await click('New exercise')
+  await type('Name', ' Plank ')
+  await userEvent.selectOptions(screen.getByLabelText('Type'), 'Barbell')
+  expect(screen.queryByLabelText('Time')).toBeNull()
+  await userEvent.selectOptions(screen.getByLabelText('Type'), 'Bodyweight')
+  await userEvent.click(screen.getByLabelText('Time'))
+  await click('Save exercise')
+  expect(screen.getByRole('alert').textContent).toBe('Please choose a body part.')
+  await userEvent.selectOptions(screen.getByLabelText('Body part'), 'Core')
+  await click('Save exercise')
+  expect((await button(/Plank.*Core, yours/)).getAttribute('aria-pressed')).toBe('true')
+  await click('Add 1 exercise')
+
+  await click('Save')
+  expect(screen.getByRole('alert').textContent).toBe('Plank: add a time to set 1.')
+  await type('Set 1 seconds', '45')
+  await click('Add set')
+  await type('Set 2 seconds', '30')
+  await userEvent.selectOptions(screen.getByLabelText('Rest'), '1:00')
+  await click('Save')
+  expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
+
+  expect(body(sent(fetch, '/exercises', 'POST')[0])).toEqual({ name: 'Plank', category_id: 4, body_part_id: 6, measurement_kind: 'duration' })
+  const plan = body(sent(fetch, '/workout-templates', 'POST')[0])
+  expect(plan).toMatchObject({ name: 'Core', exercises: [{ exercise_id: 'e2', position: 1 }] })
+  expect(plan.exercises[0].sets.map((one: Target) => [one.set_number, one.target_duration_seconds, one.rest_seconds]))
+    .toEqual([[1, 45, 60], [2, 30, 60]])
+})
+
+test('editing: search, add, move, remove and save with the version', async () => {
+  const fetch = open('/templates/t1/edit', {
+    ...legs(), ...PARTS, [FIND]: [ok({ items: [], next_cursor: null })],
+    [`${FIND}&q=pla`]: [ok({ items: [PLANK], next_cursor: 'c2' })],
+    [`${FIND}&q=pla&cursor=c2`]: ['offline', ok({ items: [{ ...PLANK, id: 'e3', name: 'Plank Up' }], next_cursor: null })],
+    'PUT /workout-templates/t1': [ok(SAVED)],
+  })
+  await click('Add exercises')
+  await userEvent.type(await screen.findByLabelText('Search exercises'), 'pla')
+  await click('Show more')
+  expect((await screen.findByRole('alert')).textContent).toContain("Can't connect")
+  await click('Show more')
+  await click(/Plank Up/)
+  await click(/^Plank\s*Core/)
+  await click('Add 2 exercises')
+  await type('Set 1 minutes', '1')
+  await click('Move up')
+  await click(/^Plank\s*1 set/)
+  await click('Remove exercise')
+  await click('Save')
+  expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
+  const [put] = sent(fetch, '/workout-templates/t1', 'PUT')
+  expect(put!.headers).toMatchObject({ 'X-CSRF-Token': 'session-proof' })
+  expect(body(put)).toMatchObject({ expected_version: 3, exercises: [{ exercise_id: 'e3', position: 1 }, { exercise_id: 'e1', position: 2 }] })
+})
+
+test('leaving with changes asks first', async () => {
+  open('/templates/t1/edit', legs())
+  await type('Template name', 'Legs')
+  await userEvent.click(screen.getByRole('link', { name: 'Cancel' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Keep editing' }))
+  expect((screen.getByLabelText('Template name') as HTMLInputElement).value).toBe('Legs')
+  await userEvent.click(screen.getByRole('link', { name: 'Cancel' }))
+  await click('Leave')
+  expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
+})
+
+test('leaving without changes does not ask', async () => {
+  open('/templates/t1/edit', legs())
+  await userEvent.click(await screen.findByRole('link', { name: 'Cancel' }))
+  expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
+})
+
+test('delete asks first, then hides the template', async () => {
+  const fetch = open('/templates/t1/edit', { ...legs(), 'DELETE /workout-templates/t1': [ok({}, 503), { status: 204 }] })
+  await click('Delete template')
+  await click('Keep it')
+  expect(sent(fetch, '/workout-templates/t1', 'DELETE')).toHaveLength(0)
+  await click('Delete template')
+  await click('Delete')
+  expect((await screen.findByRole('alert')).textContent).toContain('Please try again')
+  await click('Delete')
+  expect(await screen.findByRole('heading', { name: 'Workouts' })).toBeTruthy()
+})
+
+test('a template changed elsewhere can be loaded again', async () => {
+  open('/templates/t1/edit', {
+    ...legs(ok({ ...DETAIL, name: 'Leg Day 2', version: 4 })),
+    'PUT /workout-templates/t1': [ok({}, 409)],
+  })
+  await type('Template name', 'Mine')
+  await click('Save')
+  await click('Load newer')
+  await waitFor(() => expect((screen.getByLabelText('Template name') as HTMLInputElement).value).toBe('Leg Day 2'))
+})
+
+test('saving works after signing in again in another tab', async () => {
+  const fetch = open('/templates/t1/edit', {
+    ...legs(),
+    'GET /auth/session': [SESSION, ok({ display_name: 'Jamie', preferred_weight_unit: 'lb', csrf_token: 'newer-proof' })],
+    'PUT /workout-templates/t1': [ok({}, 403), ok(SAVED)],
+  })
+  await click('Save')
+  expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
+  expect(sent(fetch, '/workout-templates/t1', 'PUT')[1]!.headers).toMatchObject({ 'X-CSRF-Token': 'newer-proof' })
+})
+
+test('being signed out never loses typed work', async () => {
+  open('/templates/t1/edit', { ...legs(), 'PUT /workout-templates/t1': [NO], [FIND]: [NO], 'GET /body-parts': [NO] })
+  await type('Template name', 'Mine')
+  await click('Save')
+  expect((await screen.findByRole('alert')).textContent).toContain('signed out')
+  await click('Add exercises')
+  expect((await screen.findByRole('alert')).textContent).toContain('signed out')
+  await click('Cancel')
+  expect((await screen.findByLabelText('Template name') as HTMLInputElement).value).toBe('Mine')
+})
+
+test('a deleted template and a lost connection are explained', async () => {
+  open('/templates/t1', { ...legs(), 'GET /workout-templates/t1': ['offline', ok({}, 404)] })
+  expect((await screen.findByRole('alert')).textContent).toContain("Can't connect")
+  await click('Try again')
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain("isn't here any more"))
+})
+
+test('a shared sample cannot be edited', async () => {
+  const sample = ok({ ...DETAIL, template_type: 'sample' })
+  open('/templates/t1', { ...legs(), 'GET /workout-templates/t1': [sample] })
+  await screen.findByRole('heading', { name: 'Leg Day' })
+  expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull()
+})

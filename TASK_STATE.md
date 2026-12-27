@@ -481,5 +481,6 @@
 - UI issues #83 to #88 are in Project 5, in build order. Guide: `docs/frontend/README.md`.
 - React app added in `frontend/`. Caddy now serves it in place of the old sign-in test page.
 - #84: the app sends traces and logs through Caddy to Alloy; Alloy makes the metrics. Grafana Cloud needs settings only (`docs/setup/grafana-cloud.md`), not tried with a real account.
-- Next: #85 (templates).
+- #85: make, edit and delete templates, pick exercises, and add your own exercise. Start buttons come with #86.
+- Next: #86 (do a workout).
 - Decided: the ExerciseDB one-time pack for #87. The owner buys it. Never commit its files; this repository is public.
