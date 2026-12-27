@@ -222,3 +222,6 @@ __marimo__/
 # reviews
 reviews/
 .vscode/
+
+# Frontend packages
+node_modules/

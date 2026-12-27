@@ -24,4 +24,4 @@ Before coding, follow the [developer reading path](../README.md) and review the
 relevant designs in the [architecture index](../architecture/README.md).
 
 The backend guide documents both runtime choices and the shared database tools.
-Frontend setup will be added when frontend development begins.
+For the React app, see the [frontend guide](../frontend/README.md).

@@ -1,0 +1,84 @@
+:root {
+  --ink: #0b1220;
+  --muted: #566072;
+  --blue: #0a56f0;
+  --blue-dark: #083fb0;
+  --blue-soft: #eef3ff;
+  --line: #e6e9ef;
+  --border: #cdd3de;
+  --danger: #b42318;
+  color: var(--ink);
+  background: #fff;
+  font: 17px/1.45 'Hanken Grotesk Variable', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body, h1, p { margin: 0; }
+h1 { font-size: 30px; line-height: 36px; letter-spacing: -0.02em; }
+a { color: var(--blue); text-decoration: none; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+.logo { display: block; color: var(--blue); }
+.muted { color: var(--muted); }
+.center { text-align: center; }
+[role='alert'] { color: var(--danger); }
+.stack { display: flex; flex-direction: column; gap: 20px; }
+.narrow { max-width: 420px; }
+
+.button {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 52px; padding: 0 20px;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: #fff; color: var(--ink); font-weight: 600;
+}
+.button.primary { border: 0; background: var(--blue); color: #fff; }
+.button.primary:hover { background: var(--blue-dark); }
+.button:disabled { opacity: 0.6; cursor: default; }
+
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 600; }
+.field input {
+  height: 52px; padding: 0 14px;
+  border: 1px solid var(--border); border-radius: 12px;
+  font-size: 17px; font-weight: 400;
+}
+fieldset { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0; padding: 0; border: 0; }
+legend { padding: 0 0 6px; font-size: 15px; font-weight: 600; }
+fieldset label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+input[type='radio'] { width: 22px; height: 22px; margin: 0; accent-color: var(--blue); }
+
+/* Sign-in, first visit and connection messages */
+.gate {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 40px;
+  min-height: 100dvh; max-width: 420px; margin: 0 auto; padding: 18vh 24px 48px;
+}
+.hero { margin-top: 28px; font-size: 44px; line-height: 48px; letter-spacing: -0.03em; }
+
+/* Signed-in screens: phone first */
+.app { max-width: 1120px; margin: 0 auto; padding: 0 20px calc(96px + env(safe-area-inset-bottom)); }
+.app main { display: flex; flex-direction: column; gap: 20px; padding-top: 4px; }
+.top { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.home-link { display: flex; align-items: center; min-height: 44px; }
+.avatar {
+  display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border-radius: 50%;
+  background: var(--blue-soft); font-size: 16px; font-weight: 600;
+}
+.menu {
+  position: fixed; inset: auto 0 0; z-index: 1; display: flex;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--line); background: #fff;
+}
+.menu a {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  height: 76px; color: var(--muted); font-size: 13px; font-weight: 500;
+}
+.menu a.active { color: var(--blue); font-weight: 600; }
+
+@media (min-width: 768px) {
+  .app { padding: 0 24px 40px; }
+  .top { height: 72px; gap: 32px; margin-bottom: 28px; }
+  .menu { position: static; flex: 1; gap: 28px; padding: 0; border: 0; }
+  .menu a { flex: none; height: 44px; font-size: 16px; }
+  .menu svg { display: none; }
+}
