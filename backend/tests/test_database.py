@@ -1091,6 +1091,94 @@ def exercise_api(engine, auth_test_app, monkeypatch):
     resources.shutdown()
 
 
+def test_profile_patch_updates_only_caller_preferences_and_preserves_history(engine, exercise_api):
+    """Reflect partial preferences in the session without changing identity or retained sets."""
+    from app.auth.sessions import token_hash
+
+    browser, other, headers, _ = exercise_api
+    path = '/api/v1/profile'
+    session_path = '/api/v1/auth/session'
+    token = browser.cookies.get('__Host-unshaken_session')
+    with engine.begin() as connection:
+        identity = connection.execute(sa.select(s.user_identities).join(
+            s.auth_sessions, s.auth_sessions.c.identity_id == s.user_identities.c.id,
+        ).where(s.auth_sessions.c.token_hash == token_hash(token))).mappings().one()
+        owner, workout, _, saved_set = session(connection, owner=identity['user_id'])
+        complete_set(connection, saved_set, owner, actual_reps=8, actual_weight=25, weight_unit='kg')
+        connection.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == workout).values(
+            status='completed', finished_at=sa.func.clock_timestamp()))
+    history_path = f'/api/v1/workout-history/{workout}'
+    history_response = browser.get(history_path)
+    assert history_response.status_code == 200, history_response.text
+    before = history_response.json()
+    assert before['exercises'][0]['sets'][0]['weight_unit'] == 'kg'
+    other_before = other.get(session_path).json()
+
+    renamed = browser.patch(path, headers=headers, json={'display_name': '  Updated Synthetic Name  '})
+    assert renamed.status_code == 200, renamed.text
+    assert renamed.json() == {'display_name': 'Updated Synthetic Name', 'preferred_weight_unit': 'kg'}
+    unit = browser.patch(path, headers=headers, json={'preferred_weight_unit': 'lb'})
+    assert unit.status_code == 200, unit.text
+    assert unit.json() == {'display_name': 'Updated Synthetic Name', 'preferred_weight_unit': 'lb'}
+    current = browser.get(session_path).json()
+    assert current == {**unit.json(), 'csrf_token': headers['X-CSRF-Token']}
+    both = browser.patch(path, headers=headers, json={'display_name': 'Synthetic Edit', 'preferred_weight_unit': 'kg'})
+    assert both.status_code == 200 and both.json() == {'display_name': 'Synthetic Edit', 'preferred_weight_unit': 'kg'}
+    assert other.get(session_path).json() == other_before
+    assert browser.get(history_path).json() == before
+    with engine.connect() as connection:
+        assert connection.execute(sa.select(s.user_identities).where(
+            s.user_identities.c.id == identity['id'],
+        )).mappings().one() == identity
+
+
+def test_profile_patch_rejects_invalid_data_and_unverified_sessions(engine, exercise_api):
+    """Enforce caller authentication, Origin and CSRF before any preference write."""
+    from app.auth.sessions import csrf_token
+
+    browser, other, headers, _ = exercise_api
+    path = '/api/v1/profile'
+    session_path = '/api/v1/auth/session'
+    before = browser.get(session_path).json()
+    other_token = other.cookies.get('__Host-unshaken_session')
+    edit = {'preferred_weight_unit': 'lb'}
+    for invalid in ({}, {'display_name': None}, {'preferred_weight_unit': None},
+                    {'display_name': ' '}, {'display_name': 'a' * 151}, {'display_name': 'a\x00b'},
+                    {'preferred_weight_unit': 'stone'}, {**edit, 'user_id': str(uuid4())},
+                    {**edit, 'display_name': 123}):
+        result = browser.patch(path, headers=headers, json=invalid)
+        assert result.status_code == 422, invalid
+        assert result.json()['error']['code'] == 'invalid_request'
+    for untrusted in ({'Origin': headers['Origin']}, {**headers, 'Origin': 'https://example.invalid'},
+                      {**headers, 'X-CSRF-Token': csrf_token(other_token)}):
+        assert browser.patch(path, headers=untrusted, json=edit).status_code == 403
+    assert browser.get(session_path).json() == before
+    browser.cookies.clear()
+    assert browser.patch(path, headers=headers, json=edit).status_code == 401
+    with engine.begin() as connection:
+        disabled = _google_session_for_test(connection, 'Disabled user', status='disabled')
+        expired = _google_session_for_test(connection, 'Expired user', age=timedelta(hours=9), idle=timedelta(hours=9))
+    for token in (disabled, expired):
+        browser.cookies.set('__Host-unshaken_session', token)
+        assert browser.patch(path, headers={**headers, 'X-CSRF-Token': csrf_token(token)}, json=edit).status_code == 401
+
+
+def test_profile_patch_documents_openapi_and_safe_telemetry():
+    """Expose explicit schemas and bounded telemetry labels for the profile route."""
+    from app.main import app
+    from app.telemetry.logging import safe_http_attributes, safe_labels
+
+    document = app.openapi()
+    patch = document['paths']['/api/v1/profile']['patch']
+    assert {'200', '401', '403', '422', '500', '503'} <= set(patch['responses'])
+    assert patch['responses']['200']['content']['application/json']['schema']['$ref'].endswith('/ProfilePreferences')
+    contract = document['components']['schemas']['ProfilePatch']
+    assert contract['minProperties'] == 1 and contract['additionalProperties'] is False
+    assert set(contract['properties']) == {'display_name', 'preferred_weight_unit'}
+    assert safe_http_attributes('/api/v1/profile', 'PATCH', 200, 'none')['http.route'] == '/api/v1/profile'
+    assert safe_labels('profile.update', 'success') == {'operation': 'profile.update', 'outcome': 'success'}
+
+
 def test_exercise_creation_and_search_ownership(engine, exercise_api):
     """Create both Bodyweight kinds and keep another person's custom rows private."""
     browser, other, headers, _ = exercise_api

@@ -3,16 +3,19 @@
 import base64
 import hmac
 import json
+import time
 from hashlib import sha256
+from typing import Annotated, Literal
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
-from app.api.errors import error_response
+from app.api.errors import ErrorResponse, SHARED_RESPONSE_HEADERS, error_response
 from app.auth.encryption import EncryptionError
 from app.auth.provider_proof import APPLE_ISSUER, InvalidProviderProof, verify_apple_notification
 from app.auth.providers import ProviderUnavailable
@@ -20,20 +23,59 @@ from app.auth.sessions import (
     CSRF_HEADER, SESSION_COOKIE, SESSION_SECONDS, csrf_token, new_token,
     resolve_session, revoke_session, token_hash, valid_token,
 )
+from app.telemetry import operation_span, record_operation
+from app.telemetry.tracing import mark_error
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
+profile_router = APIRouter(prefix="/api/v1", tags=["authentication"])
 _BINDING = "__Host-unshaken_login"
 _ONBOARDING = "__Host-unshaken_onboarding"
 # These routes remain available to code review without entering the application.
 _deferred_router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 _PROVIDERS = frozenset({"google"})
+_DISPLAY_NAME_MAX_LENGTH = 150
 
 
 class Onboarding(BaseModel):
     """Only explicit display name and unit are accepted for a new profile."""
 
-    display_name: str = Field(min_length=1, max_length=150)
+    display_name: str = Field(min_length=1, max_length=_DISPLAY_NAME_MAX_LENGTH)
     preferred_weight_unit: str
+
+
+class ProfilePatch(BaseModel):
+    """One or both editable preferences, with omissions left untouched."""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"minProperties": 1})
+    display_name: Annotated[str, Field(min_length=1, max_length=_DISPLAY_NAME_MAX_LENGTH)] | SkipJsonSchema[None] = None
+    preferred_weight_unit: Literal["kg", "lb"] | SkipJsonSchema[None] = None
+
+    @field_validator("display_name")
+    @classmethod
+    def trim_display_name(cls, value):
+        """Follow onboarding's trimmed, nonblank name rule."""
+        if value is None:
+            return value
+        name = value.strip()
+        if not name or "\x00" in name:
+            raise ValueError("Invalid display name.")
+        name.encode("utf-8")  # PostgreSQL text cannot store isolated Unicode surrogates.
+        return name
+
+    @model_validator(mode="after")
+    def require_preferences(self):
+        """Distinguish optional omissions from explicit null values."""
+        fields = self.model_fields_set
+        if not fields or any(getattr(self, field) is None for field in fields):
+            raise ValueError("Supply at least one non-null preference.")
+        return self
+
+
+class ProfilePreferences(BaseModel):
+    """Editable values returned after the profile transaction commits."""
+
+    display_name: str
+    preferred_weight_unit: Literal["kg", "lb"]
 
 
 def _runtime(request: Request):
@@ -243,6 +285,44 @@ def onboarding_csrf(request: Request):
     except SQLAlchemyError:
         return _database_failure(request)
     return {"csrf_token": csrf_token(state, "onboarding")}
+
+
+@profile_router.patch(
+    "/profile", response_model=ProfilePreferences,
+    responses={code: {"model": ErrorResponse, "headers": SHARED_RESPONSE_HEADERS}
+               for code in (401, 403, 422, 500, 503)},
+)
+async def update_profile(request: Request, values: ProfilePatch):
+    """Update only the active caller's explicitly supplied profile preferences."""
+    from app.api.lookups import _get_database_resources
+    from app.db.auth_storage import update_profile_preferences
+    from app.db.readiness import DatabaseWorkUnavailable
+
+    started = time.monotonic()
+    outcome = "error"
+    with operation_span("profile.update") as span:
+        try:
+            token = _opaque_cookie(request, SESSION_COOKIE)
+            _csrf(request, token, _runtime(request).settings.origin)
+
+            def write(connection):
+                """Verify the session and update its owner in one bounded transaction."""
+                profile = resolve_session(connection, token)
+                if profile is None:
+                    raise HTTPException(401)
+                result = update_profile_preferences(connection, profile["id"], values.model_dump(exclude_unset=True))
+                if result is None:
+                    raise HTTPException(401)
+                return result
+
+            result = await _get_database_resources(request.app).execute(write, write=True)
+            outcome = "success"
+            return result
+        except (DatabaseWorkUnavailable, SQLAlchemyError):
+            mark_error(span)
+            return _database_failure(request)
+        finally:
+            record_operation("profile.update", outcome, time.monotonic() - started)
 
 
 @router.post("/onboarding")

@@ -80,7 +80,10 @@ After browser sign-in, use Postman's cookie manager to supply the session
 cookie for `localhost` privately; never export a populated collection or
 share the cookie. Trust the local Caddy CA in Postman. Run **Get session** to
 populate the session-bound CSRF token. The collection sends the exact Origin
-and CSRF header on mutations. Set IDs from responses in collection variables;
+and CSRF header on mutations. **Update preferred weight unit** changes the
+signed-in account, so use a test account or skip it. **Get session and CSRF**
+then shows the new preference. Saved workout units stay as recorded.
+Set IDs from responses in collection variables;
 choose active category and body-part IDs from the lookup requests. Create an
 independently authored reps exercise, create a template, start, inspect the
 active set ID, complete it, finish, and read history and previous performance.

@@ -6,6 +6,15 @@ from sqlalchemy.engine import Connection
 from app.db.schema import auth_transactions
 
 
+def update_profile_preferences(connection: Connection, user_id, values):
+    """Update preferences on the active owner, preserving omitted columns."""
+    from app.db.schema import users
+
+    return connection.execute(users.update().where(
+        users.c.id == user_id, users.c.status == 'active',
+    ).values(**values).returning(users.c.display_name, users.c.preferred_weight_unit)).mappings().one_or_none()
+
+
 def admit_auth_source(connection: Connection, digest: bytes) -> bool:
     """Charge one attempt against a five-minute source window."""
     from sqlalchemy.dialects.postgresql import insert
