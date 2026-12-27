@@ -207,7 +207,7 @@
                  {
                      "request":  {
                                      "body":  {
-                                                  "raw":  "{\"name\":\"Manual plan\",\"exercises\":[{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"sets\":[{\"set_number\":1,\"target_reps\":8}]}]}",
+                                                  "raw":  "{\"name\":\"Manual plan\",\"exercises\":[{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"sets\":[{\"set_number\":1,\"target_reps\":8,\"rest_seconds\":90}]}]}",
                                                   "options":  {
                                                                   "raw":  {
                                                                               "language":  "json"
@@ -273,7 +273,7 @@
                      "name":  "Update template (version 1)",
                      "request":  {
                                      "body":  {
-                                                  "raw":  "{\"name\":\"Manual plan updated\",\"expected_version\":1,\"exercises\":[{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"sets\":[{\"set_number\":1,\"target_reps\":10}]}]}",
+                                                  "raw":  "{\"name\":\"Manual plan updated\",\"expected_version\":1,\"exercises\":[{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"sets\":[{\"set_number\":1,\"target_reps\":10,\"rest_seconds\":60}]}]}",
                                                   "options":  {
                                                                   "raw":  {
                                                                               "language":  "json"
@@ -541,6 +541,43 @@
 
                                                 ]
                                  }
+                 },
+                 {
+                     "name": "Delete template",
+                     "request": {
+                         "description": "Permanently deletes the template created above. Workout history is retained. Returns 503 until the template-delete login is provisioned.",
+                         "method": "DELETE",
+                         "url": "{{base_url}}/api/v1/workout-templates/{{template_id}}",
+                         "header": [
+                             {"key": "Origin", "value": "{{base_url}}"},
+                             {"key": "X-CSRF-Token", "value": "{{csrf_token}}"}
+                         ]
+                     },
+                     "event": [
+                         {
+                             "listen": "test",
+                             "script": {
+                                 "type": "text/javascript",
+                                 "exec": ["pm.test('template deleted', () => pm.response.to.have.status(204));"]
+                             }
+                         }
+                     ]
+                 },
+                 {
+                     "name": "Read deleted template",
+                     "request": {
+                         "method": "GET",
+                         "url": "{{base_url}}/api/v1/workout-templates/{{template_id}}"
+                     },
+                     "event": [
+                         {
+                             "listen": "test",
+                             "script": {
+                                 "type": "text/javascript",
+                                 "exec": ["pm.test('deleted template is not found', () => pm.response.to.have.status(404));"]
+                             }
+                         }
+                     ]
                  },
                  {
                      "request":  {

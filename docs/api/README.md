@@ -21,8 +21,10 @@ original units.
 | Workout Templates | [List and open templates](workouts.md#epic-1-template-reads-proposal), [delete an owned template or set planned rest](workouts.md#epic-1-template-changes-proposal). Duplicate using detail and create. |
 | Profile and Settings | [Edit display name and preferred unit](../architecture/authentication.md#epic-1-profile-edit-proposal). Reuse the current session for reading them. |
 
-The approved backlog reuses existing tables. Template deletion needs a scoped
-database permission review in its batch. Defer advanced dashboard statistics,
+The approved backlog reuses existing tables. Planned rest and template deletion
+are implemented. Deletion uses a separate execute-only database login; that
+boundary is proposed and awaits owner approval when its pull request is merged.
+Defer advanced dashboard statistics,
 calories, streaks, notifications and advanced performance calculations. Rep ranges, persistent
 timer controls, history filters, exercise management or media, and additional
 profile settings remain outside this backlog. Real provider persistence remains subject to the

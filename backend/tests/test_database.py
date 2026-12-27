@@ -1898,7 +1898,22 @@ def test_template_rest_legacy_candidate_retry(engine, exercise_api):
         assert stored['target_plan'] == old_plan and stored['request_fingerprint'] == digest
 
 
-def test_template_delete_executor_detaches_live_links_and_retains_workouts(engine, exercise_api, monkeypatch):
+@pytest.fixture
+def template_delete_url(engine):
+    """Provision the synthetic execute-only login and remove it afterward."""
+    role = 'usc_template_delete_executor'
+    with engine.begin() as c:
+        c.exec_driver_sql(f"CREATE ROLE {role} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'synthetic-template-delete-only'")
+        c.exec_driver_sql(f'GRANT USAGE ON SCHEMA public TO {role}')
+        c.exec_driver_sql(f'GRANT EXECUTE ON FUNCTION public.usc_delete_personal_template(uuid,uuid) TO {role}')
+    yield engine.url.set(username=role, password='synthetic-template-delete-only')
+    with engine.begin() as c:
+        c.exec_driver_sql(f'DROP OWNED BY {role}')
+        c.exec_driver_sql(f'DROP ROLE {role}')
+
+
+def test_template_delete_executor_detaches_live_links_and_retains_workouts(
+        engine, exercise_api, monkeypatch, template_delete_url):
     """Exercise the real execute-only role, HTTP ownership and retained sessions."""
     from app.auth.sessions import csrf_token, token_hash
     from app.db.discard import template_delete_resource
@@ -1910,10 +1925,8 @@ def test_template_delete_executor_detaches_live_links_and_retains_workouts(engin
     token = browser.cookies.get(session_cookie)
     other_headers = {**headers, 'X-CSRF-Token': csrf_token(other.cookies.get(session_cookie))}
     with engine.begin() as c:
-        c.exec_driver_sql("CREATE ROLE usc_template_delete_executor LOGIN NOINHERIT PASSWORD 'synthetic-template-delete-only'")
         c.exec_driver_sql('CREATE ROLE usc_template_delete_test_runtime NOLOGIN')
-        c.exec_driver_sql('GRANT USAGE ON SCHEMA public TO usc_template_delete_executor, usc_template_delete_test_runtime')
-        c.exec_driver_sql('GRANT EXECUTE ON FUNCTION public.usc_delete_personal_template(uuid,uuid) TO usc_template_delete_executor')
+        c.exec_driver_sql('GRANT USAGE ON SCHEMA public TO usc_template_delete_test_runtime')
         owner = c.execute(sa.select(s.auth_sessions.c.user_id).where(
             s.auth_sessions.c.token_hash == token_hash(token),
         )).scalar_one()
@@ -1934,7 +1947,7 @@ def test_template_delete_executor_detaches_live_links_and_retains_workouts(engin
     path = f'/api/v1/workout-templates/{template_id}'
     assert browser.delete(path, headers={'Origin': headers['Origin']}).status_code == 403
     assert browser.delete(path, headers=headers).status_code == 503
-    source = engine.url.set(username='usc_template_delete_executor', password='synthetic-template-delete-only')
+    source = template_delete_url
     monkeypatch.setenv('DATABASE_TEMPLATE_DELETE_URL', source.set(database='wrong_database').render_as_string(hide_password=False))
     assert template_delete_resource() is None
     monkeypatch.setenv('DATABASE_TEMPLATE_DELETE_URL', engine.url.render_as_string(hide_password=False))
@@ -2017,6 +2030,117 @@ def test_template_delete_executor_detaches_live_links_and_retains_workouts(engin
         assert browser.get(f'/api/v1/workout-history/{active}').status_code == 200
     finally:
         resources.shutdown()
+        with engine.begin() as c:
+            c.exec_driver_sql('DROP OWNED BY usc_template_delete_test_runtime')
+            c.exec_driver_sql('DROP ROLE usc_template_delete_test_runtime')
+
+
+@pytest.mark.parametrize(('break_capability', 'restore_capability'), [
+    ('REVOKE EXECUTE ON FUNCTION public.usc_delete_personal_template(uuid,uuid) FROM usc_template_delete_executor',
+     'GRANT EXECUTE ON FUNCTION public.usc_delete_personal_template(uuid,uuid) TO usc_template_delete_executor'),
+    ('ALTER FUNCTION public.usc_delete_personal_template(uuid,uuid) RENAME TO usc_delete_personal_template_absent',
+     'ALTER FUNCTION public.usc_delete_personal_template_absent(uuid,uuid) RENAME TO usc_delete_personal_template'),
+    ('ALTER ROLE usc_template_delete_executor NOLOGIN', 'ALTER ROLE usc_template_delete_executor LOGIN'),
+], ids=['execute-revoked', 'function-missing', 'login-refused'])
+def test_template_delete_is_unavailable_until_fully_provisioned(
+        engine, exercise_api, monkeypatch, template_delete_url, break_capability, restore_capability):
+    """Return a safe 503, keep the plan, and recover once the capability is restored."""
+    from app.db.discard import template_delete_resource
+    from app.main import app
+
+    browser, _, headers, _ = exercise_api
+    exercise_id = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Unprovisioned delete fixture', 'category_id': 1, 'body_part_id': 1,
+    }).json()['id']
+    created = browser.post('/api/v1/workout-templates', headers=headers, json={
+        'name': 'Unprovisioned delete', 'exercises': [{
+            'exercise_id': exercise_id, 'position': 1, 'sets': [{'set_number': 1, 'target_reps': 8}]}],
+    })
+    assert created.status_code == 201, created.text
+    path = f'/api/v1/workout-templates/{created.json()["id"]}'
+    monkeypatch.setenv('DATABASE_TEMPLATE_DELETE_URL', template_delete_url.render_as_string(hide_password=False))
+    resources = template_delete_resource()
+    assert resources is not None
+    monkeypatch.setattr(app.state, 'template_delete_database', resources, raising=False)
+    try:
+        with engine.begin() as c:
+            c.exec_driver_sql(break_capability)
+        try:
+            refused = browser.delete(path, headers=headers)
+            assert refused.status_code == 503, refused.text
+            assert refused.json()['error']['code'] == 'database_unavailable'
+            assert 'usc_' not in refused.text
+            assert browser.get(path).status_code == 200
+        finally:
+            with engine.begin() as c:
+                c.exec_driver_sql(restore_capability)
+        assert browser.delete(path, headers=headers).status_code == 204
+        assert browser.get(path).status_code == 404
+    finally:
+        resources.shutdown()
+
+
+def test_template_delete_after_applied_finish_update_retains_history(
+        engine, exercise_api, monkeypatch, template_delete_url):
+    """Detach a template that a finished workout already updated without losing that record."""
+    from app.db.discard import template_delete_resource
+    from app.main import app
+
+    browser, _, headers, _ = exercise_api
+    exercise_id = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Applied delete fixture', 'category_id': 1, 'body_part_id': 1,
+    }).json()['id']
+    entry = {'exercise_id': exercise_id, 'position': 1,
+             'sets': [{'set_number': 1, 'target_reps': 8, 'rest_seconds': 45}]}
+    created = browser.post('/api/v1/workout-templates', headers=headers,
+                           json={'name': 'Applied then deleted', 'exercises': [entry]})
+    assert created.status_code == 201, created.text
+    template_id = created.json()['id']
+    path = f'/api/v1/workout-templates/{template_id}'
+    workout = browser.post('/api/v1/workout-sessions', headers=headers, json={'template_id': template_id}).json()['id']
+    active = browser.get('/api/v1/workout-sessions/active').json()
+    completed = browser.post(
+        f'/api/v1/workout-sessions/{workout}/sets/{active["exercises"][0]["sets"][0]["id"]}/complete',
+        headers=headers, json={'actual_reps': 9, 'actual_weight': '20.000', 'weight_unit': 'kg'})
+    assert completed.status_code == 200, completed.text
+    finish_path = f'/api/v1/workout-sessions/{workout}/finish'
+    finish = {'update_template': True, 'expected_version': 1, 'target_plan': {
+        'name': 'Applied then deleted', 'exercises': [dict(entry, sets=[dict(entry['sets'][0], target_reps=10)])]}}
+    finished = browser.post(finish_path, headers=headers, json=finish)
+    assert finished.status_code == 200, finished.text
+    assert finished.json()['template_update'] == 'applied'
+    history_path = f'/api/v1/workout-history/{workout}'
+    before = browser.get(history_path)
+    assert before.status_code == 200, before.text
+    query = sa.select(s.workout_sessions).where(s.workout_sessions.c.id == UUID(workout))
+    candidates = sa.select(s.workout_template_update_candidates).where(
+        s.workout_template_update_candidates.c.session_id == UUID(workout))
+    with engine.connect() as c:
+        row_before = dict(c.execute(query).mappings().one())
+        candidate_before = c.execute(candidates).mappings().one()
+    assert row_before['applied_template_id'] == UUID(template_id)
+
+    monkeypatch.setenv('DATABASE_TEMPLATE_DELETE_URL', template_delete_url.render_as_string(hide_password=False))
+    resources = template_delete_resource()
+    assert resources is not None
+    monkeypatch.setattr(app.state, 'template_delete_database', resources, raising=False)
+    try:
+        deleted = browser.delete(path, headers=headers)
+        assert deleted.status_code == 204, deleted.text
+    finally:
+        resources.shutdown()
+    assert browser.get(path).status_code == 404
+    with engine.connect() as c:
+        row_after = dict(c.execute(query).mappings().one())
+        assert c.execute(candidates).mappings().one() == candidate_before
+    # Only the two live links and the maintained row timestamp may change.
+    assert row_after == dict(row_before, source_template_id=None, applied_template_id=None,
+                             updated_at=row_after['updated_at'])
+    after = browser.get(history_path)
+    assert after.status_code == 200, after.text
+    assert after.json()['starting_plan_snapshot'] == before.json()['starting_plan_snapshot']
+    assert after.json()['exercises'][0]['sets'] == before.json()['exercises'][0]['sets']
+    assert browser.post(finish_path, headers=headers, json=finish).json() == finished.json()
 
 
 def test_template_delete_upgrade_from_0008_preserves_plan_and_history(engine, monkeypatch):
