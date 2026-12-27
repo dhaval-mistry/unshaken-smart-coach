@@ -25,7 +25,7 @@ class TemplateIncomplete(ValueError):
 _SUMMARY = (workout_templates.c.id, workout_templates.c.name,
             workout_templates.c.template_type, workout_templates.c.version)
 _TARGET_FIELDS = ('set_number', 'target_reps', 'target_duration_seconds',
-                  'target_distance_meters', 'suggested_weight', 'weight_unit')
+                  'target_distance_meters', 'suggested_weight', 'weight_unit', 'rest_seconds')
 
 
 def _visible_to(user_id):
