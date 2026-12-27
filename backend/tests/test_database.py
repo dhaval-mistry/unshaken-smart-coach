@@ -1967,6 +1967,31 @@ def test_template_delete_hides_it_and_keeps_every_workout(engine, exercise_api):
     assert browser.post(sessions, headers=headers, json={'template_id': str(template_id)}).status_code == 404
 
 
+def test_locked_template_update_refuses_a_hidden_template(engine):
+    """Treat a hidden source as unavailable even when its version still matches."""
+    from app.db.operations import locked_template_update
+    from app.db.workout_templates import hide_template
+
+    with engine.begin() as c:
+        owner = user(c)
+        plan = template(c, owner=owner)
+        _, workout, _, set_id = session(c, owner=owner, source=plan)
+        complete_set(c, set_id, owner, actual_reps=8)
+        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == workout).values(
+            status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=True))
+        c.execute(s.workout_template_update_candidates.insert().values(
+            session_id=workout, expected_source_version=1,
+            target_plan={'name': 'Synthetic plan'}, request_fingerprint=b'0' * 32))
+    with engine.begin() as c:
+        with locked_template_update(c, workout, owner):
+            pass
+        hide_template(c, owner, plan[0])
+    with engine.begin() as c:
+        with pytest.raises(ValueError, match='unavailable'):
+            with locked_template_update(c, workout, owner):
+                pass
+
+
 def test_template_delete_works_with_a_long_history(engine, exercise_api):
     """Delete within the real request limits after sixty workouts, changing none of them."""
     browser, _, headers, _ = exercise_api

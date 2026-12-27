@@ -81,6 +81,6 @@ def locked_template_update(connection, session_id, user_id):
         raise ValueError("No approved pending template update is available.")
     source=connection.execute(sa.text("SELECT * FROM workout_templates WHERE id=:id FOR UPDATE"),
         {"id":workout["source_template_id"]}).mappings().one_or_none()
-    if source is None or source["version"]!=workout["source_template_version"]:
+    if source is None or source["archived_at"] is not None or source["version"]!=workout["source_template_version"]:
         raise ValueError("Template source is unavailable or its version has changed.")
     yield dict(workout),dict(source)

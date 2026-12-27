@@ -21,8 +21,8 @@ original units.
 | Workout Templates | [List and open templates](workouts.md#epic-1-template-reads-proposal), [delete an owned template or set planned rest](workouts.md#epic-1-template-changes-proposal). Duplicate using detail and create. |
 | Profile and Settings | [Edit display name and preferred unit](../architecture/authentication.md#epic-1-profile-edit-proposal). Reuse the current session for reading them. |
 
-The approved backlog reuses existing tables. Template deletion needs a scoped
-database permission review in its batch. Defer advanced dashboard statistics,
+The approved backlog reuses existing tables. Deleting a template
+only hides it. Defer advanced dashboard statistics,
 calories, streaks, notifications and advanced performance calculations. Rep ranges, persistent
 timer controls, history filters, exercise management or media, and additional
 profile settings remain outside this backlog. Real provider persistence remains subject to the
@@ -109,7 +109,7 @@ Deliver and verify each batch before starting the next:
 1. List and read templates (#68, #65).
 2. Browse stored exercises and add classification and source filters (#69, #67, #73).
 3. Edit profile preferences (#66).
-4. Configure planned rest and delete personal templates (#71, #72). Review any migration
-   or permission changes before applying them to an existing database.
+4. Configure planned rest and delete personal templates (#71, #72). Neither needs
+   a migration or new permission.
 5. Verify integration and regressions. Keep Swagger and the Postman collection
    current as each batch ships.

@@ -469,11 +469,11 @@ Name/category/body part live in exercises, not duplicated here. Insert base and 
 | copied_from_template_id | UUID | Nullable live FK workout_templates; SET NULL when source is deleted. |
 | copied_from_template_id_snapshot | UUID | Nullable immutable original copy-source UUID; intentionally not an FK. |
 | version | INTEGER | Required; default 1; positive. Increment on relevant approved edits. |
-| archived_at | TIMESTAMPTZ | Nullable; optional existing representation, not a mandatory substitute for deletion. |
+| archived_at | TIMESTAMPTZ | Nullable; set when the owner deletes the template, which hides it. |
 | created_at | TIMESTAMPTZ | Required; server creation timestamp, immutable. |
 | updated_at | TIMESTAMPTZ | Required; server-maintained modification timestamp. |
 
-Require owner/type consistency. A copied template preserves its original source UUID after the live source is deleted. At copy creation, that UUID must match a valid live source; it cannot be invented as an orphan. The optional archived_at field remains available, but archiving is not mandatory instead of the approved permanent deletion. Sample management permissions remain separate work.
+Require owner/type consistency. A copied template preserves its original source UUID after the live source is deleted. At copy creation, that UUID must match a valid live source; it cannot be invented as an orphan. Deleting a personal template sets archived_at and keeps the row. Sample management permissions remain separate work.
 
 ### template_exercises
 
@@ -745,7 +745,8 @@ Do not store a stale previous_weight copy or silently relabel kg as lb.
 
 ## Permanent deletion while preserving history
 
-Permanent source deletion is allowed; mandatory archiving/RESTRICT against all
+Templates are only hidden (soft delete, 2026-12-26). For other sources,
+permanent deletion is allowed; mandatory archiving/RESTRICT against all
 historical references is no longer the design. The existing source/history
 mechanics are in local database guards. Discard and saved-partial set status
 below still need a new migration and service operation.
