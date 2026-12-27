@@ -12,6 +12,11 @@ const PATHS = {
   workouts: 'M8 12h8M8 7v10M16 7v10M4.5 9.5v5M19.5 9.5v5',
   exercises: 'M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01',
   history: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17M12 7.5V12l3 2',
+  add: 'M12 5v14M5 12h14',
+  back: 'M15 5l-7 7 7 7',
+  remove: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  open: 'M6 9l6 6 6-6',
 }
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {

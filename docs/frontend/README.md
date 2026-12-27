@@ -29,7 +29,7 @@ flowchart LR
 |---|---|---|
 | [#83](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/83) | Open the app and sign in | Built |
 | [#84](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/84) | Logs, metrics and traces | Built |
-| [#85](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/85) | Workout templates | Planned |
+| [#85](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/85) | Workout templates | Built |
 | [#86](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/86) | Do a workout | Planned |
 | [#87](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/87) | Exercise pictures and demos | Planned |
 | [#88](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/88) | History and profile | Planned |
@@ -40,11 +40,20 @@ flowchart LR
 |---|---|
 | `api/` | All calls to our API. Screens never call `fetch` directly |
 | `pages/` | One file per screen |
+| `templates/` | Parts of the template editor. `plan.ts` turns typed text into what the API needs |
 | `components/` | Shared parts, such as the menu |
+| `session.tsx` | Who is signed in, and the shared way to load and save |
 | `telemetry/` | What we send to Grafana |
 | `styles.css` | All colors and sizes |
 
 Tests sit beside the code they check.
+
+## Load and save
+
+- To load a screen, use `useLoad`. It gives you the data, or a problem to show with `<Status>`.
+- To save, use `send` from `useSession`. It adds the security proof, and still works after signing in again in another tab.
+- A failed save never clears what the person typed.
+- Weights keep the unit they were typed in. Distance is stored in meters and shown in miles or kilometers.
 
 ## Run it
 

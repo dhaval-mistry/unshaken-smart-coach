@@ -1,8 +1,16 @@
 import { cleanup } from '@testing-library/react'
-import { afterEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
 
+beforeEach(() => setWidth('phone'))
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
+
+/** The test browser has no real size, so say which one it is. */
+export function setWidth(size: 'phone' | 'wide') {
+  vi.stubGlobal('matchMedia', () => ({ matches: size === 'wide', addEventListener() {}, removeEventListener() {} }))
+}
+// Nor can it open a real dialog.
+HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) { this.open = true }

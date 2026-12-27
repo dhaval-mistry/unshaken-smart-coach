@@ -3,10 +3,13 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ApiError } from './api/client'
 import { readSignInState, type SignInState } from './api/session'
 import { Layout } from './components/Layout'
+import { EditTemplate } from './pages/EditTemplate'
 import { Empty } from './pages/Empty'
 import { Profile } from './pages/Profile'
 import { SignIn } from './pages/SignIn'
 import { Welcome } from './pages/Welcome'
+import { Workouts } from './pages/Workouts'
+import { SessionProvider } from './session'
 
 type State = SignInState | { step: 'loading' } | { step: 'problem'; unreachable: boolean }
 
@@ -55,14 +58,19 @@ export function App() {
     void navigate('/', { replace: true })
   }
   return (
-    <Routes>
-      <Route element={<Layout name={state.session.display_name} />}>
-        <Route index element={<Empty title="Workouts" note="Your templates will show here." />} />
-        <Route path="exercises" element={<Empty title="Exercises" note="Your exercises will show here." />} />
-        <Route path="history" element={<Empty title="History" note="Your past workouts will show here." />} />
-        <Route path="profile" element={<Profile session={state.session} onSignedOut={signedOut} onStale={load} />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Route>
-    </Routes>
+    <SessionProvider session={state.session} onSignedOut={load}>
+      <Routes>
+        <Route path="templates/new" element={<EditTemplate />} />
+        <Route path="templates/:id/edit" element={<EditTemplate />} />
+        <Route element={<Layout name={state.session.display_name} />}>
+          <Route index element={<Workouts />} />
+          <Route path="templates/:id" element={<Workouts />} />
+          <Route path="exercises" element={<Empty title="Exercises" note="Your exercises will show here." />} />
+          <Route path="history" element={<Empty title="History" note="Your past workouts will show here." />} />
+          <Route path="profile" element={<Profile session={state.session} onSignedOut={signedOut} onStale={load} />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </SessionProvider>
   )
 }

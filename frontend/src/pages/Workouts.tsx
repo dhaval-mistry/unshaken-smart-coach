@@ -1,0 +1,89 @@
+import { useCallback, useSyncExternalStore } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
+import { listTemplates, readTemplate } from '../api/templates'
+import { Icon } from '../components/icons'
+import { Status } from '../components/Status'
+import { Tile } from '../components/Tile'
+import { useLoad, useSession } from '../session'
+import { count, summary } from '../templates/plan'
+
+const WIDE = '(min-width: 900px)'
+function watchWidth(changed: () => void) {
+  const query = matchMedia(WIDE)
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
+
+/** A phone shows the list or one template. A wide screen shows both. */
+export function Workouts() {
+  const wide = useSyncExternalStore(watchWidth, () => matchMedia(WIDE).matches)
+  const { id } = useParams()
+  if (!wide && id) return <TemplateDetail key={id} id={id} back />
+  return <TemplateList id={id} wide={wide} />
+}
+
+function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
+  const { data, problem, reload } = useLoad(listTemplates)
+  const shown = wide ? id ?? data?.[0]?.id : undefined
+  return (
+    <div className="split">
+      <section className="stack">
+        <h1>Workouts</h1>
+        {!data && <Status problem={problem} reload={reload} />}
+        {data?.length === 0 && <p className="muted">No templates yet. Make your first one.</p>}
+        {!!data?.length && (
+          <ul className="rows">
+            {data.map((template) => (
+              <li key={template.id}>
+                <Link to={`/templates/${template.id}`} className="row" aria-current={template.id === shown ? 'true' : undefined}>
+                  <span className="words">
+                    <strong className="big">{template.name}</strong>
+                    <span className="muted small">{count(template.exercise_count, 'exercise')}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {data && <Link to="/templates/new" state={{ from: '/' }} className="text-button"><Icon name="add" />New template</Link>}
+      </section>
+      {shown && <TemplateDetail key={shown} id={shown} />}
+    </div>
+  )
+}
+
+function TemplateDetail({ id, back }: { id: string; back?: boolean }) {
+  const { session } = useSession()
+  const { pathname } = useLocation()
+  const { data, problem, reload } = useLoad(useCallback(() => readTemplate(id), [id]))
+  const sets = data?.exercises.reduce((total, entry) => total + entry.sets.length, 0) ?? 0
+  const Title = back ? 'h1' : 'h2'
+  return (
+    <section className="stack detail">
+      {back && <div className="bar"><Link to="/" className="text-button"><Icon name="back" />Workouts</Link></div>}
+      {!data && <Status problem={problem} reload={reload} missing="This template isn't here any more." />}
+      {data && (
+        <>
+          <div className="heading">
+            <div>
+              <Title>{data.name}</Title>
+              <p className="muted">{count(data.exercise_count, 'exercise')}, {count(sets, 'set')}</p>
+            </div>
+            {data.template_type === 'personal' && <Link to={`/templates/${id}/edit`} state={{ from: pathname }} className="button">Edit</Link>}
+          </div>
+          <ul className="rows">
+            {data.exercises.map((entry) => (
+              <li key={entry.position} className="row">
+                <Tile name={entry.name} />
+                <span className="words">
+                  <strong>{entry.name}</strong>
+                  <span className="muted small">{summary(entry, session.preferred_weight_unit)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
