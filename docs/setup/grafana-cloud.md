@@ -29,7 +29,11 @@ flowchart LR
 
 4. In Grafana Cloud, choose **Dashboards > Import** and pick `observability/grafana/provisioning/dashboards/app.json`. Choose your own metrics and logs sources at the top.
 
-To go back to local Grafana, run step 3 without `-f compose.cloud.yaml`.
+To go back to local Grafana, start all of it again:
+
+```powershell
+docker compose --profile observability up -d
+```
 
 ## Good to know
 

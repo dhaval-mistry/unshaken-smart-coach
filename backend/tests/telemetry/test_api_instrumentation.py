@@ -1,7 +1,9 @@
 """Verify real HTTP middleware and shared telemetry with in-memory SDK exporters."""
 
+import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -312,3 +314,19 @@ resources.shutdown()
 '''
     result = _run_isolated(code)
     assert result.returncode == 0, result.stderr
+
+
+def test_alloy_knows_every_api_route_the_app_can_call():
+    """A route missing from Alloy's list would show as "other" in Grafana."""
+    config = (BACKEND.parent / "observability/alloy/config.alloy").read_text(encoding="utf-8")
+    known = re.search(r'IsMatch\(attributes\["http\.route"\], "([^"]+)"\)', config).group(1)
+    # The browser opens these pages itself, so the app never records them.
+    opened = {"/auth/{id}/start", "/auth/google/callback"}
+    code = "import json; from app.main import app; print(json.dumps(list(app.openapi()['paths'])))"
+    result = _run_isolated(code, OTEL_SDK_DISABLED="true")
+    assert result.returncode == 0, result.stderr
+    paths = [path for path in json.loads(result.stdout.splitlines()[-1]) if path.startswith("/api/v1/")]
+    routes = {re.sub(r"\{\w+\}", "{id}", path.removeprefix("/api/v1")) for path in paths} - opened
+    assert len(routes) > 15
+    assert [route for route in sorted(routes) if not re.match(known, route)] == []
+    assert not re.match(known, "/jamie-smith")

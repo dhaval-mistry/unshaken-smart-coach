@@ -92,10 +92,11 @@ flowchart LR
 | What broke? | **App problems** in the same dashboard |
 | Why did it break? | Open the log line, then its trace: app, API, database |
 
-- Every call made through `api/client.ts` is traced. There is nothing to add for a new screen.
+- Every call made through `api/client.ts` is traced.
+- For a new screen or API route, add its address to the lists in `observability/alloy/config.alloy`. Until then it shows as "other".
 - To record an error you caught yourself, call `recordError(error)`.
 - We send the kind of error and its place in the code. We never send names, emails, workout values or error messages.
-- Alloy removes anything it does not know, because anyone can post to a web address.
+- Alloy keeps only values it knows, because anyone can post to a web address.
 - If Alloy is off, the app works as normal and the records are dropped.
 - For the cloud, see [Grafana Cloud setup](../setup/grafana-cloud.md).
 

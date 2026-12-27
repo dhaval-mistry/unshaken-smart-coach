@@ -54,8 +54,8 @@ this monitoring limitation.
 | Container logs | No second copy of application logs | Initial collection is application OTLP logs only; Docker container logs are deferred |
 
 This revision is not a production architecture. Cloud hosting, alerts, high
-availability, frontend telemetry, and PostgreSQL-server monitoring stay outside
-the initial scope. No database product question is resolved here.
+availability, and PostgreSQL-server monitoring stay outside the initial scope.
+The web app sends its own telemetry; see the [frontend guide](../frontend/README.md). No database product question is resolved here.
 
 ## Components and signal flow
 
@@ -286,8 +286,7 @@ Caller changes are mainly export settings: a container now targets
 port can remain 4318. Keep SDK APIs, OTLP, W3C trace context, and safe log fields.
 Verify actual SDK log support and metric conversion for the pinned versions.
 The shared Python package exists; individual FastAPI and database-script callers
-still need to initialize it. Frontend TypeScript telemetry remains deferred;
-SQL migrations never initialize Python telemetry.
+still need to initialize it. SQL migrations never initialize Python telemetry.
 
 ## Retention, privacy, resources, and failures
 
