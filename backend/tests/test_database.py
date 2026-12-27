@@ -1,5 +1,6 @@
 """Real PostgreSQL integration checks; refuses non-disposable database targets."""
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -2416,8 +2417,10 @@ def test_api_sdk_signals_correlate_and_preserve_privacy(
         log_fields = str([record.__dict__ for record in logs])
         for value in [sentinel, "private-test-api-key", "private-client-id", "private-media",
                       headers["X-CSRF-Token"], provider_identifier, workout_id,
-                      workout.json()['id'], created.json()['id'], str(actual_reps)]:
+                      workout.json()['id'], created.json()['id']]:
             assert value not in dimensions + span_fields + log_fields
+        # Match the whole number: random IDs and timestamps can contain its digits.
+        assert not re.search(rf"(?<![\w.]){actual_reps}(?![\w.])", dimensions + span_fields + log_fields)
         if export_failure:
             assert failing.attempts > 0
     finally:

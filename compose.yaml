@@ -71,11 +71,12 @@ services:
   alloy:
     image: grafana/alloy:v1.8.3
     profiles: [observability]
-    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy", "/etc/alloy/config.alloy"]
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy", "/etc/alloy"]
     ports:
       - "127.0.0.1:${ALLOY_OTLP_PORT:-4318}:4318"
     volumes:
       - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - ./observability/alloy/export.local.alloy:/etc/alloy/export.alloy:ro
       - alloy_data:/var/lib/alloy
     mem_limit: 512m
 

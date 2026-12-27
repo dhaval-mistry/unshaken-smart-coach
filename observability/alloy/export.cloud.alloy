@@ -1,0 +1,22 @@
+// Send everything to Grafana Cloud. The values come from the private .env file.
+otelcol.processor.batch "signals" {
+  timeout = "5s"
+  send_batch_size = 512
+  output {
+    logs = [otelcol.exporter.otlphttp.cloud.input]
+    metrics = [otelcol.exporter.otlphttp.cloud.input]
+    traces = [otelcol.exporter.otlphttp.cloud.input]
+  }
+}
+otelcol.auth.basic "cloud" {
+  username = sys.env("GRAFANA_CLOUD_INSTANCE_ID")
+  password = sys.env("GRAFANA_CLOUD_TOKEN")
+}
+otelcol.exporter.otlphttp "cloud" {
+  client {
+    endpoint = sys.env("GRAFANA_CLOUD_OTLP_ENDPOINT")
+    auth = otelcol.auth.basic.cloud.handler
+  }
+  sending_queue { queue_size = 128 }
+  retry_on_failure { max_elapsed_time = "2m" }
+}

@@ -25,3 +25,4 @@ relevant designs in the [architecture index](../architecture/README.md).
 
 The backend guide documents both runtime choices and the shared database tools.
 For the React app, see the [frontend guide](../frontend/README.md).
+To use Grafana Cloud, see [Grafana Cloud setup](grafana-cloud.md).

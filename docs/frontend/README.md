@@ -28,7 +28,7 @@ flowchart LR
 | Issue | What it adds | State |
 |---|---|---|
 | [#83](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/83) | Open the app and sign in | Built |
-| [#84](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/84) | Logs, metrics and traces | Planned |
+| [#84](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/84) | Logs, metrics and traces | Built |
 | [#85](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/85) | Workout templates | Planned |
 | [#86](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/86) | Do a workout | Planned |
 | [#87](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/87) | Exercise pictures and demos | Planned |
@@ -41,6 +41,7 @@ flowchart LR
 | `api/` | All calls to our API. Screens never call `fetch` directly |
 | `pages/` | One file per screen |
 | `components/` | Shared parts, such as the menu |
+| `telemetry/` | What we send to Grafana |
 | `styles.css` | All colors and sizes |
 
 Tests sit beside the code they check.
@@ -74,17 +75,30 @@ docker run --rm -v "${PWD}/frontend:/app" -v unshaken-web-modules:/app/node_modu
 - Every screen has a loading, empty and error message in plain words.
 - Never put a secret or an ExerciseDB key in the frontend. Anyone can read it there.
 
-## Logs, metrics and traces (planned, #84)
+## Logs, metrics and traces
 
 ```mermaid
 flowchart LR
-    R[React app] -->|OpenTelemetry| C[Caddy] --> L[Alloy]
-    A[FastAPI] -->|OpenTelemetry| L
+    R[React app] -->|traces and logs| C[Caddy] --> L[Alloy]
+    A[FastAPI] --> L
+    L -->|counts app requests| L
     L --> G[Local Grafana]
     L -.settings only.-> Q[Grafana Cloud]
 ```
 
-The app sends everything to Alloy, never straight to Grafana Cloud. The cloud token stays on the server, and moving to Grafana Cloud changes Alloy's settings, not the app.
+| You want to know | Where in Grafana |
+|---|---|
+| Is the app healthy? | Dashboard **UNShaken app** |
+| What broke? | **App problems** in the same dashboard |
+| Why did it break? | Open the log line, then its trace: app, API, database |
+
+- Every call made through `api/client.ts` is traced.
+- For a new screen or API route, add its address to the lists in `observability/alloy/config.alloy`. Until then it shows as "other".
+- To record an error you caught yourself, call `recordError(error)`.
+- We send the kind of error and its place in the code. We never send names, emails, workout values or error messages.
+- Alloy keeps only values it knows, because anyone can post to a web address.
+- If Alloy is off, the app works as normal and the records are dropped.
+- For the cloud, see [Grafana Cloud setup](../setup/grafana-cloud.md).
 
 ## Exercise pictures (planned, #87)
 

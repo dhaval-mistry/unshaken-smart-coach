@@ -58,7 +58,7 @@ async def request_context(request: Request, call_next):
     status_code = 500
     failure_category = "internal_error"
     span_context = (
-        http_request_span(route, request.method, request_id)
+        http_request_span(route, request.method, request_id, request.headers.get("traceparent"))
         if route in LOOKUP_ROUTES | AUTH_ROUTES
         else None
     )
