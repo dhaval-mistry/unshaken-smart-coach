@@ -50,6 +50,7 @@ test.each([
   ['reps', { reps: '0' }, 'Squat: add reps to set 1.'],
   ['reps', { reps: '8.5' }, 'Squat: add reps to set 1.'],
   ['reps', { reps: '8', weight: '-5' }, 'Squat: check the weight in set 1.'],
+  ['reps', { reps: '8', weight: '1,000' }, 'Squat: check the weight in set 1.'],
   ['reps', { reps: '8', weight: '1e3' }, 'Squat: check the weight in set 1.'],
   ['duration', { minutes: '0', seconds: '0' }, 'Squat: add a time to set 1.'],
   ['duration_distance', { minutes: '5', distance: '' }, 'Squat: add a distance to set 1.'],

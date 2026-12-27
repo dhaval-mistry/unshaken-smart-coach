@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { listTemplates, readTemplate } from '../api/templates'
 import { Icon } from '../components/icons'
 import { Status } from '../components/Status'
@@ -45,7 +45,7 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
             ))}
           </ul>
         )}
-        {data && <Link to="/templates/new" className="text-button"><Icon name="add" />New template</Link>}
+        {data && <Link to="/templates/new" state={{ from: '/' }} className="text-button"><Icon name="add" />New template</Link>}
       </section>
       {shown && <TemplateDetail key={shown} id={shown} />}
     </div>
@@ -54,6 +54,7 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
 
 function TemplateDetail({ id, back }: { id: string; back?: boolean }) {
   const { session } = useSession()
+  const { pathname } = useLocation()
   const { data, problem, reload } = useLoad(useCallback(() => readTemplate(id), [id]))
   const sets = data?.exercises.reduce((total, entry) => total + entry.sets.length, 0) ?? 0
   const Title = back ? 'h1' : 'h2'
@@ -68,7 +69,7 @@ function TemplateDetail({ id, back }: { id: string; back?: boolean }) {
               <Title>{data.name}</Title>
               <p className="muted">{count(data.exercise_count, 'exercise')}, {count(sets, 'set')}</p>
             </div>
-            {data.template_type === 'personal' && <Link to={`/templates/${id}/edit`} className="button">Edit</Link>}
+            {data.template_type === 'personal' && <Link to={`/templates/${id}/edit`} state={{ from: pathname }} className="button">Edit</Link>}
           </div>
           <ul className="rows">
             {data.exercises.map((entry) => (

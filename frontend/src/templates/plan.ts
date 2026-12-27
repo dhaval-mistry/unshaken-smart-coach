@@ -2,6 +2,8 @@
 import type { WeightUnit } from '../api/session'
 import type { Entry, Exercise, Kind, NewPlan, Target } from '../api/templates'
 
+/** The API accepts up to 10 minutes. Older plans can hold more. */
+const MAX_REST = 600
 const METERS = { lb: 1609.344, kg: 1000 }
 export const distanceUnit = (unit: WeightUnit) => (unit === 'lb' ? 'mi' : 'km')
 
@@ -56,7 +58,7 @@ export function toDraft(name: string, exercises: Entry[], unit: WeightUnit): Dra
       exerciseId: entry.exercise_id,
       name: entry.name,
       kind: entry.measurement_kind,
-      rest: entry.sets.every((set) => set.rest_seconds === entry.sets[0]!.rest_seconds) ? entry.sets[0]!.rest_seconds : null,
+      rest: entry.sets.every((set) => set.rest_seconds === entry.sets[0]!.rest_seconds) ? Math.min(entry.sets[0]!.rest_seconds, MAX_REST) : null,
       sets: entry.sets.map((set) => ({
         key: nextKey(),
         weight: set.suggested_weight === null ? '' : plain(set.suggested_weight),
@@ -78,7 +80,8 @@ export class PlanProblem extends Error {
   }
 }
 
-const decimal = (text: string) => text.trim().replace(',', '.')
+/** "2,5" means 2.5. "1,000" could mean two things, so it is left as it is and refused. */
+const decimal = (text: string) => text.trim().replace(/,(?=\d{1,2}$)/, '.')
 const isDecimal = (text: string) => /^(\d{1,7}(\.\d{0,3})?|\.\d{1,3})$/.test(text)
 const isWhole = (text: string) => /^\d{1,9}$/.test(text.trim())
 
@@ -87,6 +90,7 @@ export function toPlan(draft: Draft, unit: WeightUnit): NewPlan {
   const name = draft.name.trim()
   if (!name) throw new PlanProblem('Give your template a name.')
   if (!draft.entries.length) throw new PlanProblem('Add at least one exercise.')
+  if (draft.entries.length > 100) throw new PlanProblem('A template can hold up to 100 exercises.')
   return {
     name,
     exercises: draft.entries.map((entry, index) => {
@@ -103,8 +107,7 @@ export function toPlan(draft: Draft, unit: WeightUnit): NewPlan {
             target_distance_meters: null,
             suggested_weight: null,
             weight_unit: null,
-            // The API accepts up to 10 minutes. Older plans can hold more.
-            rest_seconds: Math.min(entry.rest ?? set.saved?.rest_seconds ?? 120, 600),
+            rest_seconds: Math.min(entry.rest ?? set.saved?.rest_seconds ?? 120, MAX_REST),
           }
           if (entry.kind === 'reps') {
             if (!isWhole(set.reps) || Number(set.reps) === 0) fail(`add reps to set ${number}.`)

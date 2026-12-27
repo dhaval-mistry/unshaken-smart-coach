@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import type { Target } from '../api/templates'
@@ -115,17 +115,17 @@ test('editing: search, add, move, remove and save with the version', async () =>
 test('leaving with changes asks first', async () => {
   open('/templates/t1/edit', legs())
   await type('Template name', 'Legs')
-  await userEvent.click(screen.getByRole('link', { name: 'Cancel' }))
+  await click('Cancel')
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Keep editing' }))
   expect((screen.getByLabelText('Template name') as HTMLInputElement).value).toBe('Legs')
-  await userEvent.click(screen.getByRole('link', { name: 'Cancel' }))
+  await click('Cancel')
   await click('Leave')
   expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
 })
 
 test('leaving without changes does not ask', async () => {
   open('/templates/t1/edit', legs())
-  await userEvent.click(await screen.findByRole('link', { name: 'Cancel' }))
+  await click('Cancel')
   expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
 })
 
@@ -186,4 +186,36 @@ test('a shared sample cannot be edited', async () => {
   open('/templates/t1', { ...legs(), 'GET /workout-templates/t1': [sample] })
   await screen.findByRole('heading', { name: 'Leg Day' })
   expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull()
+})
+
+test('Back never reopens an old form', async () => {
+  const fetch = open('/', { ...legs(), ...PARTS, [FIND]: [ok({ items: [PLANK], next_cursor: null })], 'PUT /workout-templates/t1': [ok(SAVED)] })
+  await userEvent.click(await screen.findByRole('link', { name: /Leg Day/ }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Edit' }))
+  for (const choice of [/^Plank/, 'Cancel']) {
+    await click('Add exercises')
+    await click(choice)
+    if (choice !== 'Cancel') await click('Add 1 exercise')
+  }
+  await type('Set 1 seconds', '30')
+  await click('Save')
+  expect(await screen.findByRole('link', { name: 'Edit' })).toBeTruthy()
+  expect(sent(fetch, '/workout-templates/t1', 'PUT')).toHaveLength(1)
+  await act(() => fetch.router.navigate(-1))
+  expect(await screen.findByRole('heading', { name: 'Workouts' })).toBeTruthy()
+})
+
+test('leaving during a slow save does not pull me back', async () => {
+  let answer = () => {}
+  const fetch = open('/', { ...legs(), 'PUT /workout-templates/t1': [ok(SAVED)] })
+  await userEvent.click(await screen.findByRole('link', { name: /Leg Day/ }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Edit' }))
+  await type('Template name', 'Mine')
+  fetch.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(new Response(JSON.stringify(SAVED))) }))
+  await click('Save')
+  expect(screen.getByLabelText('Template name').closest('[inert]')).toBeTruthy()
+  await act(() => fetch.router.navigate('/history'))
+  await click('Leave')
+  await act(async () => answer())
+  expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy()
 })

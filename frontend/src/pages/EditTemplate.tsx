@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ApiError } from '../api/client'
 import { readTemplate, type Exercise, type Template } from '../api/templates'
 import { Ask } from '../components/Ask'
@@ -31,6 +31,7 @@ function Editor({ template, onReload }: { template?: Template; onReload?: () => 
   const { session, send } = useSession()
   const unit = session.preferred_weight_unit
   const navigate = useNavigate()
+  const { state } = useLocation() as { state: { from?: string; picker?: boolean } | null }
   const [params, setParams] = useSearchParams()
   const [start] = useState(() => toDraft(template?.name ?? '', template?.exercises ?? [], unit))
   const [draft, setDraft] = useState(start)
@@ -44,6 +45,11 @@ function Editor({ template, onReload }: { template?: Template; onReload?: () => 
 
   // Leaving by mistake must not lose typed work.
   const done = useRef(false)
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => { here.current = false }
+  }, [])
   const changed = isChanged(start, draft)
   const blocker = useBlocker(({ currentLocation, nextLocation }) =>
     changed && !done.current && currentLocation.pathname !== nextLocation.pathname)
@@ -54,9 +60,13 @@ function Editor({ template, onReload }: { template?: Template; onReload?: () => 
     return () => removeEventListener('beforeunload', warn)
   }, [changed])
 
+  /** Goes back when that is where we came from, so Back never reopens an old form. */
+  const goTo = (path: string) => void (state?.from === path ? navigate(-1) : navigate(path, { replace: true }))
   function finish(path: string) {
+    // Someone who already left during a slow save stays where they are.
+    if (!here.current) return
     done.current = true
-    void navigate(path, { replace: true })
+    goTo(path)
   }
 
   async function save() {
@@ -105,7 +115,10 @@ function Editor({ template, onReload }: { template?: Template; onReload?: () => 
   })
 
   // These two screens keep their own address, so the phone's Back button closes them.
-  const show = (step?: string) => setParams(step ? { add: step } : {}, { replace: params.has('add') })
+  const show = (step?: string) => {
+    if (!step && state?.picker) void navigate(-1)
+    else setParams(step ? { add: step } : {}, { replace: params.has('add'), state: params.has('add') ? state : { picker: true } })
+  }
   const step = params.get('add')
   if (step === 'new') {
     return <NewExercise onCancel={() => show('list')} onCreated={(exercise) => { setPicked((old) => [...old, exercise]); show('list') }} />
@@ -130,33 +143,36 @@ function Editor({ template, onReload }: { template?: Template; onReload?: () => 
 
   return (
     <main>
-      <div className="bar">
-        <Link to={home} className="text-button">Cancel</Link>
-        <button className="text-button" onClick={save} disabled={busy}>{busy && !deleting ? 'Saving…' : 'Save'}</button>
-        {problem && !deleting && <p role="alert">{problem}</p>}
+      {/* A change made while saving would be lost, so wait for the answer. */}
+      <div className="stack" inert={busy}>
+        <div className="bar">
+          <button className="text-button" onClick={() => goTo(home)}>Cancel</button>
+          <button className="text-button" onClick={save} disabled={busy}>{busy && !deleting ? 'Saving…' : 'Save'}</button>
+          {problem && !deleting && <p role="alert">{problem}</p>}
+        </div>
+        <h1 className="hidden">{template ? 'Edit template' : 'New template'}</h1>
+        <label className="field">Template name
+          <input value={draft.name} maxLength={150} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        </label>
+        {draft.entries.length > 0 && (
+          <ul className="rows">
+            {draft.entries.map((entry, index) => (
+              <EntryEditor
+                key={entry.key}
+                entry={entry}
+                unit={unit}
+                open={open === entry.key}
+                onToggle={() => setOpen(open === entry.key ? undefined : entry.key)}
+                onChange={change}
+                onRemove={() => drop(entry.key)}
+                onMoveUp={index > 0 ? () => moveUp(index) : undefined}
+              />
+            ))}
+          </ul>
+        )}
+        <button className="button" onClick={() => show('list')}>Add exercises</button>
+        {template && <button className="text-button danger" onClick={() => { setProblem(''); setDeleting(true) }}>Delete template</button>}
       </div>
-      <h1 className="hidden">{template ? 'Edit template' : 'New template'}</h1>
-      <label className="field">Template name
-        <input value={draft.name} maxLength={150} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-      </label>
-      {draft.entries.length > 0 && (
-        <ul className="rows">
-          {draft.entries.map((entry, index) => (
-            <EntryEditor
-              key={entry.key}
-              entry={entry}
-              unit={unit}
-              open={open === entry.key}
-              onToggle={() => setOpen(open === entry.key ? undefined : entry.key)}
-              onChange={change}
-              onRemove={() => drop(entry.key)}
-              onMoveUp={index > 0 ? () => moveUp(index) : undefined}
-            />
-          ))}
-        </ul>
-      )}
-      <button className="button" onClick={() => show('list')}>Add exercises</button>
-      {template && <button className="text-button danger" onClick={() => { setProblem(''); setDeleting(true) }}>Delete template</button>}
 
       {deleting && (
         <Ask title="Delete this template?" note="Your past workouts stay." yes={busy ? 'Deleting…' : 'Delete'} no="Keep it"

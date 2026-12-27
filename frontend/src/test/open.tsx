@@ -21,8 +21,9 @@ export function open(path: string, given: Record<string, Reply[]>) {
     return new Response(reply.status === 204 ? null : JSON.stringify(reply.body), { status: reply.status })
   })
   vi.stubGlobal('fetch', fetch)
-  render(<RouterProvider router={createMemoryRouter([{ path: '*', element: <App /> }], { initialEntries: [path] })} />)
-  return fetch
+  const router = createMemoryRouter([{ path: '*', element: <App /> }], { initialEntries: [path] })
+  render(<RouterProvider router={router} />)
+  return Object.assign(fetch, { router })
 }
 
 export const sent = (fetch: ReturnType<typeof open>, path: string, method?: string) =>
