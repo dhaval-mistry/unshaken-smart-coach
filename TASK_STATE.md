@@ -13,6 +13,14 @@
   preferences, planned rest and template deletion, then integration checks.
   Each batch requires Developer, Code Reviewer and Tester verification.
   Frontend implementation and observability are outside this milestone.
+- Batch 1 (#68, #65) adds visible template summaries with name/ID pagination
+  and a single-statement versioned detail read. Swagger and the Postman collection
+  include both routes. The disposable PostgreSQL 17 template checks passed
+  (37 tests, migration 0008, no schema drift). Independent review and testing
+  are next. No migration is needed for these reads.
+- PR #74 review caught a template cursor length mismatch for names with JSON
+  escapes. A shared bound and API round-trip test cover the largest name.
+  The focused disposable PostgreSQL suite passed 38 tests with no schema drift.
 
 ## Documentation and onboarding (#57–#59)
 

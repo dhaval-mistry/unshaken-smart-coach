@@ -228,6 +228,20 @@
                                ]
                  },
                  {
+                     "name": "List saved templates",
+                     "request": {
+                         "method": "GET",
+                         "url": "{{base_url}}/api/v1/workout-templates?limit=20"
+                     }
+                 },
+                 {
+                     "name": "Read saved template",
+                     "request": {
+                         "method": "GET",
+                         "url": "{{base_url}}/api/v1/workout-templates/{{template_id}}"
+                     }
+                 },
+                 {
                      "name":  "Update template (version 1)",
                      "request":  {
                                      "body":  {

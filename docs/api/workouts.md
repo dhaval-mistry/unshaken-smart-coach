@@ -1,6 +1,6 @@
 # Workout API design
 
-**Status: #23–#29 are implemented. The Epic 1 additions below are approved and planned.**
+**Status: #23–#29 and template reads (#68 and #65) are implemented. Template changes below are approved and planned.**
 The [approved delivery record](../architecture/api-delivery-decisions.md) records
 the owner's 2026-11-28 decisions and supersedes old proposal/exclusion language.
 Google authentication and migrations 0001–0005 are implemented. Preserve
@@ -16,9 +16,8 @@ the implemented Google session boundary. Apple and linking remain disabled.
 
 ## Epic 1 template reads
 
-The Template screen can already save, replace and start a plan. It cannot list
-saved templates or load a selected plan for editing. Add two independent reads
-using the existing template tables. No migration is proposed.
+The template API lists saved plans and loads a selected plan for editing.
+Both reads use the existing template tables.
 
 - `GET /api/v1/workout-templates?limit=20` returns summaries for active personal
   templates owned by the caller and active shared samples already eligible to
