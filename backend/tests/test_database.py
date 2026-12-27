@@ -12,7 +12,6 @@ from alembic.migration import MigrationContext
 
 from app.db.cli import alembic_config, migration_plan
 from app.db.config import database_engine, database_url
-from app.db.operations import complete_set, seal_starting_plan
 from app.db import schema as s
 
 
@@ -61,8 +60,15 @@ def template(c, owner=None, exercise_id=None, category=1):
     return identifier,ex,entry,planned
 
 
-def session(c, owner=None, ex=None, source=None, seal=True, category=1):
-    """Capture real source rows into separate immutable initial plan and execution rows."""
+def complete_set(c, set_id, owner, **actuals):
+    """Record a synthetic result for one pending set."""
+    at=c.execute(sa.select(sa.func.clock_timestamp())).scalar_one()
+    return dict(c.execute(s.session_sets.update().where(s.session_sets.c.id==set_id).values(
+        **actuals,status="completed",completed_at=at,rest_started_at=at).returning(s.session_sets)).mappings().one())
+
+
+def session(c, owner=None, ex=None, source=None, category=1):
+    """Copy a synthetic template, or one exercise, into an active workout."""
     owner=owner or user(c)
     source_id,source_entry,source_set=(None,None,None)
     if source:
@@ -71,13 +77,10 @@ def session(c, owner=None, ex=None, source=None, seal=True, category=1):
     original=c.execute(sa.select(s.exercises,s.exercise_categories.c.name.label("category_name"),s.body_parts.c.name.label("body_name")).join(s.exercise_categories).join(s.body_parts).where(s.exercises.c.id==ex)).mappings().one()
     source_row=c.execute(sa.select(s.workout_templates).where(s.workout_templates.c.id==source_id)).mappings().one() if source_id else None
     w=c.execute(s.workout_sessions.insert().values(user_id=owner,name_snapshot="Synthetic workout",status="in_progress",
-      source_template_id=source_id,source_template_id_snapshot=source_id,
-      source_template_type_snapshot=source_row["template_type"] if source_row else None,
-      source_template_version=source_row["version"] if source_row else None,
-      template_update_status="pending" if source_id else "not_applicable").returning(s.workout_sessions.c.id)).scalar_one()
-    e=c.execute(s.session_exercises.insert().values(session_id=w,exercise_id=ex,exercise_id_snapshot=ex,
-      exercise_source_type_snapshot=original["source_type"],source_template_exercise_id=source_entry,
-      source_template_exercise_id_snapshot=source_entry,name_snapshot=original["name"],category_snapshot=original["category_name"],
+      source_template_id=source_id,
+      source_template_version=source_row["version"] if source_row else None).returning(s.workout_sessions.c.id)).scalar_one()
+    e=c.execute(s.session_exercises.insert().values(session_id=w,exercise_id=ex,
+      exercise_source_type_snapshot=original["source_type"],name_snapshot=original["name"],category_snapshot=original["category_name"],
       body_part_snapshot=original["body_name"],measurement_kind_snapshot=original["measurement_kind"],position=1).returning(s.session_exercises.c.id)).scalar_one()
     targets={}
     if source_set:
@@ -85,9 +88,7 @@ def session(c, owner=None, ex=None, source=None, seal=True, category=1):
         for key in ("target_reps","target_duration_seconds","target_distance_meters","suggested_weight"):
             targets[key+"_snapshot"]=row[key]
         targets["suggested_weight_unit_snapshot"]=row["weight_unit"]
-    st=c.execute(s.session_sets.insert().values(session_exercise_id=e,set_number=1,status="pending",was_in_starting_plan=True,
-      source_template_set_id=source_set,source_template_set_id_snapshot=source_set,**targets).returning(s.session_sets.c.id)).scalar_one()
-    if seal: seal_starting_plan(c,w)
+    st=c.execute(s.session_sets.insert().values(session_exercise_id=e,set_number=1,status="pending",**targets).returning(s.session_sets.c.id)).scalar_one()
     return owner,w,e,st
 
 
@@ -103,7 +104,7 @@ def test_schema_and_seed_contract(engine):
     with engine.connect() as c:
         inspector=sa.inspect(c)
         assert set(inspector.get_table_names())==set(s.metadata.tables)|{"alembic_version"}
-        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==165
+        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==145
         # The human-readable dictionary is an independent nullability contract.
         import re
         design=(Path(__file__).resolve().parents[2]/'docs/database/design.md').read_text(encoding='utf-8')
@@ -134,7 +135,7 @@ def test_schema_and_seed_contract(engine):
             assert {i.name for i in table.indexes}<=actual_indexes
             assert {i.name for i in table.constraints if isinstance(i,sa.CheckConstraint) and i.name is not None} <= {
                 i["name"] for i in inspector.get_check_constraints(table.name)}
-        assert MigrationContext.configure(c).get_current_revision()=="0008_classification_lock"
+        assert MigrationContext.configure(c).get_current_revision()=="0009_simple_workouts"
         cats=c.execute(sa.select(s.exercise_categories).order_by(s.exercise_categories.c.sort_order)).mappings().all()
         assert [x["name"] for x in cats]==["Barbell","Dumbbell","Machine/Other","Bodyweight","Assisted Bodyweight","Reps Only","Cardio","Duration"]
         assert [x["id"] for x in cats]==list(range(1,9))
@@ -142,30 +143,6 @@ def test_schema_and_seed_contract(engine):
         parts=c.execute(sa.select(s.body_parts).order_by(s.body_parts.c.sort_order)).mappings().all()
         assert [x["name"] for x in parts]==["None","Arms","Back","Cardio","Chest","Core","Full Body","Legs","Olympic","Other","Shoulders"]
         assert all(x["is_active"] for x in [*cats,*parts])
-
-
-@pytest.mark.parametrize("category,actuals",[(1,{"actual_reps":8}),(7,{"actual_duration_seconds":600,"actual_distance_meters":"1500"}),(8,{"actual_duration_seconds":30})])
-def test_measurements_atomic_rest_and_retry(engine,category,actuals):
-    """All three modes complete without required weight and retry preserves actuals/timer."""
-    with engine.begin() as c:
-        owner,w,e,st=session(c,category=category)
-        first=complete_set(c,st,owner,**actuals)
-        repeated=complete_set(c,st,owner,actual_reps=999)
-        assert first==repeated
-        assert first["completed_at"]==first["rest_started_at"]
-        assert first["rest_seconds"]==120
-        assert first["actual_weight"] is None
-
-
-@pytest.mark.parametrize("category,actuals",[(1,{}),(1,{"actual_reps":0}),(1,{"actual_duration_seconds":5}),
- (7,{"actual_duration_seconds":10}),(7,{"actual_distance_meters":10}),(7,{"actual_reps":1,"actual_duration_seconds":10,"actual_distance_meters":10}),
- (8,{"actual_reps":1,"actual_duration_seconds":10}),(8,{"actual_duration_seconds":-1})])
-def test_invalid_measurements(engine,category,actuals):
-    """Missing, wrong-mode, zero and negative actual values fail at row/commit boundaries."""
-    def operation(c):
-        owner,w,e,st=session(c,category=category)
-        complete_set(c,st,owner,**actuals)
-    rejects(engine,operation)
 
 
 @pytest.mark.parametrize("weight,unit",[(None,"kg"),(1,None),(1,"oz"),(-1,"kg"),("NaN","kg")])
@@ -185,114 +162,17 @@ def test_zero_weight_is_explicit_and_optional_units(engine):
         assert result["actual_weight"]==0 and result["weight_unit"]=="kg"
 
 
-@pytest.mark.parametrize("case",["missing","wrong","both"])
-def test_exact_source_subtype(engine,case):
-    """Subtype guards run at transaction end and reject missing, wrong and duplicate subtypes."""
-    def operation(c):
-        u=user(c)
-        ex=c.execute(s.exercises.insert().values(name="Invalid source",source_type="provider",category_id=1,body_part_id=1,measurement_kind="reps").returning(s.exercises.c.id)).scalar_one()
-        if case in ("wrong","both"): c.execute(s.custom_exercises.insert().values(exercise_id=ex,created_by_user_id=u))
-        if case=="both": c.execute(s.provider_exercises.insert().values(exercise_id=ex,provider_name="exercisedb",provider_exercise_id=str(uuid4()),last_synced_at=sa.func.now()))
-    rejects(engine,operation)
-
-
-@pytest.mark.parametrize("case",["template","sample","session","owner_edit","source_edit"])
-def test_ownership_and_parent_changes(engine,case):
-    """Check direct attachment and later parent edits, not just unguessable IDs."""
-    def operation(c):
-        a,b=user(c),user(c)
-        ex=exercise(c,owner=a)
-        if case=="template": template(c,owner=b,exercise_id=ex)
-        elif case=="sample": template(c,exercise_id=ex)
-        elif case=="session": session(c,owner=b,ex=ex)
-        else:
-            template(c,owner=a,exercise_id=ex)
-            if case=="owner_edit": c.execute(s.custom_exercises.update().where(s.custom_exercises.c.exercise_id==ex).values(created_by_user_id=b))
-            else: c.execute(s.exercises.update().where(s.exercises.c.id==ex).values(source_type="provider"))
-    rejects(engine,operation)
-
-
-def test_unsealed_and_malformed_capture(engine):
-    """A half-capture cannot commit; malformed/reordered/extra/missing JSON cannot be sealed."""
-    rejects(engine,lambda c:session(c,seal=False))
-    for mode in ("empty","unknown","wrong_type","missing","changed_target"):
-        def operation(c):
-            owner,w,e,st=session(c,seal=False)
-            snap=c.execute(sa.text("SELECT usc_snapshot(to_jsonb(w)) FROM workout_sessions w WHERE id=:id"),{"id":w}).scalar_one()
-            if mode=="empty": snap["exercises"]=[]
-            if mode=="unknown": snap["unknown"]=1
-            if mode=="wrong_type": snap["exercises"][0]["position"]="1"
-            if mode=="missing": del snap["exercises"][0]["sets"][0]["target_reps"]
-            if mode=="changed_target": snap["exercises"][0]["sets"][0]["target_reps"]=100
-            c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(starting_plan_snapshot=snap))
-        rejects(engine,operation)
-
-
-def test_permanent_source_and_unperformed_removal_preserve_start(engine):
-    """Delete live plan/catalog/unused execution rows without losing initial targets or UUIDs."""
-    with engine.begin() as c:
-        owner=user(c)
-        plan=template(c,owner=owner,category=7)
-        owner,w,e,st=session(c,owner=owner,source=plan)
-        original=c.execute(sa.select(s.workout_sessions.c.starting_plan_snapshot).where(s.workout_sessions.c.id==w)).scalar_one()
-        c.execute(s.session_sets.delete().where(s.session_sets.c.id==st))
-        c.execute(s.workout_templates.delete().where(s.workout_templates.c.id==plan[0]))
-        c.execute(s.exercises.delete().where(s.exercises.c.id==plan[1]))
-        row=c.execute(sa.select(s.workout_sessions).where(s.workout_sessions.c.id==w)).mappings().one()
-        assert row["starting_plan_snapshot"]==original and row["source_template_id"] is None
-        assert row["source_template_id_snapshot"]==plan[0]
-        assert original["exercises"][0]["sets"][0]["target_distance_meters"]=="1500.000"
-
-
-@pytest.mark.parametrize("kind",["source_id_reuse","initial_id_reuse","initial_number_reuse","snapshot_edit","live_detach"])
-def test_historical_identity_and_detachment(engine,kind):
-    """Historical UUIDs cannot be forged, reattached or used to recreate an initial row."""
-    def operation(c):
-        owner=user(c); plan=template(c,owner=owner)
-        owner,w,e,st=session(c,owner=owner,source=plan)
-        if kind=="snapshot_edit":
-            c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(starting_plan_snapshot={}))
-        elif kind=="live_detach":
-            c.execute(s.session_exercises.update().where(s.session_exercises.c.id==e).values(exercise_id=None))
-        else:
-            c.execute(s.session_sets.delete().where(s.session_sets.c.id==st))
-            if kind=="source_id_reuse":
-                c.execute(s.workout_templates.delete().where(s.workout_templates.c.id==plan[0]))
-                c.execute(s.workout_templates.insert().values(id=plan[0],name="Impersonation",template_type="personal",owner_user_id=owner))
-            else:
-                c.execute(s.session_sets.insert().values(id=st if kind=="initial_id_reuse" else uuid4(),session_exercise_id=e,set_number=1,status="pending",was_in_starting_plan=False))
-    rejects(engine,operation)
-
-
-@pytest.mark.parametrize("case",["set_delete","rewind","actual_edit","parent_delete","exercise_parent_delete","timestamp_edit"])
-def test_completed_history_guards(engine,case):
-    """Protect completed actuals and parents including attempts to rewind then delete."""
-    def operation(c):
-        owner,w,e,st=session(c); complete_set(c,st,owner,actual_reps=8)
-        if case=="set_delete": c.execute(s.session_sets.delete().where(s.session_sets.c.id==st))
-        elif case=="rewind": c.execute(s.session_sets.update().where(s.session_sets.c.id==st).values(status="pending",completed_at=None,rest_started_at=None))
-        elif case=="actual_edit": c.execute(s.session_sets.update().where(s.session_sets.c.id==st).values(actual_reps=20))
-        elif case=="parent_delete": c.execute(s.workout_sessions.delete().where(s.workout_sessions.c.id==w))
-        elif case=="exercise_parent_delete": c.execute(s.session_exercises.delete().where(s.session_exercises.c.id==e))
-        else: c.execute(s.session_sets.update().where(s.session_sets.c.id==st).values(completed_at=sa.func.now()))
-    rejects(engine,operation)
-
-
-@pytest.mark.parametrize("case",["terminal_missing_time","early_set","late_finish","rest_end","terminal_rewind"])
+@pytest.mark.parametrize("case",["terminal_missing_time","late_finish","rest_end"])
 def test_chronology_and_terminal_rules(engine,case):
-    """Validate both row-local timestamps and the parent session chronology."""
+    """Keep the basic time rules on each row."""
     def operation(c):
         owner,w,e,st=session(c)
         started=c.execute(sa.select(s.workout_sessions.c.started_at).where(s.workout_sessions.c.id==w)).scalar_one()
         if case=="terminal_missing_time": c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="completed"))
-        elif case=="early_set": c.execute(s.session_sets.update().where(s.session_sets.c.id==st).values(status="completed",actual_reps=1,completed_at=started-timedelta(seconds=1),rest_started_at=started-timedelta(seconds=1)))
         else:
             complete_set(c,st,owner,actual_reps=1)
             if case=="rest_end": c.execute(s.session_sets.update().where(s.session_sets.c.id==st).values(rest_ended_at=started-timedelta(seconds=1)))
-            elif case=="late_finish": c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="completed",finished_at=started))
-            else:
-                c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="completed",finished_at=sa.func.clock_timestamp()))
-                c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="in_progress",finished_at=None))
+            else: c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="completed",finished_at=started-timedelta(seconds=1)))
     rejects(engine,operation)
 
 
@@ -315,24 +195,13 @@ def test_plan_and_repeat_upgrade_are_read_only_at_head(engine):
     """No migration/seed recreation at head and stale approval tokens fail."""
     with engine.connect() as c:
         details,token=migration_plan(c,database_url())
-        assert details["current_revision"]=="0008_classification_lock" and details["planned_migrations"]==[]
+        assert details["current_revision"]=="0009_simple_workouts" and details["planned_migrations"]==[]
         count=c.execute(sa.select(sa.func.count()).select_from(s.exercise_categories)).scalar_one()
     config=alembic_config()
     config.attributes["disposable_test"]=True
     command.upgrade(config,"head")
     with engine.connect() as c:
         assert c.execute(sa.select(sa.func.count()).select_from(s.exercise_categories)).scalar_one()==count
-
-
-def test_timestamp_server_maintenance(engine):
-    """Ignore caller-supplied modification time and reject edits to creation time."""
-    with engine.begin() as c:
-        owner=user(c)
-        before=c.execute(sa.select(s.users).where(s.users.c.id==owner)).mappings().one()
-        c.execute(s.users.update().where(s.users.c.id==owner).values(display_name="Updated synthetic participant",updated_at=datetime(2000,1,1,tzinfo=timezone.utc)))
-        after=c.execute(sa.select(s.users).where(s.users.c.id==owner)).mappings().one()
-        assert after["created_at"]==before["created_at"] and after["updated_at"]>=before["updated_at"]
-    rejects(engine,lambda c:c.execute(s.users.update().where(s.users.c.id==owner).values(created_at=datetime(2000,1,1,tzinfo=timezone.utc))))
 
 
 def new_disposable_database(engine, suffix):
@@ -353,6 +222,16 @@ def test_fresh_downgrade_upgrade_and_seed_conflict(engine,monkeypatch):
         cfg.attributes["disposable_test"]=True
         command.upgrade(cfg,"head")
         command.check(cfg)
+        with pytest.raises(RuntimeError,match="cannot be undone"):
+            command.downgrade(cfg,"base")
+        with database_engine(url).connect() as c:
+            assert MigrationContext.configure(c).get_current_revision()=="0009_simple_workouts"
+    url=new_disposable_database(engine,"older_rollback")
+    with monkeypatch.context() as patch:
+        patch.setenv("DATABASE_URL",url.render_as_string(hide_password=False))
+        cfg=alembic_config()
+        cfg.attributes["disposable_test"]=True
+        command.upgrade(cfg,"0008_classification_lock")
         with pytest.raises(RuntimeError,match="disposable"):
             patch.delenv("USC_ALLOW_DISPOSABLE_DOWNGRADE",raising=False)
             command.downgrade(cfg,"base")
@@ -378,67 +257,6 @@ def test_fresh_downgrade_upgrade_and_seed_conflict(engine,monkeypatch):
             assert MigrationContext.configure(c).get_current_revision()=="0001_database_foundation"
 
 
-@pytest.mark.parametrize("case",["entry","set","orphan_session","orphan_copy"])
-def test_source_lineage_is_not_merely_a_uuid(engine,case):
-    """Reject another plan's entries/sets and fabricated original-only identities."""
-    def operation(c):
-        owner=user(c); a=template(c,owner=owner); b=template(c,owner=owner)
-        if case=="entry": session(c,owner=owner,source=(a[0],a[1],b[2],a[3]))
-        elif case=="set": session(c,owner=owner,source=(a[0],a[1],a[2],b[3]))
-        elif case=="orphan_copy": c.execute(s.workout_templates.insert().values(name="Forged copy",owner_user_id=owner,template_type="personal",copied_from_template_id_snapshot=uuid4()))
-        else: c.execute(s.workout_sessions.insert().values(user_id=owner,name_snapshot="Forged session",status="in_progress",source_template_id_snapshot=uuid4(),source_template_type_snapshot="personal",source_template_version=1,template_update_status="pending"))
-    rejects(engine,operation)
-
-
-def test_saved_performance_survives_source_deletion(engine):
-    """Completed values and starting evidence survive real catalog/template deletion."""
-    with engine.begin() as c:
-        owner=user(c); plan=template(c,owner=owner)
-        owner,w,e,st=session(c,owner=owner,source=plan)
-        complete_set(c,st,owner,actual_reps=9,actual_weight=0,weight_unit="lb")
-        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="completed",finished_at=sa.func.clock_timestamp(),template_update_requested=False,template_update_status="declined"))
-        original=c.execute(sa.select(s.workout_sessions.c.starting_plan_snapshot).where(s.workout_sessions.c.id==w)).scalar_one()
-        c.execute(s.workout_templates.delete().where(s.workout_templates.c.id==plan[0]))
-        c.execute(s.exercises.delete().where(s.exercises.c.id==plan[1]))
-        row=c.execute(sa.select(s.session_sets).where(s.session_sets.c.id==st)).mappings().one()
-        assert row["actual_reps"]==9 and row["actual_weight"]==0 and row["source_template_set_id"] is None
-        assert row["source_template_set_id_snapshot"]==plan[3]
-        assert c.execute(sa.select(s.workout_sessions.c.starting_plan_snapshot).where(s.workout_sessions.c.id==w)).scalar_one()==original
-
-
-def test_apply_copy_outcome_survives_target_deletion(engine):
-    """A valid personal update outcome persists after its source is removed."""
-    from app.db.operations import locked_template_update
-    with engine.begin() as c:
-        owner=user(c); plan=template(c, owner=owner)
-        owner,w,e,st=session(c,owner=owner,source=plan)
-        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="completed",finished_at=sa.func.clock_timestamp(),template_update_requested=True))
-        c.execute(s.workout_template_update_candidates.insert().values(session_id=w, expected_source_version=1,
-                  target_plan={'name': 'Synthetic plan'}, request_fingerprint=b'\x01' * 32))
-        with locked_template_update(c,w,owner):
-            target=plan[0]
-            c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(template_update_status="applied",applied_template_id=target,applied_template_id_snapshot=target,template_updated_at=sa.func.clock_timestamp()))
-        c.execute(s.workout_templates.delete().where(s.workout_templates.c.id.in_([target,plan[0]])))
-        row=c.execute(sa.select(s.workout_sessions).where(s.workout_sessions.c.id==w)).mappings().one()
-        assert row["template_update_status"]=="applied" and row["applied_template_id"] is None
-        assert row["applied_template_id_snapshot"]==target and row["source_template_id_snapshot"]==plan[0]
-
-
-def test_template_version_preflight_requires_recorded_version(engine):
-    """The service primitive detects a changed version before any mapping operation."""
-    from app.db.operations import locked_template_update
-    with engine.begin() as c:
-        owner=user(c); plan=template(c,owner=owner)
-        owner,w,e,st=session(c,owner=owner,source=plan)
-        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="completed",finished_at=sa.func.clock_timestamp(),template_update_requested=True))
-        c.execute(s.workout_template_update_candidates.insert().values(session_id=w, expected_source_version=1,
-                  target_plan={'name': 'Synthetic plan'}, request_fingerprint=b'\x01' * 32))
-        c.execute(s.workout_templates.update().where(s.workout_templates.c.id==plan[0]).values(version=2))
-        with pytest.raises(ValueError,match="version"):
-            with locked_template_update(c,w,owner):
-                pytest.fail("Changed source was allowed to enter optional mapping.")
-
-
 def test_master_rename_does_not_change_captured_mode(engine):
     """Captured Cardio remains duration+distance after an editable display-name change."""
     with engine.connect() as c:
@@ -452,63 +270,13 @@ def test_master_rename_does_not_change_captured_mode(engine):
         finally: transaction.rollback()
 
 
-@pytest.mark.parametrize("case",["wrong_owner","wrong_copy_source","missing_target","finish_without_choice"])
-def test_optional_update_ownership_and_choice(engine,case):
-    """Applied results require a real authorized target/source and an explicit finish answer."""
-    def operation(c):
-        owner=user(c); plan=template(c)
-        owner,w,e,st=session(c,owner=owner,source=plan)
-        if case=="finish_without_choice":
-            c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="completed",finished_at=sa.func.clock_timestamp()))
-            return
-        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="completed",finished_at=sa.func.clock_timestamp(),template_update_requested=True))
-        target=uuid4()
-        if case!="missing_target":
-            target=c.execute(s.workout_templates.insert().values(name="Invalid optional target",template_type="personal",owner_user_id=user(c) if case=="wrong_owner" else owner).returning(s.workout_templates.c.id)).scalar_one()
-        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(template_update_status="applied",applied_template_id=target,applied_template_id_snapshot=target,template_updated_at=sa.func.clock_timestamp()))
-    rejects(engine,operation)
-
-
-@pytest.mark.parametrize("field,value",[("suggested_weight",2),("weight_unit","kg"),("target_reps",0),("target_duration_seconds",5)])
+@pytest.mark.parametrize("field,value",[("suggested_weight",2),("weight_unit","kg"),("target_reps",0)])
 def test_template_measurement_and_weight_guards(engine,field,value):
     """Planned measurements/unit pairs are enforced independently of actual values."""
     def operation(c):
         owner=user(c); plan=template(c,owner=owner)
         c.execute(s.template_sets.update().where(s.template_sets.c.id==plan[3]).values(**{field:value}))
     rejects(engine,operation)
-
-
-def test_completed_history_survives_failed_optional_transaction(engine):
-    """A rolled-back optional update cannot roll back an already committed workout."""
-    from app.db.operations import locked_template_update
-    with engine.begin() as c:
-        owner=user(c); plan=template(c,owner=owner)
-        owner,w,e,st=session(c,owner=owner,source=plan)
-        complete_set(c,st,owner,actual_reps=7)
-        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id==w).values(status="completed",finished_at=sa.func.clock_timestamp(),template_update_requested=True))
-        c.execute(s.workout_template_update_candidates.insert().values(session_id=w, expected_source_version=1,
-                  target_plan={'name': 'Synthetic plan'}, request_fingerprint=b'\x01' * 32))
-    with pytest.raises(RuntimeError,match="Synthetic"):
-        with engine.begin() as c:
-            with locked_template_update(c,w,owner):
-                c.execute(s.workout_templates.update().where(s.workout_templates.c.id==plan[0]).values(name="Rolled back optional edit",version=2))
-                raise RuntimeError("Synthetic optional failure")
-    with engine.connect() as c:
-        row=c.execute(sa.select(s.workout_sessions).where(s.workout_sessions.c.id==w)).mappings().one()
-        assert row["status"]=="completed" and row["template_update_status"]=="pending"
-        assert c.execute(sa.select(s.session_sets.c.actual_reps).where(s.session_sets.c.id==st)).scalar_one()==7
-        assert c.execute(sa.select(s.workout_templates.c.version).where(s.workout_templates.c.id==plan[0])).scalar_one()==1
-
-
-def test_concurrent_completion_returns_original_event(engine):
-    """Two competing completion calls return one saved result and one timer start."""
-    with engine.begin() as c: owner,w,e,st=session(c)
-    def finish(reps):
-        """Complete in a separate transaction and return its saved event record."""
-        with engine.begin() as c: return complete_set(c,st,owner,actual_reps=reps)
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        first,second=list(pool.map(finish,[6,12]))
-    assert first==second and first["actual_reps"] in (6,12)
 
 
 def test_existing_matching_seeds_and_unrelated_records_are_preserved(engine,monkeypatch):
@@ -543,11 +311,6 @@ def test_cli_target_confirmation_and_safe_errors(engine):
     assert failed.returncode==1 and "SECRET_SENTINEL" not in failed.stdout+failed.stderr
 
 
-def test_truncate_cannot_bypass_history_guards(engine):
-    """Even a writer with TRUNCATE privilege cannot accidentally bypass row-delete guards."""
-    rejects(engine,lambda c:c.exec_driver_sql("TRUNCATE workout_sessions CASCADE"))
-
-
 @pytest.mark.parametrize("column",["category_id","body_part_id"])
 def test_invalid_master_reference_is_rejected(engine,column):
     """A nonexistent master key fails the real FK rather than a later subtype check."""
@@ -558,7 +321,7 @@ def test_invalid_master_reference_is_rejected(engine,column):
     assert error.value.orig.sqlstate=="23503"
 
 
-@pytest.mark.parametrize("column,value",[("instructions",[12]),("target_muscles",["valid",12]),("raw_payload",[])])
+@pytest.mark.parametrize("column,value",[("instructions",{}),("target_muscles","text"),("raw_payload",[])])
 def test_provider_json_shapes(engine,column,value):
     """Provider metadata is typed data, not arbitrary arrays or scalar payloads."""
     def operation(c):
@@ -1628,7 +1391,7 @@ def test_template_edit_does_not_rewrite_history_snapshot_or_actuals(engine, exer
     assert updated.status_code == 200, updated.text
     with engine.connect() as connection:
         session = connection.execute(sa.select(
-            s.workout_sessions.c.starting_plan_snapshot,
+            s.workout_sessions.c.name_snapshot,
         ).where(s.workout_sessions.c.id == UUID(started.json()['id']))).scalar_one()
         actual = connection.execute(sa.select(
             s.session_sets.c.target_reps_snapshot,
@@ -1638,7 +1401,7 @@ def test_template_edit_does_not_rewrite_history_snapshot_or_actuals(engine, exer
         ).select_from(s.session_sets.join(s.session_exercises)).where(
             s.session_exercises.c.session_id == UUID(started.json()['id']),
         )).one()
-    assert session['exercises'][0]['sets'][0]['target_reps'] == 8
+    assert session == 'Snapshot source'
     assert actual == (8, 7, 0, 'kg')
 
 
@@ -1770,7 +1533,7 @@ def test_template_detail_is_ordered_and_version_consistent(engine, exercise_api)
         replacement = Replacement.model_validate(dict(plan, expected_version=1, exercises=[{
             'exercise_id': exercise_id, 'position': 3, 'sets': [{'set_number': 1, 'target_reps': 10}],
         }]))
-        save_template(connection, owner, replacement, template_id)
+        save_template(connection, owner, replacement, template_id, 1)
         old = browser.get(detail_path)
         assert old.status_code == 200, old.text
         assert old.json()['version'] == 1
@@ -1835,7 +1598,7 @@ def test_template_rest_bounds_readback_and_immutable_capture(exercise_api):
     started = browser.post('/api/v1/workout-sessions', headers=headers, json={'template_id': identifier})
     assert started.status_code == 201, started.text
     active_path = '/api/v1/workout-sessions/active'
-    captured = browser.get(active_path).json()['starting_plan_snapshot']
+    captured = browser.get(active_path).json()
     assert [target['rest_seconds'] for target in captured['exercises'][0]['sets']] == [0, 600, 120]
     for invalid in (-1, 601, None, True, '30', 30.5):
         bad = dict(entry, sets=[dict(sets[0], rest_seconds=invalid)])
@@ -1846,56 +1609,7 @@ def test_template_rest_bounds_readback_and_immutable_capture(exercise_api):
     updated = browser.put(detail_path, headers=headers, json=dict(plan, expected_version=1, exercises=[replacement]))
     assert updated.status_code == 200, updated.text
     assert browser.get(detail_path).json()['exercises'][0]['sets'][0]['rest_seconds'] == 90
-    assert browser.get(active_path).json()['starting_plan_snapshot'] == captured
-
-
-def test_template_rest_legacy_candidate_retry(engine, exercise_api):
-    """Read a pre-rest candidate shape and digest without rewriting it on recovery."""
-    import hashlib
-    import json
-
-    from app.auth.sessions import token_hash
-
-    browser, _, headers, _ = exercise_api
-    token = browser.cookies.get('__Host-unshaken_session')
-    with engine.begin() as c:
-        owner = c.execute(sa.select(s.auth_sessions.c.user_id).where(
-            s.auth_sessions.c.token_hash == token_hash(token),
-        )).scalar_one()
-        plan = template(c, owner=owner)
-        template_id, exercise_id, _, _ = plan
-        _, workout, _, set_id = session(c, owner=owner, source=plan)
-        complete_set(c, set_id, owner, actual_reps=7)
-        # This is the old JSON shape, constructed independently of the new
-        # Pydantic model and canonicalization implementation.
-        old_plan = {'name': 'Legacy rest candidate', 'exercises': [{
-            'exercise_id': str(exercise_id), 'position': 1, 'sets': [{
-                'set_number': 1, 'target_reps': 9, 'target_duration_seconds': None,
-                'target_distance_meters': None, 'suggested_weight': '25.000', 'weight_unit': 'kg',
-            }],
-        }]}
-        old_bytes = json.dumps({'version': 1, 'plan': old_plan}, sort_keys=True,
-                               separators=(',', ':'), ensure_ascii=False).encode()
-        digest = hashlib.sha256(old_bytes).digest()
-        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == workout).values(
-            status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=True,
-        ))
-        c.execute(s.workout_template_update_candidates.insert().values(
-            session_id=workout, expected_source_version=1, target_plan=old_plan, request_fingerprint=digest,
-        ))
-    finish = f'/api/v1/workout-sessions/{workout}/finish'
-    request = {'update_template': True, 'expected_version': 1, 'target_plan': old_plan}
-    result = browser.post(finish, headers=headers, json=request)
-    assert result.status_code == 200, result.text
-    assert result.json()['template_update'] == 'applied'
-    assert browser.post(finish, headers=headers, json=request).json() == result.json()
-    detail = browser.get(f'/api/v1/workout-templates/{template_id}').json()
-    assert detail['version'] == 2 and detail['exercises'][0]['sets'][0]['rest_seconds'] == 120
-    with engine.connect() as c:
-        stored = c.execute(sa.select(s.workout_template_update_candidates).where(
-            s.workout_template_update_candidates.c.session_id == workout,
-        )).mappings().one()
-        assert stored['target_plan'] == old_plan and stored['request_fingerprint'] == digest
+    assert browser.get(active_path).json() == captured
 
 
 def _session_owner(connection, browser):
@@ -1923,8 +1637,7 @@ def test_template_delete_hides_it_and_keeps_every_workout(engine, exercise_api):
         _, completed, _, completed_set = session(c, owner=owner, source=plan)
         complete_set(c, completed_set, owner, actual_reps=7, actual_weight=25, weight_unit='kg')
         c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == completed).values(
-            status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=False,
-            template_update_status='declined',
+            status='completed', finished_at=sa.func.clock_timestamp(), template_update_status='declined',
         ))
         _, partial, _, partial_set = session(c, owner=owner, source=plan)
         complete_set(c, partial_set, owner, actual_reps=6)
@@ -1967,31 +1680,6 @@ def test_template_delete_hides_it_and_keeps_every_workout(engine, exercise_api):
     assert browser.post(sessions, headers=headers, json={'template_id': str(template_id)}).status_code == 404
 
 
-def test_locked_template_update_refuses_a_hidden_template(engine):
-    """Treat a hidden source as unavailable even when its version still matches."""
-    from app.db.operations import locked_template_update
-    from app.db.workout_templates import hide_template
-
-    with engine.begin() as c:
-        owner = user(c)
-        plan = template(c, owner=owner)
-        _, workout, _, set_id = session(c, owner=owner, source=plan)
-        complete_set(c, set_id, owner, actual_reps=8)
-        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == workout).values(
-            status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=True))
-        c.execute(s.workout_template_update_candidates.insert().values(
-            session_id=workout, expected_source_version=1,
-            target_plan={'name': 'Synthetic plan'}, request_fingerprint=b'0' * 32))
-    with engine.begin() as c:
-        with locked_template_update(c, workout, owner):
-            pass
-        hide_template(c, owner, plan[0])
-    with engine.begin() as c:
-        with pytest.raises(ValueError, match='unavailable'):
-            with locked_template_update(c, workout, owner):
-                pass
-
-
 def test_template_delete_works_with_a_long_history(engine, exercise_api):
     """Delete within the real request limits after sixty workouts, changing none of them."""
     browser, _, headers, _ = exercise_api
@@ -2002,8 +1690,7 @@ def test_template_delete_works_with_a_long_history(engine, exercise_api):
             _, workout, _, set_id = session(c, owner=owner, source=plan)
             complete_set(c, set_id, owner, actual_reps=8)
             c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == workout).values(
-                status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=False,
-                template_update_status='declined',
+                status='completed', finished_at=sa.func.clock_timestamp(), template_update_status='declined',
             ))
     rows = sa.select(s.workout_sessions).where(s.workout_sessions.c.source_template_id == plan[0]).order_by(
         s.workout_sessions.c.id)
@@ -2022,8 +1709,9 @@ def test_template_delete_races_with_other_template_actions(engine, rival, delete
     """Make the second action wait, then finish safely against what the first committed."""
     import time
 
-    from app.api.workout_templates import Replacement
-    from app.db.workout_sessions import WorkoutNotFound, recover_template_update, start_workout
+    from app.api.workout_sessions import FinishWorkout
+    from app.api.workout_templates import Plan
+    from app.db.workout_sessions import WorkoutNotFound, finish_workout, start_workout
     from app.db.workout_templates import TemplateNotFound, hide_template, save_template
 
     with engine.begin() as c:
@@ -2035,27 +1723,24 @@ def test_template_delete_races_with_other_template_actions(engine, rival, delete
         if rival == 'finish':
             _, workout, _, set_id = session(c, owner=owner, source=plan)
             complete_set(c, set_id, owner, actual_reps=8)
-            c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == workout).values(
-                status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=True))
-            c.execute(s.workout_template_update_candidates.insert().values(
-                session_id=workout, expected_source_version=1, target_plan=target, request_fingerprint=b'0' * 32))
 
     def delete(connection):
         hide_template(connection, owner, template_id)
 
     def act(connection):
         if rival == 'edit':
-            return save_template(connection, owner, Replacement(**target, expected_version=1), template_id)['version']
+            return save_template(connection, owner, Plan(**target), template_id, 1)['version']
         if rival == 'start':
             return start_workout(connection, owner, template_id)['status']
-        return recover_template_update(connection, workout)['template_update']
+        return finish_workout(connection, owner, workout, FinishWorkout(
+            update_template=True, expected_version=1, target_plan=Plan(**target)))['template_update']
 
     def run(operation):
         with engine.begin() as connection:
             return operation(connection)
 
     first, second = (delete, act) if delete_first else (act, delete)
-    waiting = sa.text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+    waiting = sa.text("SELECT count(*) FROM pg_locks WHERE NOT granted")
     with ThreadPoolExecutor(max_workers=1) as pool:
         with engine.begin() as leader:
             led = first(leader)
@@ -2102,8 +1787,8 @@ def test_start_template_and_adhoc_capture(engine, exercise_api):
     for actual, model in ((active, ActiveWorkout), (exercise_snapshot, ActiveExercise),
                           (set_snapshot, ActiveSet)):
         assert set(actual) == set(components[model.__name__]['properties'])
-    assert active['source_template_id_snapshot'] == template.json()['id']
-    assert exercise_snapshot['exercise_id_snapshot'] == exercise['id']
+    assert active['source_template_id'] == template.json()['id']
+    assert exercise_snapshot['exercise_id'] == exercise['id']
     assert set_snapshot['target_reps_snapshot'] == 8
     assert set_snapshot['actual_reps'] is None
     assert set_snapshot['weight_unit'] is None
@@ -2114,7 +1799,6 @@ def test_start_template_and_adhoc_capture(engine, exercise_api):
     with engine.connect() as connection:
         row = connection.execute(sa.select(s.workout_sessions).where(
             s.workout_sessions.c.id == UUID(started.json()['id']))).mappings().one()
-        assert row['starting_plan_snapshot'] is not None
         assert row['source_template_id'] == UUID(template.json()['id'])
     from app.auth.sessions import csrf_token
     other_token = other.cookies.get('__Host-unshaken_session')
@@ -2175,7 +1859,8 @@ def test_start_template_and_adhoc_capture(engine, exercise_api):
     repeated = browser.post(f'/api/v1/workout-sessions/{original_id}/finish', headers=headers, json=finish)
     assert repeated.json() == response.json()
     changed = dict(finish, target_plan=dict(target, name='A different plan'))
-    assert browser.post(f'/api/v1/workout-sessions/{original_id}/finish', headers=headers, json=changed).status_code == 409
+    # A repeat reports what was saved first and changes nothing.
+    assert browser.post(f'/api/v1/workout-sessions/{original_id}/finish', headers=headers, json=changed).json() == response.json()
     with engine.connect() as connection:
         assert connection.execute(sa.select(s.workout_templates.c.version).where(
             s.workout_templates.c.id == UUID(template.json()['id']))).scalar_one() == 2
@@ -2250,8 +1935,7 @@ def test_workout_routes_enforce_ownership_and_terminal_conflicts(engine, exercis
         session = connection.execute(sa.select(s.workout_sessions).where(
             s.workout_sessions.c.id == UUID(session_id))).mappings().one()
     assert session['source_template_id'] is None
-    assert session['source_template_id_snapshot'] is None
-    assert session['starting_plan_snapshot']['exercises'] == []
+    assert browser.get('/api/v1/workout-sessions/active').json()['exercises'] == []
     added = browser.post(f'/api/v1/workout-sessions/{session_id}/exercises', headers=headers,
                          json={'exercise_id': exercise['id'], 'position': 1, 'set_count': 2})
     assert added.status_code == 201, added.text
@@ -2263,7 +1947,6 @@ def test_workout_routes_enforce_ownership_and_terminal_conflicts(engine, exercis
     active = browser.get('/api/v1/workout-sessions/active').json()
     appended_set = active['exercises'][0]['sets'][0]
     assert appended_set['rest_seconds'] == 120
-    assert appended_set['was_in_starting_plan'] is False
     assert appended_set['target_reps_snapshot'] is None
 
     invalid_actual = browser.post(
@@ -2292,8 +1975,8 @@ def test_workout_routes_enforce_ownership_and_terminal_conflicts(engine, exercis
     assert terminal_append.json()['error']['code'] == 'workout_already_finished'
 
 
-def test_template_partial_save_keeps_frozen_choice_semantics(engine, exercise_api):
-    """A saved partial has no update choice and cannot enter candidate recovery."""
+def test_template_partial_save_never_updates_the_template(engine, exercise_api):
+    """Saving partial work leaves the template alone."""
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
         'name': 'Partial source exercise', 'category_id': 4,
@@ -2314,11 +1997,8 @@ def test_template_partial_save_keeps_frozen_choice_semantics(engine, exercise_ap
         row = connection.execute(sa.select(s.workout_sessions).where(
             s.workout_sessions.c.id == UUID(session))).mappings().one()
         assert row['status'] == 'cancelled'
-        assert row['template_update_requested'] is None
-        assert row['template_update_status'] == 'pending'
-        assert connection.execute(sa.select(sa.func.count()).select_from(
-            s.workout_template_update_candidates).where(
-            s.workout_template_update_candidates.c.session_id == UUID(session))).scalar_one() == 0
+        assert row['template_update_status'] == 'not_applicable'
+    assert browser.get(f'/api/v1/workout-templates/{template.json()["id"]}').json()['version'] == 1
 
 
 def test_finish_target_foreign_and_unknown_exercises_are_not_found(engine, exercise_api):
@@ -2379,68 +2059,6 @@ def test_adhoc_append_failure_rolls_back_parent_and_children(engine, exercise_ap
         assert connection.execute(sa.select(sa.func.count()).select_from(
             s.session_exercises).where(s.session_exercises.c.session_id == UUID(session_id))
         ).scalar_one() == 0
-        assert connection.execute(sa.select(s.workout_sessions.c.starting_plan_snapshot).where(
-            s.workout_sessions.c.id == UUID(session_id))).scalar_one()['exercises'] == []
-
-
-def test_finish_returns_committed_pending_outcome_when_recovery_is_unavailable(
-    engine, exercise_api, monkeypatch,
-):
-    """An unavailable optional update does not turn committed history into an error."""
-    from app.db.readiness import DatabaseWorkUnavailable
-
-    browser, _, headers, resources = exercise_api
-    exercise = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Synthetic pending recovery', 'category_id': 4,
-        'body_part_id': 1, 'measurement_kind': 'reps',
-    }).json()
-    entry = {'exercise_id': exercise['id'], 'position': 1,
-             'sets': [{'set_number': 1, 'target_reps': 8}]}
-    template = browser.post('/api/v1/workout-templates', headers=headers, json={
-        'name': 'Recovery source', 'exercises': [entry],
-    })
-    started = browser.post('/api/v1/workout-sessions', headers=headers,
-                           json={'template_id': template.json()['id']})
-    session_id = started.json()['id']
-    set_id = browser.get('/api/v1/workout-sessions/active').json()['exercises'][0]['sets'][0]['id']
-    assert browser.post(f'/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
-                        headers=headers, json={'actual_reps': 8}).status_code == 200
-    candidate = {
-        'mode': 'complete', 'update_template': True, 'expected_version': 1,
-        'target_plan': {'name': 'Recovery target', 'exercises': [dict(entry, sets=[dict(entry['sets'][0], rest_seconds=90)])]},
-    }
-
-    original_execute = resources.execute
-    calls = 0
-
-    async def fail_recovery(work, *, write=False, deadline=None):
-        nonlocal calls
-        calls += 1
-        if calls == 2:
-            raise DatabaseWorkUnavailable()
-        return await original_execute(work, write=write, deadline=deadline)
-
-    monkeypatch.setattr(resources, 'execute', fail_recovery)
-    response = browser.post(f'/api/v1/workout-sessions/{session_id}/finish',
-                            headers=headers, json=candidate)
-    assert response.status_code == 200, response.text
-    assert response.json() == {
-        'id': session_id, 'status': 'completed', 'template_update': 'pending',
-    }
-    with engine.connect() as connection:
-        assert connection.execute(sa.select(s.workout_sessions.c.status).where(
-            s.workout_sessions.c.id == UUID(session_id))).scalar_one() == 'completed'
-        assert connection.execute(sa.select(s.workout_sessions.c.template_update_status).where(
-            s.workout_sessions.c.id == UUID(session_id))).scalar_one() == 'pending'
-
-    retried = browser.post(f'/api/v1/workout-sessions/{session_id}/finish',
-                           headers=headers, json=candidate)
-    assert retried.status_code == 200, retried.text
-    assert retried.json()['template_update'] == 'applied'
-    detail = browser.get(f'/api/v1/workout-templates/{template.json()["id"]}').json()
-    assert detail['exercises'][0]['sets'][0]['rest_seconds'] == 90
-    candidate['target_plan']['exercises'][0]['sets'][0]['rest_seconds'] = 91
-    assert browser.post(f'/api/v1/workout-sessions/{session_id}/finish', headers=headers, json=candidate).status_code == 409
 
 
 def test_stale_template_update_keeps_finished_workout_history(engine, exercise_api):
@@ -2497,7 +2115,6 @@ def test_stale_template_update_keeps_finished_workout_history(engine, exercise_a
     with engine.connect() as connection:
         history = connection.execute(sa.select(
             s.workout_sessions.c.status, s.workout_sessions.c.template_update_status,
-            s.workout_sessions.c.starting_plan_snapshot,
         ).where(s.workout_sessions.c.id == UUID(session_id))).one()
         actuals = connection.execute(sa.select(
             s.session_sets.c.actual_reps, s.session_sets.c.actual_weight,
@@ -2508,46 +2125,9 @@ def test_stale_template_update_keeps_finished_workout_history(engine, exercise_a
             s.template_sets.c.target_reps,
         ).select_from(s.workout_templates.join(s.template_exercises).join(s.template_sets))
          .where(s.workout_templates.c.id == UUID(template.json()['id']))).one()
-    assert history[0:2] == ('completed', 'conflict')
-    assert history[2]['exercises'][0]['sets'][0]['target_reps'] == 8
+    assert history == ('completed', 'conflict')
     assert actuals == (7, 0, 'kg')
     assert current_source == ('Changed while active', 2, 12)
-
-
-@pytest.mark.parametrize(('failure_kind', 'status_code', 'error_code'), [
-    ('domain_conflict', 409, 'workout_conflict'),
-    ('unexpected', 500, 'internal_error'),
-])
-def test_discard_reports_domain_conflicts_and_surfaces_unexpected_failures(
-    engine, exercise_api, monkeypatch, failure_kind, status_code, error_code,
-):
-    """A broken privileged executor must not disguise internal failures as conflicts."""
-    from app.main import app
-
-    browser, _, headers, _ = exercise_api
-    started = browser.post('/api/v1/workout-sessions', headers=headers,
-                           json={'name': 'Synthetic error handling draft'})
-    session_id = started.json()['id']
-
-    class SyntheticConstraintFailure(Exception):
-        sqlstate = '23514'
-
-    if failure_kind == 'domain_conflict':
-        failure = sa.exc.DBAPIError('synthetic discard', {}, SyntheticConstraintFailure())
-    else:
-        failure = RuntimeError('synthetic unexpected failure')
-
-    class FailedDiscardResources:
-        async def execute(self, *_args, **_kwargs):
-            raise failure
-
-    monkeypatch.setattr(app.state, 'discard_database', FailedDiscardResources(), raising=False)
-    response = browser.post(
-        f'/api/v1/workout-sessions/{session_id}/cancel', headers=headers,
-        json={'action': 'discard', 'confirm_discard_completed_work': True},
-    )
-    assert response.status_code == status_code
-    assert response.json()['error']['code'] == error_code
 
 
 def test_workout_openapi_documents_safe_error_envelopes():
@@ -2577,68 +2157,6 @@ def test_workout_openapi_documents_safe_error_envelopes():
     ):
         schema = document['paths'][path][method]['responses'][status]['content']['application/json']['schema']
         assert '$ref' in schema or 'anyOf' in schema
-
-
-def test_discard_uses_dedicated_executor(engine, exercise_api, monkeypatch):
-    """A privileged invoker can discard only the verified owner's active draft."""
-    from app.db.readiness import DatabaseReadiness
-    browser, other, headers, _ = exercise_api
-    from app.main import app
-    with engine.begin() as connection:
-        connection.exec_driver_sql("CREATE ROLE usc_discard_executor LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD 'synthetic-discard-only'")
-        connection.exec_driver_sql('GRANT USAGE ON SCHEMA public TO usc_discard_executor')
-        connection.exec_driver_sql('GRANT EXECUTE ON FUNCTION public.usc_discard_active_session(uuid,uuid,boolean) TO usc_discard_executor')
-    resources = DatabaseReadiness(engine.url.set(username='usc_discard_executor', password='synthetic-discard-only'), pool_size=1)
-    app.state.discard_database = resources
-    try:
-        started = browser.post('/api/v1/workout-sessions', headers=headers, json={'name': 'Discard draft'})
-        assert started.status_code == 201, started.text
-        session_id = started.json()['id']
-        exercise = browser.post('/api/v1/exercises', headers=headers, json={
-            'name': 'Synthetic discard exercise', 'category_id': 4,
-            'body_part_id': 1, 'measurement_kind': 'reps',
-        }).json()
-        added = browser.post(f'/api/v1/workout-sessions/{session_id}/exercises', headers=headers,
-                             json={'exercise_id': exercise['id'], 'position': 1, 'set_count': 2})
-        assert added.status_code == 201, added.text
-        completed = browser.post(f'/api/v1/workout-sessions/{session_id}/sets/{added.json()["sets"][0]["id"]}/complete',
-                                 headers=headers, json={'actual_reps': 8})
-        assert completed.status_code == 200, completed.text
-        with engine.connect() as connection:
-            owner = connection.execute(sa.select(s.workout_sessions.c.user_id).where(
-                s.workout_sessions.c.id == UUID(session_id))).scalar_one()
-            assert not connection.exec_driver_sql("SELECT has_table_privilege('usc_discard_executor','public.exercises','SELECT')").scalar_one()
-            assert not connection.exec_driver_sql("SELECT has_table_privilege('usc_discard_executor','public.workout_sessions','DELETE')").scalar_one()
-        with resources._engine.begin() as connection:
-            connection.exec_driver_sql('SET LOCAL transaction_read_only = off')
-            connection.exec_driver_sql('CREATE TEMP TABLE exercises (id uuid)')
-            connection.exec_driver_sql("SET LOCAL search_path = pg_temp, public")
-            connection.exec_driver_sql('SELECT public.usc_discard_active_session(%s,%s,%s)',
-                                       (UUID(session_id), owner, True))
-            # An explicit outer rollback must restore even completed draft work.
-            connection.rollback()
-        with engine.connect() as connection:
-            assert connection.execute(sa.select(sa.func.count()).select_from(s.session_sets.join(s.session_exercises))
-                .where(s.session_exercises.c.session_id == UUID(session_id))).scalar_one() == 2
-        with resources._engine.begin() as connection:
-            gate = connection.exec_driver_sql("SELECT current_setting('usc.discard_session_id', true)").scalar_one()
-            assert gate in (None, '')
-        denied = browser.post(f'/api/v1/workout-sessions/{session_id}/cancel', headers=headers,
-                              json={'action': 'discard'})
-        assert denied.status_code == 422
-        deleted = browser.post(f'/api/v1/workout-sessions/{session_id}/cancel', headers=headers,
-                               json={'action': 'discard', 'confirm_discard_completed_work': True})
-        assert deleted.status_code == 200, deleted.text
-        assert deleted.json()['status'] == 'discarded'
-        assert browser.post(f'/api/v1/workout-sessions/{session_id}/cancel', headers=headers,
-                            json={'action': 'discard', 'confirm_discard_completed_work': True}).status_code == 404
-    finally:
-        resources.shutdown()
-        app.state.discard_database = None
-        with engine.begin() as connection:
-            connection.exec_driver_sql('REVOKE EXECUTE ON FUNCTION public.usc_discard_active_session(uuid,uuid,boolean) FROM usc_discard_executor')
-            connection.exec_driver_sql('REVOKE USAGE ON SCHEMA public FROM usc_discard_executor')
-            connection.exec_driver_sql('DROP ROLE usc_discard_executor')
 
 
 @pytest.mark.parametrize("values", [
@@ -3315,17 +2833,6 @@ def test_history_reads_actual_completed_and_partial_lifecycle(engine, exercise_a
     assert browser.get(f'/api/v1/workout-history/{uuid4()}').status_code == 404
     assert browser.get(f'/api/v1/workout-history/{completed_id}').json()['exercises'][0]['sets'][0]['weight_unit'] == 'lb'
     assert other.get('/api/v1/workout-history').json()['items'] == []
-    # Foreign-key detachment must not hide retained snapshots or original IDs.
-    with engine.begin() as connection:
-        connection.execute(s.workout_templates.delete().where(
-            s.workout_templates.c.id == UUID(template.json()['id'])))
-        connection.execute(s.exercises.delete().where(s.exercises.c.id == UUID(exercise['id'])))
-    detached = browser.get(f'/api/v1/workout-history/{completed_id}')
-    assert detached.status_code == 200, detached.text
-    assert detached.json()['source_template_id'] is None
-    assert detached.json()['source_template_id_snapshot'] == template.json()['id']
-    assert detached.json()['exercises'][0]['exercise_id'] is None
-    assert detached.json()['exercises'][0]['exercise_id_snapshot'] == exercise['id']
     first = browser.get(f'/api/v1/exercises/{exercise["id"]}/performances', params={'limit': 1})
     assert first.status_code == 200, first.text
     assert first.json()['items'][0]['session_id'] == partial_id
@@ -3338,6 +2845,17 @@ def test_history_reads_actual_completed_and_partial_lifecycle(engine, exercise_a
     assert other.get(f'/api/v1/exercises/{exercise["id"]}/performances').json()['items'] == []
     assert browser.get('/api/v1/workout-history', params={'cursor': 'invalid'}).status_code == 422
     assert browser.get('/api/v1/workout-history', params={'limit': 101}).status_code == 422
+    # Even if a template or exercise row were removed by hand, history still reads.
+    with engine.begin() as connection:
+        connection.execute(s.workout_templates.delete().where(
+            s.workout_templates.c.id == UUID(template.json()['id'])))
+        connection.execute(s.exercises.delete().where(s.exercises.c.id == UUID(exercise['id'])))
+    detached = browser.get(f'/api/v1/workout-history/{completed_id}')
+    assert detached.status_code == 200, detached.text
+    assert detached.json()['source_template_id'] is None
+    assert detached.json()['exercises'][0]['exercise_id'] is None
+    assert detached.json()['exercises'][0]['name_snapshot'] == 'Synthetic history source'
+    assert detached.json()['exercises'][0]['sets'][0]['actual_reps'] == 8
 
 
 def test_history_cursor_tie_order_is_stable_in_postgresql(engine):

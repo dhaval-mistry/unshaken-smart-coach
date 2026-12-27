@@ -20,9 +20,8 @@ flowchart LR
 - **Exercise and workouts:** The API supports custom exercises, templates,
   workout sessions, history and previous performance. Provider search is
   on demand; real ExerciseDB reference storage depends on permitted retention.
-- **Data:** PostgreSQL stores application data and enforces workout integrity.
-  Database administration, ordinary API access and protected Discard have
-  separate permissions.
+- **Data:** PostgreSQL stores application data with basic rules.
+  The app checks requests. Database administration has its own login.
 - **Observability:** OpenTelemetry supplies logs, metrics and traces. The local
   stack is optional; telemetry excludes sensitive user data and credentials.
 
@@ -36,8 +35,7 @@ work. This page is a map, not a replacement for the approved contracts below.
   approved endpoint behavior and ownership rules.
 - [API delivery decisions](api-delivery-decisions.md): approved scope and
   provider-retention boundary.
-- [Database design](../database/design.md), [diagrams](../database/README.md)
-  and [Discard recovery](../database/workout-api-recovery.md): data and guards.
+- [Database design](../database/design.md): picture, rules and tables.
 - [Backend container](backend-container.md): local image and runtime boundaries.
 - [Observability](observability.md): signals and local collection design.
 - [Other architecture notes](overview.md) and [decision records](../decisions/README.md).

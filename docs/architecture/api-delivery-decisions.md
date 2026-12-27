@@ -68,5 +68,9 @@ Provider licensing and future purchases are separately owner-controlled.
 
 Canonical contracts: [exercise APIs](../api/exercises.md),
 [workout APIs](../api/workouts.md), [shared foundation](../api/foundation.md)
-and [database guards](../database/design.md). Frozen migrations 0001–0005 stay
+and [database design](../database/design.md). Frozen migrations 0001–0005 stay
 unchanged. Review any required successor rather than editing historical schema.
+
+**Update, 2026-12-26 (#79):** the owner approved a simpler design. The app checks
+requests, the database keeps basic rules, Finish saves the workout and template
+together, and Discard uses the normal login. This replaces the older text here.

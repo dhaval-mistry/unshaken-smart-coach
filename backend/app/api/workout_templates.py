@@ -196,7 +196,8 @@ async def _save(request, plan, template_id=None):
                 """Resolve identity in the same transaction as the template write."""
                 with operation_span('workout.database'):
                     user = _profile(connection, token)
-                    return save_template(connection, user['id'], plan, template_id)
+                    return save_template(connection, user['id'], plan, template_id,
+                                         getattr(plan, 'expected_version', None))
             result = await _get_database_resources(request.app).execute(write, write=True)
             outcome = 'success'
             return result

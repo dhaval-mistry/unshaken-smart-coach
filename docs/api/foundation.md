@@ -12,7 +12,7 @@ behavior, liveness, readiness and lookup endpoints are implemented. The
 action table below records the original design sequence, not current status.
 
 Related context: [system overview](../architecture/overview.md),
-[database design](../database/design.md), [ER diagram](../database/er-diagram.mmd),
+[database design](../database/design.md), [ER diagram](../database/design.md),
 [observability design](../architecture/observability.md), and
 [backend setup](../setup/backend.md). The owner's later approved workout
 choices and proposed contracts are in [workout API design](workouts.md).
@@ -409,7 +409,7 @@ bounded infrastructure is the ordinary engineering direction and does not block
 #13.
 
 Keep the database's remaining decisions in its
-[decision list](../database/design.md#remaining-future-decisions-and-review-boundary).
+[decision list](../database/design.md#still-open).
 The owner has since resolved minimum-one-set completeness; this revision records
 that answer without deciding the other open behaviors. Identity design is needed
 before private exercise APIs; [workout design](workouts.md) records the remaining

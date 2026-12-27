@@ -22,50 +22,19 @@ approval for that exact target, run:
 docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target TOKEN_FROM_PLAN
 ```
 
-Run the plan again and confirm it reports `0008_classification_lock`
-and no pending revisions. The database CLI does not create the Discard login.
+Run the plan again and confirm it reports `0009_simple_workouts`
+and no pending revisions.
 
-## Discard role preparation
+## After upgrading an older database
 
-Have the database administrator inspect the target's existing roles and PUBLIC
-privileges first. On the approved target, after migration, provision the role
-in an interactive administrator `psql` session. Substitute the actual
-database identifier in the CONNECT grant. Do not place the password in a SQL
-file, shell history, image or repository.
+`0009` can't be undone, so take a backup first. Stop the app before upgrading.
+Then let the normal app login delete a discarded workout:
 
 ```sql
-CREATE ROLE usc_discard_executor LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-GRANT CONNECT ON DATABASE your_database TO usc_discard_executor;
-GRANT USAGE ON SCHEMA public TO usc_discard_executor;
-GRANT EXECUTE ON FUNCTION public.usc_discard_active_session(uuid,uuid,boolean) TO usc_discard_executor;
-\password usc_discard_executor
+GRANT DELETE ON public.workout_sessions, public.session_exercises, public.session_sets TO usc_runtime;
 ```
 
-If the role already exists, inspect its attributes, membership and grants;
-do not recreate or alter it blindly. Audit inherited PUBLIC privileges and
-callable definer functions. Confirm the normal writer cannot execute Discard
-or assume this role and the executor has no table privileges. Apply any
-privilege changes only after reviewing their impact on other applications.
-The exact checks and security boundary are in
-[the approved recovery design](../database/workout-api-recovery.md).
-
-Provide `DATABASE_DISCARD_URL` privately to FastAPI using the same host, port
-and database as its main connection, the `usc_discard_executor` login, and a
-URL-encoded password. The base Compose configuration does not currently pass
-this variable to the container. An owner-managed local Compose override can
-pass it at runtime:
-
-```yaml
-services:
-  backend:
-    environment:
-      DATABASE_DISCARD_URL: ${DATABASE_DISCARD_URL}
-```
-
-Keep the populated URL in the process environment or a private runtime secret,
-outside the repository and build context. Recreate only the backend with this
-override after provisioning and explicit approval. If absent or invalid,
-Discard returns `503 discard_unavailable`; other actions remain available.
+`DATABASE_DISCARD_URL` and the `usc_discard_executor` login are no longer used.
 
 ## HTTPS, Swagger, and Postman
 

@@ -1,6 +1,5 @@
 """Authenticated workout session entry points."""
 
-import logging
 import time
 from datetime import datetime
 from decimal import Decimal
@@ -10,7 +9,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy.exc import DBAPIError
 
 from app.api.authentication import _csrf, _opaque_cookie, _runtime
 from app.api.errors import ErrorResponse, error_response
@@ -21,7 +19,6 @@ from app.api.workout_templates import Plan
 from app.telemetry import operation_span, record_operation
 
 router = APIRouter(prefix='/api/v1/workout-sessions', tags=['workouts'])
-_LOG = logging.getLogger('app.workout.sessions')
 ERROR_RESPONSES = {
     401: {'model': ErrorResponse, 'description': 'Authentication is required.'},
     403: {'model': ErrorResponse, 'description': 'Origin or CSRF validation failed.'},
@@ -29,7 +26,7 @@ ERROR_RESPONSES = {
     409: {'model': ErrorResponse, 'description': 'The workout state conflicts with this request.'},
     422: {'model': ErrorResponse, 'description': 'The request is invalid or confirmation is required.'},
     500: {'model': ErrorResponse, 'description': 'Unexpected internal failure.'},
-    503: {'model': ErrorResponse, 'description': 'The database or Discard capability is unavailable.'},
+    503: {'model': ErrorResponse, 'description': 'The database is unavailable.'},
 }
 READ_ERROR_RESPONSES = {
     401: ERROR_RESPONSES[401],
@@ -152,15 +149,13 @@ class FinishedWorkout(BaseModel):
     """Describe completed history and optional template update outcome."""
     id: UUID
     status: Literal['completed']
-    template_update: Literal['not_applicable', 'pending', 'declined', 'applied', 'conflict']
+    template_update: Literal['not_applicable', 'declined', 'applied', 'conflict']
 
 
 class ActiveSet(BaseModel):
     """A captured target, actual performance, and rest event."""
     id: UUID
     session_exercise_id: UUID
-    source_template_set_id: UUID | None
-    source_template_set_id_snapshot: UUID | None
     set_number: int
     target_reps_snapshot: int | None
     target_duration_seconds_snapshot: int | None
@@ -175,7 +170,6 @@ class ActiveSet(BaseModel):
     status: Literal['pending', 'completed', 'skipped', 'cancelled']
     completed_at: datetime | None
     rest_seconds: int
-    was_in_starting_plan: bool
     rest_started_at: datetime | None
     rest_ended_at: datetime | None
     created_at: datetime
@@ -187,10 +181,7 @@ class ActiveExercise(BaseModel):
     id: UUID
     session_id: UUID
     exercise_id: UUID | None
-    exercise_id_snapshot: UUID
     exercise_source_type_snapshot: Literal['provider', 'custom']
-    source_template_exercise_id: UUID | None
-    source_template_exercise_id_snapshot: UUID | None
     position: int
     name_snapshot: str
     category_snapshot: str
@@ -205,20 +196,13 @@ class ActiveWorkout(BaseModel):
     id: UUID
     user_id: UUID
     source_template_id: UUID | None
-    source_template_id_snapshot: UUID | None
-    source_template_type_snapshot: Literal['sample', 'personal'] | None
     source_template_version: int | None
     status: Literal['in_progress']
     name_snapshot: str
-    starting_plan_snapshot: dict | None
     started_at: datetime
     finished_at: datetime | None
     notes: str | None
-    template_updated_at: datetime | None
-    template_update_requested: bool | None
-    template_update_status: Literal['not_applicable', 'pending', 'declined', 'applied', 'conflict']
-    applied_template_id: UUID | None
-    applied_template_id_snapshot: UUID | None
+    template_update_status: Literal['not_applicable', 'declined', 'applied', 'conflict']
     created_at: datetime
     updated_at: datetime
     exercises: list[ActiveExercise]
@@ -357,51 +341,18 @@ async def complete(request: Request, session_id: UUID, set_id: UUID, values: Act
 @router.post('/{session_id}/cancel', responses={**ERROR_RESPONSES, 200: {'model': SavedPartial | DiscardedWorkout}})
 @instrument_workout('workout.cancel')
 async def cancel(request: Request, session_id: UUID, values: CancelWorkout):
-    """Save partial work or invoke the isolated approved discard capability."""
-    from app.db.workout_sessions import save_partial, verify_active_owner
+    """Save partial work, or delete the workout after explicit confirmation."""
+    from app.db.workout_sessions import discard_workout, save_partial
     if values.action == 'save':
         return await _write(request, lambda c, user: save_partial(c, user, session_id))
     if not values.confirm_discard_completed_work:
         return error_response(request, 422, 'confirmation_required', 'Explicit confirmation is required.')
-    owner = await _write(request, lambda c, user: verify_active_owner(c, user, session_id))
-    if not isinstance(owner, UUID):
-        return owner
-    from app.db.readiness import DatabaseWorkUnavailable
-    resources = getattr(request.app.state, 'discard_database', None)
-    if resources is None:
-        return error_response(request, 503, 'discard_unavailable', 'Discard is temporarily unavailable.')
-    try:
-        def discard(connection):
-            """The function independently rechecks the owner and active state."""
-            with operation_span('workout.database'):
-                connection.exec_driver_sql('SELECT public.usc_discard_active_session(%s,%s,%s)',
-                                           (session_id, owner, True))
-        await resources.execute(discard, write=True)
-        return {'id': session_id, 'status': 'discarded'}
-    except DatabaseWorkUnavailable:
-        return error_response(request, 503, 'discard_unavailable', 'Discard is temporarily unavailable.')
-    except DBAPIError as exc:
-        sqlstate = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
-        if sqlstate == '23514':
-            return error_response(request, 409, 'workout_conflict', 'The workout has changed.')
-        raise
+    return await _write(request, lambda c, user: discard_workout(c, user, session_id))
 
 
 @router.post('/{session_id}/finish', responses={**ERROR_RESPONSES, 200: {'model': SavedPartial | FinishedWorkout}})
 @instrument_workout('workout.finish')
 async def finish(request: Request, session_id: UUID, values: FinishWorkout):
-    """Commit history before attempting the optional target-plan update."""
-    from app.db.workout_sessions import finish_workout, recover_template_update
-    result = await _write(request, lambda c, user: finish_workout(c, user, session_id, values))
-    if isinstance(result, dict) and result.get('template_update') == 'pending':
-        try:
-            recovered = await _write(request, lambda c, user: recover_template_update(c, session_id, user))
-        except DBAPIError:
-            _LOG.warning('workout_template_update_recovery_deferred')
-            return result
-        if isinstance(recovered, Response) and recovered.status_code >= 500:
-            _LOG.warning('workout_template_update_recovery_deferred')
-            return result
-        if isinstance(recovered, dict):
-            return recovered
-    return result
+    """Save the finished workout and its optional template update together."""
+    from app.db.workout_sessions import finish_workout
+    return await _write(request, lambda c, user: finish_workout(c, user, session_id, values))

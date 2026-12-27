@@ -3,6 +3,7 @@
 import sqlalchemy as sa
 
 from app.db.schema import custom_exercises, exercises, template_exercises, template_sets, workout_templates
+from app.db.workout_sessions import lock_user
 from app.template_cursor import decode_template_cursor, encode_template_cursor
 
 
@@ -107,21 +108,21 @@ def validate_plan(connection, user_id, plan):
 
 def hide_template(connection, user_id, template_id):
     """Soft delete one owned personal template without touching its workouts."""
-    connection.exec_driver_sql('SELECT pg_advisory_xact_lock(746231901)')
+    lock_user(connection, user_id)
     hidden = connection.execute(workout_templates.update().where(
         workout_templates.c.id == template_id,
         workout_templates.c.owner_user_id == user_id,
         workout_templates.c.template_type == 'personal',
         workout_templates.c.archived_at.is_(None),
-    ).values(archived_at=sa.func.clock_timestamp(), updated_at=sa.func.clock_timestamp())
+    ).values(archived_at=sa.func.clock_timestamp())
      .returning(workout_templates.c.id)).scalar_one_or_none()
     if hidden is None:
         raise TemplateNotFound()
 
 
-def save_template(connection, user_id, plan, template_id=None):
+def save_template(connection, user_id, plan, template_id=None, expected_version=None):
     """Validate the complete plan and replace its rows in the caller transaction."""
-    connection.exec_driver_sql('SELECT pg_advisory_xact_lock(746231901)')
+    lock_user(connection, user_id)
     current = None
     if template_id is not None:
         current = connection.execute(sa.select(workout_templates).where(
@@ -132,7 +133,7 @@ def save_template(connection, user_id, plan, template_id=None):
         ).with_for_update()).mappings().one_or_none()
         if current is None:
             raise TemplateNotFound()
-        if current['version'] != plan.expected_version:
+        if current['version'] != expected_version:
             raise TemplateConflict()
     validate_plan(connection, user_id, plan)
     if current is None:
@@ -144,7 +145,7 @@ def save_template(connection, user_id, plan, template_id=None):
         connection.execute(template_exercises.delete().where(template_exercises.c.template_id == template_id))
         version = current['version'] + 1
         connection.execute(workout_templates.update().where(workout_templates.c.id == template_id).values(
-            name=plan.name, version=version, updated_at=sa.func.clock_timestamp(),
+            name=plan.name, version=version,
         ))
     for entry in plan.exercises:
         entry_id = connection.execute(template_exercises.insert().values(

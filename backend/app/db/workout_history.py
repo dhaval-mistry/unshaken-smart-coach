@@ -51,7 +51,7 @@ def list_history(connection, user_id, limit, cursor):
     """List only this user's retained sessions in stable terminal-time order."""
     columns = [workout_sessions.c.id, workout_sessions.c.name_snapshot, workout_sessions.c.status,
                workout_sessions.c.started_at, workout_sessions.c.finished_at,
-               workout_sessions.c.source_template_id_snapshot, workout_sessions.c.source_template_type_snapshot,
+               workout_sessions.c.source_template_id,
                workout_sessions.c.source_template_version]
     query = sa.select(*columns).where(workout_sessions.c.user_id == user_id,
                                      workout_sessions.c.status.in_(_TERMINAL))
@@ -85,11 +85,11 @@ def previous_performance(connection, user_id, exercise_id, limit, cursor):
         session_sets.c.actual_reps, session_sets.c.actual_duration_seconds,
         session_sets.c.actual_distance_meters, session_sets.c.actual_weight, session_sets.c.weight_unit,
         session_sets.c.rest_started_at, session_sets.c.rest_ended_at,
-        session_exercises.c.exercise_id_snapshot, session_exercises.c.measurement_kind_snapshot,
+        session_exercises.c.exercise_id, session_exercises.c.measurement_kind_snapshot,
         session_exercises.c.position, workout_sessions.c.id.label('session_id'),
         workout_sessions.c.started_at, workout_sessions.c.finished_at,
         workout_sessions.c.status.label('session_status'),
     ).select_from(session_sets.join(session_exercises).join(workout_sessions)).where(
         workout_sessions.c.user_id == user_id, workout_sessions.c.status.in_(_TERMINAL),
-        session_exercises.c.exercise_id_snapshot == exercise_id, session_sets.c.status == 'completed')
+        session_exercises.c.exercise_id == exercise_id, session_sets.c.status == 'completed')
     return _page(connection, query, session_sets.c.completed_at, session_sets.c.id, limit, cursor)

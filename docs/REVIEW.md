@@ -30,8 +30,8 @@ role grants. These steps are for a new local database, not an existing volume.
 | 1. Tools | Install Git and Docker Desktop on Windows, or Docker Engine and Compose on Linux. Optional: uv/Python 3.12 for host development and Postman for its collection. | `git --version`, `docker version` and `docker compose version` work; Docker's server is running. |
 | 2. Source | Clone the repository and enter its folder. Check ports 5432 and 8443 are available and that `unshaken-postgres` is not an unrelated container. | The repository and its Compose files are present; no existing container is removed. |
 | 3. Private settings | Create `.env` from `.env.example` only if absent. Set the new database name, administrator and password, and the container database URL. Keep secrets private. | `docker compose config --quiet` succeeds without displaying settings. |
-| 4. Database | Start PostgreSQL, build the backend and inspect the migration plan. For the intended new database, apply the plan using its displayed token. | PostgreSQL is healthy; the plan reports `0008_classification_lock` and no pending migrations. |
-| 5. Roles | Create separate runtime and restricted Discard logins, grant the documented privileges, and set the two private connection URLs. | Runtime has helper EXECUTE but no classification UPDATE; Discard uses its separate login. Administration remains separate. |
+| 4. Database | Start PostgreSQL, build the backend and inspect the migration plan. For the intended new database, apply the plan using its displayed token. | PostgreSQL is healthy; the plan reports `0009_simple_workouts` and no pending migrations. |
+| 5. Role | Create the runtime login, grant the documented privileges, and set its private connection URL. | The app does not use the administrator login. |
 | 6. Google | Create a Google OAuth Web client, register `https://localhost:8443/api/v1/auth/google/callback`, add a test user if needed, and populate the private authentication JSON. | The client ID and secret stay outside Git; the file path is set in the shell. |
 | 7. HTTPS and app | Start backend and Caddy with the authentication overlay. Export and inspect the public Caddy root certificate, then trust it using the platform instructions. | `https://localhost:8443` opens without a certificate warning; Google sign-in and onboarding can be completed. |
 | 8. API testing | Open [Swagger](https://localhost:8443/docs), or import the [Postman collection](setup/workout-lifecycle.postman_collection.json). Follow the [manual guide](setup/workout-manual-testing.md) for the session cookie and CSRF token. | Authenticated requests work; a missing CSRF token is rejected. Template and workout requests can be run with custom exercise data. |
@@ -54,8 +54,7 @@ tokens, connection strings or screenshots containing them.
   to private JSON containing `origin`, `google_client_id` and
   `google_client_secret`. Linux may also set `USC_AUTH_BACKEND_USER` as shown
   in the guide. A Google OAuth Web client and permitted test account are needed.
-- **Required for confirmed Discard:** `DATABASE_DISCARD_URL` with the separate
-  restricted login. `DATABASE_URL` is needed only for host-run Python commands.
+- `DATABASE_URL` is needed only for host-run Python commands.
 - **Optional:** `EXERCISE_DB_API_KEY` for live preview;
   `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` for Grafana;
   `BACKEND_CONTAINER_OTEL_SDK_DISABLED=false` to export backend telemetry;
