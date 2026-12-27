@@ -22,7 +22,6 @@
   The focused disposable PostgreSQL suite passed 38 tests with no schema drift.
 - Code Reviewer cleared #75 at `438eef1`; Tester independently confirmed the
   long cursor fix on disposable PostgreSQL 17 at 0008 with no schema drift.
-  PR #74 remains open.
 - Batch 2 (#69, #67, #73) adds an authenticated stored exercise library with
   optional search, classification and source filters, and a cursor tied to
   all criteria. Existing search and provider previews retain their contracts.
@@ -37,12 +36,21 @@
   PostgreSQL 17 at 0008 with no schema drift. Postman includes a unit update.
 - At `244459f`, PR #77 passed independent review and eight targeted Tester
   checks on disposable PostgreSQL 17 at 0008 with no drift. PRs #74, #76 and
-  #77 remain open in that order.
-- Batch 4 paused before implementation. A delete function that accepts an
-  owner ID cannot trust an ordinary runtime caller to supply that identity.
-  The proposed Discard-style execute-only role and private connection require
-  an owner decision. No Batch 4 runtime files, migrations or grants changed.
-  Planned rest and final integration verification remain pending.
+  #77 were merged into main on 2026-12-26.
+- Batch 4 (#71, #72) is implemented on `feature/71-72-template-rest-delete`.
+  Templates accept planned rest from 0 to 600 seconds (default 120), and owners
+  can permanently delete a personal template while keeping workout history.
+- Deletion uses migration `0009_template_delete` and a separate execute-only
+  login, `usc_template_delete_executor`. This boundary is a proposal; the owner
+  approves it by merging the pull request.
+- 0009 has not been applied to any existing database, and the login was created
+  only in disposable test servers. Rollout needs separate approval; see
+  `docs/setup/migration-0009-rollout.md`.
+- At `a94266c`, the full backend suite passed 352 of 352 tests in four shards,
+  each on its own disposable PostgreSQL 17 at 0009 with no schema drift. Root
+  tests passed 23. The Postman collection was parsed, not run.
+- Next: independent Code Reviewer and Tester, then the owner's merge decision.
+  Final integration checks for this milestone remain pending.
 
 ## Documentation and onboarding (#57–#59)
 
