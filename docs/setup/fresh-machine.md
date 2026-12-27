@@ -173,7 +173,7 @@ terminal. Start only the backend and Caddy, leaving the database running:
 
 ```text
 docker compose -f compose.yaml -f compose.auth.yaml up -d --no-deps --build --wait backend
-docker compose -f compose.yaml -f compose.auth.yaml up -d --no-deps --force-recreate caddy
+docker compose -f compose.yaml -f compose.auth.yaml up -d --no-deps --build --force-recreate caddy
 ```
 
 The auth overlay publishes HTTPS on loopback only. Export the **public** Caddy

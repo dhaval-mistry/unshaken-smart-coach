@@ -446,7 +446,7 @@ observability work.
    ```
 
    Compose mounts the file read-only into FastAPI. Caddy receives only the
-   static verification page and its own TLS files.
+   built React app and its own TLS files.
 
 3. Use a database that already has reviewed migration `0005`. The overlay
    performs no migration. For a first test, use a disposable database. Supply
@@ -455,7 +455,7 @@ observability work.
 
    ```console
    docker compose -f compose.yaml -f compose.auth.yaml up -d --no-deps --build --wait backend
-   docker compose -f compose.yaml -f compose.auth.yaml up -d --no-deps --force-recreate caddy
+   docker compose -f compose.yaml -f compose.auth.yaml up -d --no-deps --build --force-recreate caddy
    ```
 
 4. Export only the public Caddy root certificate. Keep the named Caddy data

@@ -254,3 +254,5 @@ class ComposeConfigurationTests(unittest.TestCase):
         self.assertNotIn("ports", caddy)
         self.assertNotIn("environment", caddy)
         self.assertNotIn(private_mount["source"], {v["source"] for v in caddy["volumes"]})
+        self.assertEqual(Path(caddy["build"]["context"]), ROOT / "frontend")
+        self.assertNotIn("/srv", {v["target"] for v in caddy["volumes"]})

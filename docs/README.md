@@ -12,6 +12,7 @@ Reviewing this documentation? Start with the [documentation review guide](REVIEW
 |---|---|
 | Set up and run locally | [Fresh-machine setup](setup/fresh-machine.md) and [local setup reference](setup/README.md) |
 | See how templates and workouts work | [One-page picture](design/workout-and-templates.md) |
+| Work on the app screens | [Frontend guide](frontend/README.md) |
 | Try workout APIs | [Manual workout testing](setup/workout-manual-testing.md) and [Postman collection](setup/workout-lifecycle.postman_collection.json) |
 | Understand the system | [Architecture overview](architecture/README.md) |
 | Review API rules | [API contracts](api/README.md), [exercises](api/exercises.md), and [workouts](api/workouts.md) |

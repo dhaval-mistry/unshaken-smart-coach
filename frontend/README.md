@@ -1,5 +1,3 @@
 # Frontend
 
-The React and TypeScript application will live here. Component and unit tests
-should normally be colocated with the source files they verify. Shared frontend
-test setup may live under `src/test/`.
+The React and TypeScript app. See the [frontend guide](../docs/frontend/README.md).

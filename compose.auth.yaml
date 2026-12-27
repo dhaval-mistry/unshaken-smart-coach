@@ -28,7 +28,10 @@ services:
           create_host_path: false
 
   caddy:
-    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    # Caddy with the built React app inside. See frontend/Dockerfile.
+    image: unshaken-web:local
+    build:
+      context: ./frontend
     # The shared namespace lets the API listen only on loopback and trust
     # only this local proxy. Host HTTPS ports are published on backend.
     network_mode: service:backend
@@ -40,7 +43,6 @@ services:
     security_opt: [no-new-privileges:true]
     volumes:
       - ./local/auth/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./local/auth/ui:/srv:ro
       - local_auth_caddy_data:/data
       - local_auth_caddy_config:/config
 
