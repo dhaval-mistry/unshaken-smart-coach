@@ -150,6 +150,7 @@ Send `{"template_id":"..."}` or `{"name":"My workout"}`, not both.
 - Removing an exercise's last set removes the exercise.
 - Logged sets stay: `409 set_already_completed`. An exercise with a logged set
   can't be removed whole; remove its undone sets instead.
+- Numbers keep their gaps. Add the next exercise at the highest position + 1.
 - If nothing is left, add an exercise (no template) or discard the workout.
 
 ## Finish and optional template update

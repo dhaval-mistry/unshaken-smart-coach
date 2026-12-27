@@ -185,6 +185,25 @@ def test_remove_what_i_will_not_do_and_still_complete(exercise_api):
     assert (late.status_code, late.json()['error']['code']) == (409, 'workout_already_finished')
 
 
+def test_every_workout_route_is_logged_without_ids(exercise_api, caplog):
+    """A new route can't be forgotten: each request logs its route pattern, never the real ID."""
+    import logging
+    import re
+    from app.main import app
+
+    browser, _, headers, _ = exercise_api
+    caplog.set_level(logging.INFO, logger='unshaken.telemetry')
+    calls = [(path, method) for path, methods in app.openapi()['paths'].items()
+             if path.startswith('/api/v1/workout-') or path.endswith('/performances') for method in methods]
+    assert ('/api/v1/workout-sessions/{session_id}/sets/{set_id}', 'delete') in calls
+    for path, method in calls:
+        caplog.clear()
+        browser.request(method.upper(), re.sub(r'{\w+}', lambda _: str(uuid4()), path), headers=headers)
+        logged = [vars(record)['http.route'] for record in caplog.records
+                  if record.message == 'http.request.completed']
+        assert logged == [path], (method, path)
+
+
 def test_removing_the_last_set_removes_the_exercise(exercise_api):
     """An emptied workout stays active: add an exercise or discard it."""
     browser, _, headers, _ = exercise_api
