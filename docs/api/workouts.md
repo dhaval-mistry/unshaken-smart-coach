@@ -1,6 +1,6 @@
 # Workout API design
 
-**Status: #23–#29 and template reads (#68 and #65) are implemented. Template changes below are approved and planned.**
+**Status: #23–#29, template reads (#68 and #65), planned rest (#71) and personal template deletion (#72) are implemented.**
 The [approved delivery record](../architecture/api-delivery-decisions.md) records
 the owner's 2026-11-28 decisions and supersedes old proposal/exclusion language.
 Google authentication and migrations 0001–0005 are implemented. Preserve
@@ -51,31 +51,35 @@ Rep ranges remain outside this backlog.
 
 ## Epic 1 template changes
 
-- [#72](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/72) adds
-  `DELETE /api/v1/workout-templates/{template_id}`. Return `204` for a deleted
-  personal template and a uniform `404` for absent, shared or foreign templates.
-  Require the verified session, Origin and CSRF checks. Match ownership and
-  delete in one transaction using the existing write lock order. Follow the
-  [approved deletion rules](../database/design.md#permanent-deletion-while-preserving-history) for live links
-  and snapshots. An active workout can continue from its snapshot. An optional
-  update to a deleted source is unavailable. Test delete against active,
-  completed and saved-partial workouts, concurrent writes, and denied access.
-  The runtime role lacks template deletion permission. Review a scoped database
-  operation for owner-matched personal template deletion in this batch. Reuse
-  the existing protected-operation pattern and keep direct table DELETE outside
-  the runtime role. Review any successor migration before local rollout.
-- [#71](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/71) adds
-  optional `rest_seconds` to each set in create and full-replacement edit.
-  Return the stored value in template detail. For example,
-  `{"set_number":1,"target_reps":8,"rest_seconds":90}`. The allowed range is
-  whole seconds from 0 (no delay) to 600, with 120 when omitted in create or
-  full replacement. Reject invalid values with `422`. The editor sends saved
-  rest values when replacing a plan. Reuse the existing stored field and
-  workout snapshot. Verify that new starts copy the chosen value, active and
-  historical snapshots stay intact. Keep the canonical Finish payload and
-  fingerprint byte-for-byte compatible for plans that omit `rest_seconds`.
-  Preserve explicit custom rest in new candidates and their fingerprints.
-  Verify retries and recovery against candidates saved before this change.
+See [how templates and workouts work](../design/workout-and-templates.md) for a picture.
+
+### Delete a personal template
+
+[#72](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/72):
+`DELETE /api/v1/workout-templates/{template_id}` hides the template (soft
+delete). It needs the session, Origin and CSRF checks.
+
+- `204`: hidden. Past workouts and today's workout do not change.
+- `404`: missing, already deleted, shared, or someone else's.
+- A hidden template cannot be opened, edited or started. If a workout asks to
+  update it at Finish, the workout is saved and the update reports `conflict`.
+
+### Planned rest
+
+[#71](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/71) adds
+optional `rest_seconds` to each set in create and full-replacement edit. For
+example, `{"set_number":1,"target_reps":8,"rest_seconds":90}`.
+
+- Accept whole seconds from 0 (no delay) to 600. Other values return `422` and
+  change nothing. An omitted value is stored as 120, on replacement too, so the
+  editor must send saved rest values when replacing a plan.
+- Template detail returns the stored value. New workouts copy it into their
+  starting plan. Later edits do not change active or historical snapshots.
+- The Finish `target_plan` accepts the same field. Omitted rest stays out of
+  the saved candidate and its fingerprint, so candidates and retries from
+  before this change still match. Omitted rest and an explicit 120 therefore
+  have different fingerprints: retry Finish with the identical body. A changed
+  body returns `409`.
 
 Record only bounded operation outcomes and latency using existing workout
 telemetry. Keep template IDs and plan values out of telemetry.
@@ -86,8 +90,8 @@ A saved template has at least one exercise and **at least one valid set per
 included exercise**, on creation and updates. Required targets depend on
 effective kind: reps, duration, or duration plus distance. Weight is optional;
 a supplied weight requires kg/lb and zero remains distinct from missing.
-The currently implemented API uses the 120-second default. The approved
-template change above adds planned rest values in Batch 4.
+Each set may include [planned rest](#planned-rest) from 0 to 600 seconds; the
+default is 120.
 
 Starting captures a complete immutable plan, using an allowed personal or sample
 source. At most one workout per user may be active. Completing a pending set

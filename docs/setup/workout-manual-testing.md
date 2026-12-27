@@ -97,6 +97,10 @@ template** to see its summary and ordered plan. The included template update
 uses expected version 1 for the newly created template. Use the version from
 the detail response for subsequent edits.
 
+To try rest and delete: create a template with `"rest_seconds":90`, read it
+back, then run **Delete template**. **Read deleted template** returns `404`,
+and your workout history stays the same.
+
 Real ExerciseDB preview is on-demand. Selection currently returns
 `409 provider_retention_not_permitted` unless a provider adapter has verified
 retention rights. Synthetic adapter selection is covered by automated tests.

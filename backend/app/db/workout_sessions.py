@@ -281,8 +281,12 @@ def candidate_fingerprint(version, plan):
 def canonical_plan(plan):
     """Serialize exact decimal quantities in a deterministic three-place form."""
     values = plan.model_dump(mode='json')
-    for entry in values['exercises']:
-        for target in entry['sets']:
+    for entry, submitted_entry in zip(values['exercises'], plan.exercises, strict=True):
+        for target, submitted_target in zip(entry['sets'], submitted_entry.sets, strict=True):
+            # Before planned rest was configurable, this key never appeared
+            # in persisted candidates or the bytes used to fingerprint them.
+            if 'rest_seconds' not in submitted_target.model_fields_set:
+                del target['rest_seconds']
             for key in ('target_distance_meters', 'suggested_weight'):
                 if target[key] is not None:
                     target[key] = format(Decimal(target[key]).quantize(Decimal('0.001')), 'f')

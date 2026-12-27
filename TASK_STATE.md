@@ -22,7 +22,6 @@
   The focused disposable PostgreSQL suite passed 38 tests with no schema drift.
 - Code Reviewer cleared #75 at `438eef1`; Tester independently confirmed the
   long cursor fix on disposable PostgreSQL 17 at 0008 with no schema drift.
-  PR #74 remains open.
 - Batch 2 (#69, #67, #73) adds an authenticated stored exercise library with
   optional search, classification and source filters, and a cursor tied to
   all criteria. Existing search and provider previews retain their contracts.
@@ -35,6 +34,13 @@
   Authentication and CSRF checks, caller isolation, identity and history
   preservation, and OpenAPI passed in six focused tests on disposable
   PostgreSQL 17 at 0008 with no schema drift. Postman includes a unit update.
+- At `244459f`, PR #77 passed independent review and eight targeted Tester
+  checks on disposable PostgreSQL 17 at 0008 with no drift. PRs #74, #76 and
+  #77 were merged into main on 2026-12-26.
+- Batch 4 is in PR #78: planned rest (#71) and template delete (#72). Delete now
+  only hides the template (owner decision, 2026-12-26). No migration is needed.
+- Next: #79 (faster saves, one template link per workout), then #80 (remove
+  undone work from today's workout). See `docs/design/workout-and-templates.md`.
 
 ## Documentation and onboarding (#57–#59)
 

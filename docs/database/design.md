@@ -81,7 +81,8 @@ conversation on 2026-11-01:
 | Complete an initially reps-kind set | The existing migration requires positive reps for six categories; the later approved change permits a Bodyweight exercise to use duration instead |
 | Weight for any category | Still optional |
 | Simultaneous workouts | At most one in-progress workout per user |
-| Delete live exercise/template/planned-set sources | Permanent deletion is allowed while workout history is preserved |
+| Delete live exercise/planned-set sources | Permanent deletion is allowed while workout history is preserved |
+| Delete a personal template | Soft delete: set `archived_at` and keep every link (owner decision, 2026-12-26). See [the picture](../design/workout-and-templates.md) |
 | Delete completed workouts or completed sets | No permanent-delete feature in version one; correction/deletion needs later design |
 
 These answers approve behavior, not an unseen SQL implementation. Merged
@@ -468,11 +469,11 @@ Name/category/body part live in exercises, not duplicated here. Insert base and 
 | copied_from_template_id | UUID | Nullable live FK workout_templates; SET NULL when source is deleted. |
 | copied_from_template_id_snapshot | UUID | Nullable immutable original copy-source UUID; intentionally not an FK. |
 | version | INTEGER | Required; default 1; positive. Increment on relevant approved edits. |
-| archived_at | TIMESTAMPTZ | Nullable; optional existing representation, not a mandatory substitute for deletion. |
+| archived_at | TIMESTAMPTZ | Nullable; set when the owner deletes the template, which hides it. |
 | created_at | TIMESTAMPTZ | Required; server creation timestamp, immutable. |
 | updated_at | TIMESTAMPTZ | Required; server-maintained modification timestamp. |
 
-Require owner/type consistency. A copied template preserves its original source UUID after the live source is deleted. At copy creation, that UUID must match a valid live source; it cannot be invented as an orphan. The optional archived_at field remains available, but archiving is not mandatory instead of the approved permanent deletion. Sample management permissions remain separate work.
+Require owner/type consistency. A copied template preserves its original source UUID after the live source is deleted. At copy creation, that UUID must match a valid live source; it cannot be invented as an orphan. Deleting a personal template sets archived_at and keeps the row. Sample management permissions remain separate work.
 
 ### template_exercises
 
@@ -744,7 +745,8 @@ Do not store a stale previous_weight copy or silently relabel kg as lb.
 
 ## Permanent deletion while preserving history
 
-Permanent source deletion is allowed; mandatory archiving/RESTRICT against all
+Templates are only hidden (soft delete, 2026-12-26). For other sources,
+permanent deletion is allowed; mandatory archiving/RESTRICT against all
 historical references is no longer the design. The existing source/history
 mechanics are in local database guards. Discard and saved-partial set status
 below still need a new migration and service operation.
@@ -755,7 +757,7 @@ below still need a new migration and service operation.
 | Exercise referenced by a live reusable template entry | RESTRICT until the owner explicitly removes/replaces that entry; no hidden cascade or broken reusable plan |
 | Exercise referenced only by sessions | Delete exercise; SET NULL session_exercises.exercise_id; retain original UUID, snapshots, starting plan and performance |
 | Exercise to provider/custom subtype | CASCADE matching details when its base is intentionally deleted; subtype cannot be deleted alone leaving an invalid base |
-| Delete a template | CASCADE its live template_exercises/template_sets; SET NULL session live source links; retain original UUIDs and starting-plan JSON |
+| Delete a template | The app only sets `archived_at`; rows and links stay. The CASCADE/SET NULL rules remain as a database safety net |
 | Delete a planned template entry or set | CASCADE only its live planned children as applicable; SET NULL historical live links, retain original IDs/targets |
 | Delete a template used as a copy source | SET NULL copied_from_template_id; preserve copied_from_template_id_snapshot |
 | Delete previously applied personal target | SET NULL applied_template_id; preserve applied_template_id_snapshot, applied status and update time |

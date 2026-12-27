@@ -1470,7 +1470,7 @@ def test_incomplete_template_has_specific_error_and_writes_nothing(engine, exerc
     assert count_after == count_before
 
 
-def test_template_rejects_malformed_fields_and_client_rest_override(engine, exercise_api):
+def test_template_rejects_malformed_fields_and_invalid_planned_rest(engine, exercise_api):
     """Malformed targets, order, owner fields, and client timer controls fail safely."""
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
@@ -1494,7 +1494,7 @@ def test_template_rejects_malformed_fields_and_client_rest_override(engine, exer
                                                               'weight_unit': 'kg'}]}]},
         {'name': 'Timer override', 'exercises': [{'exercise_id': exercise['id'], 'position': 1,
                                                   'sets': [{'set_number': 1, 'target_reps': 8,
-                                                            'rest_seconds': 30}]}]},
+                                                            'rest_seconds': 601}]}]},
         {'name': 'Forged owner', 'owner_user_id': str(uuid4()), 'exercises': [valid_entry]},
         {'owner_user_id': str(uuid4())},
     ]
@@ -1792,8 +1792,8 @@ def test_template_detail_is_ordered_and_version_consistent(engine, exercise_api)
     assert other.get(f'{path}/{shared}').json()['template_type'] == 'sample'
 
 
-def test_template_openapi_documents_safe_responses_and_fixed_rest_default():
-    """OpenAPI exposes the contract's response models without a rest override."""
+def test_template_openapi_documents_safe_responses_and_planned_rest():
+    """OpenAPI exposes the read and write contracts and planned rest bounds."""
     from app.main import app
 
     document = app.openapi()
@@ -1801,13 +1801,281 @@ def test_template_openapi_documents_safe_responses_and_fixed_rest_default():
     replace = document['paths']['/api/v1/workout-templates/{template_id}']['put']
     listing = document['paths']['/api/v1/workout-templates']['get']
     detail = document['paths']['/api/v1/workout-templates/{template_id}']['get']
+    delete = document['paths']['/api/v1/workout-templates/{template_id}']['delete']
     assert {'201', '401', '403', '404', '409', '422', '500', '503'} <= set(create['responses'])
     assert {'200', '401', '403', '404', '409', '422', '500', '503'} <= set(replace['responses'])
     for route, model in [(listing, 'TemplatePage'), (detail, 'TemplateDetail')]:
         assert {'200', '401', '404', '422', '500', '503'} <= set(route['responses'])
         assert route['responses']['200']['content']['application/json']['schema']['$ref'].endswith('/' + model)
     target = document['components']['schemas']['Target']
-    assert 'rest_seconds' not in target['properties']
+    rest = target['properties']['rest_seconds']
+    assert (rest['minimum'], rest['maximum'], rest['default']) == (0, 600, 120)
+    assert {'204', '401', '403', '404', '422', '500', '503'} <= set(delete['responses'])
+    assert 'content' not in delete['responses']['204']
+
+
+def test_template_rest_bounds_readback_and_immutable_capture(exercise_api):
+    """Default omitted rest, accept integer boundaries, and preserve active captures."""
+    browser, _, headers, _ = exercise_api
+    path = '/api/v1/workout-templates'
+    ex = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Planned rest fixture', 'category_id': 1, 'body_part_id': 1,
+    }).json()['id']
+    sets = [{'set_number': 1, 'target_reps': 8, 'rest_seconds': 0},
+            {'set_number': 2, 'target_reps': 8, 'rest_seconds': 600},
+            {'set_number': 3, 'target_reps': 8}]
+    entry = {'exercise_id': ex, 'position': 1, 'sets': sets}
+    plan = {'name': 'Planned rest', 'exercises': [entry]}
+    created = browser.post(path, headers=headers, json=plan)
+    assert created.status_code == 201, created.text
+    identifier = created.json()['id']
+    detail_path = f'{path}/{identifier}'
+    detail = browser.get(detail_path).json()
+    assert [target['rest_seconds'] for target in detail['exercises'][0]['sets']] == [0, 600, 120]
+    started = browser.post('/api/v1/workout-sessions', headers=headers, json={'template_id': identifier})
+    assert started.status_code == 201, started.text
+    active_path = '/api/v1/workout-sessions/active'
+    captured = browser.get(active_path).json()['starting_plan_snapshot']
+    assert [target['rest_seconds'] for target in captured['exercises'][0]['sets']] == [0, 600, 120]
+    for invalid in (-1, 601, None, True, '30', 30.5):
+        bad = dict(entry, sets=[dict(sets[0], rest_seconds=invalid)])
+        response = browser.put(detail_path, headers=headers, json=dict(plan, expected_version=1, exercises=[bad]))
+        assert response.status_code == 422, (invalid, response.text)
+    assert browser.get(detail_path).json() == detail
+    replacement = dict(entry, sets=[dict(sets[0], rest_seconds=90)])
+    updated = browser.put(detail_path, headers=headers, json=dict(plan, expected_version=1, exercises=[replacement]))
+    assert updated.status_code == 200, updated.text
+    assert browser.get(detail_path).json()['exercises'][0]['sets'][0]['rest_seconds'] == 90
+    assert browser.get(active_path).json()['starting_plan_snapshot'] == captured
+
+
+def test_template_rest_legacy_candidate_retry(engine, exercise_api):
+    """Read a pre-rest candidate shape and digest without rewriting it on recovery."""
+    import hashlib
+    import json
+
+    from app.auth.sessions import token_hash
+
+    browser, _, headers, _ = exercise_api
+    token = browser.cookies.get('__Host-unshaken_session')
+    with engine.begin() as c:
+        owner = c.execute(sa.select(s.auth_sessions.c.user_id).where(
+            s.auth_sessions.c.token_hash == token_hash(token),
+        )).scalar_one()
+        plan = template(c, owner=owner)
+        template_id, exercise_id, _, _ = plan
+        _, workout, _, set_id = session(c, owner=owner, source=plan)
+        complete_set(c, set_id, owner, actual_reps=7)
+        # This is the old JSON shape, constructed independently of the new
+        # Pydantic model and canonicalization implementation.
+        old_plan = {'name': 'Legacy rest candidate', 'exercises': [{
+            'exercise_id': str(exercise_id), 'position': 1, 'sets': [{
+                'set_number': 1, 'target_reps': 9, 'target_duration_seconds': None,
+                'target_distance_meters': None, 'suggested_weight': '25.000', 'weight_unit': 'kg',
+            }],
+        }]}
+        old_bytes = json.dumps({'version': 1, 'plan': old_plan}, sort_keys=True,
+                               separators=(',', ':'), ensure_ascii=False).encode()
+        digest = hashlib.sha256(old_bytes).digest()
+        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == workout).values(
+            status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=True,
+        ))
+        c.execute(s.workout_template_update_candidates.insert().values(
+            session_id=workout, expected_source_version=1, target_plan=old_plan, request_fingerprint=digest,
+        ))
+    finish = f'/api/v1/workout-sessions/{workout}/finish'
+    request = {'update_template': True, 'expected_version': 1, 'target_plan': old_plan}
+    result = browser.post(finish, headers=headers, json=request)
+    assert result.status_code == 200, result.text
+    assert result.json()['template_update'] == 'applied'
+    assert browser.post(finish, headers=headers, json=request).json() == result.json()
+    detail = browser.get(f'/api/v1/workout-templates/{template_id}').json()
+    assert detail['version'] == 2 and detail['exercises'][0]['sets'][0]['rest_seconds'] == 120
+    with engine.connect() as c:
+        stored = c.execute(sa.select(s.workout_template_update_candidates).where(
+            s.workout_template_update_candidates.c.session_id == workout,
+        )).mappings().one()
+        assert stored['target_plan'] == old_plan and stored['request_fingerprint'] == digest
+
+
+def _session_owner(connection, browser):
+    """Resolve the synthetic signed-in user behind a test browser."""
+    from app.auth.sessions import token_hash
+
+    return connection.execute(sa.select(s.auth_sessions.c.user_id).where(
+        s.auth_sessions.c.token_hash == token_hash(browser.cookies.get('__Host-unshaken_session')),
+    )).scalar_one()
+
+
+def test_template_delete_hides_it_and_keeps_every_workout(engine, exercise_api):
+    """Hide only the caller's plan, leaving past and current workouts unchanged."""
+    from fastapi.testclient import TestClient
+    from app.auth.sessions import csrf_token
+    from app.db.workout_sessions import save_partial
+
+    browser, other, headers, _ = exercise_api
+    other_headers = {**headers, 'X-CSRF-Token': csrf_token(other.cookies.get('__Host-unshaken_session'))}
+    templates, sessions = '/api/v1/workout-templates', '/api/v1/workout-sessions'
+    with engine.begin() as c:
+        owner = _session_owner(c, browser)
+        plan = template(c, owner=owner)
+        template_id, exercise_id, _, _ = plan
+        _, completed, _, completed_set = session(c, owner=owner, source=plan)
+        complete_set(c, completed_set, owner, actual_reps=7, actual_weight=25, weight_unit='kg')
+        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == completed).values(
+            status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=False,
+            template_update_status='declined',
+        ))
+        _, partial, _, partial_set = session(c, owner=owner, source=plan)
+        complete_set(c, partial_set, owner, actual_reps=6)
+        save_partial(c, owner, partial)
+        _, active, _, active_set = session(c, owner=owner, source=plan)
+        sample, *_ = template(c)
+    path = f'{templates}/{template_id}'
+    reads = [f'/api/v1/workout-history/{completed}', f'/api/v1/workout-history/{partial}', f'{sessions}/active']
+    before = [browser.get(url).json() for url in reads]
+    assert all(item['source_template_id'] == str(template_id) for item in before)
+
+    assert TestClient(browser.app, base_url=headers['Origin']).delete(path, headers=headers).status_code == 401
+    assert browser.delete(path, headers={'Origin': headers['Origin']}).status_code == 403
+    assert browser.delete(path, headers={**headers, 'Origin': 'https://foreign.example'}).status_code == 403
+    refused = [other.delete(f'{templates}/{uuid4()}', headers=other_headers),
+               other.delete(path, headers=other_headers),
+               browser.delete(f'{templates}/{sample}', headers=headers)]
+    assert [item.status_code for item in refused] == [404, 404, 404]
+    assert len({item.json()['error']['code'] for item in refused}) == 1
+    assert browser.get(path).status_code == 200
+
+    deleted = browser.delete(path, headers=headers)
+    assert deleted.status_code == 204, deleted.text
+    assert not deleted.content
+    assert browser.delete(path, headers=headers).status_code == 404
+    assert browser.get(path).status_code == 404
+    assert str(template_id) not in browser.get(templates, params={'limit': 100}).text
+    entry = {'exercise_id': str(exercise_id), 'position': 1, 'sets': [{'set_number': 1, 'target_reps': 8}]}
+    edit = {'name': 'Hidden', 'exercises': [entry]}
+    assert browser.put(path, headers=headers, json={**edit, 'expected_version': 1}).status_code == 404
+    assert [browser.get(url).json() for url in reads] == before
+
+    done = browser.post(f'{sessions}/{active}/sets/{active_set}/complete', headers=headers, json={'actual_reps': 8})
+    assert done.status_code == 200, done.text
+    finished = browser.post(f'{sessions}/{active}/finish', headers=headers, json={
+        'update_template': True, 'expected_version': 1, 'target_plan': edit})
+    assert finished.status_code == 200, finished.text
+    assert finished.json()['template_update'] == 'conflict'
+    assert browser.get(f'/api/v1/workout-history/{active}').status_code == 200
+    assert browser.post(sessions, headers=headers, json={'template_id': str(template_id)}).status_code == 404
+
+
+def test_locked_template_update_refuses_a_hidden_template(engine):
+    """Treat a hidden source as unavailable even when its version still matches."""
+    from app.db.operations import locked_template_update
+    from app.db.workout_templates import hide_template
+
+    with engine.begin() as c:
+        owner = user(c)
+        plan = template(c, owner=owner)
+        _, workout, _, set_id = session(c, owner=owner, source=plan)
+        complete_set(c, set_id, owner, actual_reps=8)
+        c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == workout).values(
+            status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=True))
+        c.execute(s.workout_template_update_candidates.insert().values(
+            session_id=workout, expected_source_version=1,
+            target_plan={'name': 'Synthetic plan'}, request_fingerprint=b'0' * 32))
+    with engine.begin() as c:
+        with locked_template_update(c, workout, owner):
+            pass
+        hide_template(c, owner, plan[0])
+    with engine.begin() as c:
+        with pytest.raises(ValueError, match='unavailable'):
+            with locked_template_update(c, workout, owner):
+                pass
+
+
+def test_template_delete_works_with_a_long_history(engine, exercise_api):
+    """Delete within the real request limits after sixty workouts, changing none of them."""
+    browser, _, headers, _ = exercise_api
+    with engine.begin() as c:
+        owner = _session_owner(c, browser)
+        plan = template(c, owner=owner)
+        for _ in range(60):
+            _, workout, _, set_id = session(c, owner=owner, source=plan)
+            complete_set(c, set_id, owner, actual_reps=8)
+            c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == workout).values(
+                status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=False,
+                template_update_status='declined',
+            ))
+    rows = sa.select(s.workout_sessions).where(s.workout_sessions.c.source_template_id == plan[0]).order_by(
+        s.workout_sessions.c.id)
+    with engine.connect() as c:
+        before = c.execute(rows).all()
+    assert len(before) == 60
+    deleted = browser.delete(f'/api/v1/workout-templates/{plan[0]}', headers=headers)
+    assert deleted.status_code == 204, deleted.text
+    with engine.connect() as c:
+        assert c.execute(rows).all() == before
+
+
+@pytest.mark.parametrize('delete_first', [True, False], ids=['delete-first', 'delete-second'])
+@pytest.mark.parametrize('rival', ['edit', 'start', 'finish'])
+def test_template_delete_races_with_other_template_actions(engine, rival, delete_first):
+    """Make the second action wait, then finish safely against what the first committed."""
+    import time
+
+    from app.api.workout_templates import Replacement
+    from app.db.workout_sessions import WorkoutNotFound, recover_template_update, start_workout
+    from app.db.workout_templates import TemplateNotFound, hide_template, save_template
+
+    with engine.begin() as c:
+        owner = user(c)
+        plan = template(c, owner=owner)
+        template_id, exercise_id, _, _ = plan
+        target = {'name': 'Raced', 'exercises': [{'exercise_id': str(exercise_id), 'position': 1,
+                                                  'sets': [{'set_number': 1, 'target_reps': 9}]}]}
+        if rival == 'finish':
+            _, workout, _, set_id = session(c, owner=owner, source=plan)
+            complete_set(c, set_id, owner, actual_reps=8)
+            c.execute(s.workout_sessions.update().where(s.workout_sessions.c.id == workout).values(
+                status='completed', finished_at=sa.func.clock_timestamp(), template_update_requested=True))
+            c.execute(s.workout_template_update_candidates.insert().values(
+                session_id=workout, expected_source_version=1, target_plan=target, request_fingerprint=b'0' * 32))
+
+    def delete(connection):
+        hide_template(connection, owner, template_id)
+
+    def act(connection):
+        if rival == 'edit':
+            return save_template(connection, owner, Replacement(**target, expected_version=1), template_id)['version']
+        if rival == 'start':
+            return start_workout(connection, owner, template_id)['status']
+        return recover_template_update(connection, workout)['template_update']
+
+    def run(operation):
+        with engine.begin() as connection:
+            return operation(connection)
+
+    first, second = (delete, act) if delete_first else (act, delete)
+    waiting = sa.text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with engine.begin() as leader:
+            led = first(leader)
+            follower = pool.submit(run, second)
+            with engine.connect() as observer:
+                deadline = time.monotonic() + 5
+                while not observer.execute(waiting).scalar_one():
+                    assert time.monotonic() < deadline and not follower.done(), 'The second action did not wait.'
+                    time.sleep(0.02)
+        if delete_first and rival != 'finish':
+            with pytest.raises(TemplateNotFound if rival == 'edit' else WorkoutNotFound):
+                follower.result(timeout=10)
+        else:
+            followed = follower.result(timeout=10)
+            assert (followed if delete_first else led) == {
+                'edit': 2, 'start': 'in_progress', 'finish': 'conflict' if delete_first else 'applied'}[rival]
+    with engine.connect() as c:
+        row = c.execute(sa.select(s.workout_templates).where(s.workout_templates.c.id == template_id)).mappings().one()
+    assert row['archived_at'] is not None
+    assert row['version'] == (2 if not delete_first and rival != 'start' else 1)
 
 
 def test_start_template_and_adhoc_capture(engine, exercise_api):
@@ -2139,7 +2407,7 @@ def test_finish_returns_committed_pending_outcome_when_recovery_is_unavailable(
                         headers=headers, json={'actual_reps': 8}).status_code == 200
     candidate = {
         'mode': 'complete', 'update_template': True, 'expected_version': 1,
-        'target_plan': {'name': 'Recovery target', 'exercises': [entry]},
+        'target_plan': {'name': 'Recovery target', 'exercises': [dict(entry, sets=[dict(entry['sets'][0], rest_seconds=90)])]},
     }
 
     original_execute = resources.execute
@@ -2169,6 +2437,10 @@ def test_finish_returns_committed_pending_outcome_when_recovery_is_unavailable(
                            headers=headers, json=candidate)
     assert retried.status_code == 200, retried.text
     assert retried.json()['template_update'] == 'applied'
+    detail = browser.get(f'/api/v1/workout-templates/{template.json()["id"]}').json()
+    assert detail['exercises'][0]['sets'][0]['rest_seconds'] == 90
+    candidate['target_plan']['exercises'][0]['sets'][0]['rest_seconds'] = 91
+    assert browser.post(f'/api/v1/workout-sessions/{session_id}/finish', headers=headers, json=candidate).status_code == 409
 
 
 def test_stale_template_update_keeps_finished_workout_history(engine, exercise_api):

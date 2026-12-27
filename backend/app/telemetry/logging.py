@@ -12,7 +12,7 @@ EVENTS = {
     "database_readiness.state_changed",
 }
 OPERATIONS = {"database", "lookup", "request", "script", "demo", "exercise.search", "exercise.create", "exercise.select", "provider.search", "provider.resolve"}
-OPERATIONS.update({'workout.template.save', 'workout.template.list', 'workout.template.detail'})
+OPERATIONS.update({'workout.template.save', 'workout.template.list', 'workout.template.detail', 'workout.template.delete'})
 OPERATIONS.add('exercise.browse')
 OPERATIONS.add('profile.update')
 OPERATIONS.update({'workout.database', 'workout.start', 'workout.active',
