@@ -105,6 +105,20 @@ def validate_plan(connection, user_id, plan):
 
 
 
+def hide_template(connection, user_id, template_id):
+    """Soft delete one owned personal template without touching its workouts."""
+    connection.exec_driver_sql('SELECT pg_advisory_xact_lock(746231901)')
+    hidden = connection.execute(workout_templates.update().where(
+        workout_templates.c.id == template_id,
+        workout_templates.c.owner_user_id == user_id,
+        workout_templates.c.template_type == 'personal',
+        workout_templates.c.archived_at.is_(None),
+    ).values(archived_at=sa.func.clock_timestamp(), updated_at=sa.func.clock_timestamp())
+     .returning(workout_templates.c.id)).scalar_one_or_none()
+    if hidden is None:
+        raise TemplateNotFound()
+
+
 def save_template(connection, user_id, plan, template_id=None):
     """Validate the complete plan and replace its rows in the caller transaction."""
     connection.exec_driver_sql('SELECT pg_advisory_xact_lock(746231901)')

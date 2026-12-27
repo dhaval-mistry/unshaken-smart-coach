@@ -51,36 +51,18 @@ Rep ranges remain outside this backlog.
 
 ## Epic 1 template changes
 
-Both changes are implemented. The database boundary for deletion is a proposal
-that the owner approves by merging its pull request. Existing databases need a
-[separately approved rollout](../setup/migration-0009-rollout.md).
+See [how templates and workouts work](../design/workout-and-templates.md) for a picture.
 
 ### Delete a personal template
 
-[#72](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/72) adds
-`DELETE /api/v1/workout-templates/{template_id}`. It requires the verified
-session, Origin and CSRF checks.
+[#72](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/72):
+`DELETE /api/v1/workout-templates/{template_id}` hides the template (soft
+delete). It needs the session, Origin and CSRF checks.
 
-- `204` with no body: the caller's personal template was deleted.
-- `404 not_found`: the template is missing, archived, shared or another user's.
-  Repeating a successful delete also returns `404`.
-- `503 database_unavailable`: the deletion login, its grant, its URL or the
-  database function is missing. The plan is unchanged and other routes work.
-
-The API takes the owner from the session, never from the request. It then uses
-a separate one-connection pool, `DATABASE_TEMPLATE_DELETE_URL`, whose login
-`usc_template_delete_executor` can only execute
-`usc_delete_personal_template(template_id, owner_id)`. That function takes the
-shared write lock, matches template and owner, and deletes in one transaction.
-The normal application login can neither call it nor delete templates, and
-there is no fallback to a stronger login. The function trusts the owner ID it
-receives, so protect this URL like the Discard URL.
-
-The [approved deletion rules](../database/design.md#permanent-deletion-while-preserving-history)
-apply to live links and snapshots. Active workouts continue from their
-snapshot, and completed and saved-partial history keeps its original IDs and
-results. Finishing a workout whose template was deleted still saves the
-workout; a requested template update reports `conflict`.
+- `204`: hidden. Past workouts and today's workout do not change.
+- `404`: missing, already deleted, shared, or someone else's.
+- A hidden template cannot be opened, edited or started. If a workout asks to
+  update it at Finish, the workout is saved and the update reports `conflict`.
 
 ### Planned rest
 

@@ -37,20 +37,10 @@
 - At `244459f`, PR #77 passed independent review and eight targeted Tester
   checks on disposable PostgreSQL 17 at 0008 with no drift. PRs #74, #76 and
   #77 were merged into main on 2026-12-26.
-- Batch 4 (#71, #72) is implemented on `feature/71-72-template-rest-delete`.
-  Templates accept planned rest from 0 to 600 seconds (default 120), and owners
-  can permanently delete a personal template while keeping workout history.
-- Deletion uses migration `0009_template_delete` and a separate execute-only
-  login, `usc_template_delete_executor`. This boundary is a proposal; the owner
-  approves it by merging the pull request.
-- 0009 has not been applied to any existing database, and the login was created
-  only in disposable test servers. Rollout needs separate approval; see
-  `docs/setup/migration-0009-rollout.md`.
-- At `a94266c`, the full backend suite passed 352 of 352 tests in four shards,
-  each on its own disposable PostgreSQL 17 at 0009 with no schema drift. Root
-  tests passed 23. The Postman collection was parsed, not run.
-- Next: independent Code Reviewer and Tester, then the owner's merge decision.
-  Final integration checks for this milestone remain pending.
+- Batch 4 is in PR #78: planned rest (#71) and template delete (#72). Delete now
+  only hides the template (owner decision, 2026-12-26). No migration is needed.
+- Next: #79 (faster saves, one template link per workout), then #80 (remove
+  undone work from today's workout). See `docs/design/workout-and-templates.md`.
 
 ## Documentation and onboarding (#57–#59)
 

@@ -545,7 +545,7 @@
                  {
                      "name": "Delete template",
                      "request": {
-                         "description": "Permanently deletes the template created above. Workout history is retained. Returns 503 until the template-delete login is provisioned.",
+                         "description": "Hides the template created above. Workout history stays the same.",
                          "method": "DELETE",
                          "url": "{{base_url}}/api/v1/workout-templates/{{template_id}}",
                          "header": [

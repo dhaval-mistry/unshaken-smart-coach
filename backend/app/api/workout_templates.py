@@ -8,7 +8,6 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
-from sqlalchemy.exc import DBAPIError
 
 from app.api.authentication import _csrf, _opaque_cookie, _runtime
 from app.api.errors import ErrorResponse, error_response
@@ -232,43 +231,27 @@ async def replace_template(request: Request, template_id: UUID, plan: Replacemen
 @router.delete('/{template_id}', status_code=204, response_class=Response,
                responses={code: ERROR_RESPONSES[code] for code in (401, 403, 404, 422, 500, 503)})
 async def delete_template(request: Request, template_id: UUID):
-    """Delete an owned personal plan through its dedicated database capability."""
+    """Hide an owned personal template while past workouts keep their link to it."""
     from app.db.readiness import DatabaseWorkUnavailable
+    from app.db.workout_templates import TemplateNotFound, hide_template
 
+    token = _opaque_cookie(request, SESSION_COOKIE)
+    _csrf(request, token, _runtime(request).settings.origin)
     started = time.monotonic()
     outcome = 'error'
     with operation_span('workout.template.delete'):
         try:
-            token = _opaque_cookie(request, SESSION_COOKIE)
-            _csrf(request, token, _runtime(request).settings.origin)
-
-            def resolve_owner(connection):
-                """Read the trusted owner before opening the separate connection."""
+            def write(connection):
+                """Resolve the owner in the same transaction as the change."""
                 with operation_span('workout.database'):
-                    return _profile(connection, token)['id']
+                    hide_template(connection, _profile(connection, token)['id'], template_id)
 
-            owner = await _get_database_resources(request.app).execute(resolve_owner, write=True)
-            resources = getattr(request.app.state, 'template_delete_database', None)
-            if resources is None:
-                raise DatabaseWorkUnavailable()
-
-            def delete(connection):
-                """Match owner and template under the shared database write lock."""
-                with operation_span('workout.database'):
-                    return connection.exec_driver_sql(
-                        'SELECT public.usc_delete_personal_template(%s,%s)', (template_id, owner),
-                    ).scalar_one()
-
-            if not await resources.execute(delete, write=True):
-                return error_response(request, 404, 'not_found', 'The requested resource was not found.')
+            await _get_database_resources(request.app).execute(write, write=True)
             outcome = 'success'
             return Response(status_code=204)
-        except DBAPIError as exc:
-            sqlstate = getattr(exc.orig, 'sqlstate', None)
-            if sqlstate not in {'42501', '42883'}:
-                raise
+        except TemplateNotFound:
+            return error_response(request, 404, 'not_found', 'The requested resource was not found.')
         except DatabaseWorkUnavailable:
-            pass
+            return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
         finally:
             record_operation('workout.template.delete', outcome, time.monotonic() - started)
-    return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')

@@ -22,9 +22,8 @@ approval for that exact target, run:
 docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target TOKEN_FROM_PLAN
 ```
 
-Run the plan again and confirm it reports `0009_template_delete`
-and no pending revisions. The database CLI does not create the Discard or
-template-delete login.
+Run the plan again and confirm it reports `0008_classification_lock`
+and no pending revisions. The database CLI does not create the Discard login.
 
 ## Discard role preparation
 
@@ -68,48 +67,6 @@ outside the repository and build context. Recreate only the backend with this
 override after provisioning and explicit approval. If absent or invalid,
 Discard returns `503 discard_unavailable`; other actions remain available.
 
-## Template-delete role preparation
-
-Deleting a personal template uses its own execute-only login, separate from
-Discard and from the normal application login. This boundary is a proposal that
-the owner approves by merging its pull request. Provisioning an existing
-database needs separate approval; see the
-[proposed 0009 rollout](migration-0009-rollout.md).
-
-After migration `0009_template_delete` on the approved target, follow the same
-precautions as for Discard and run in an interactive administrator session:
-
-```sql
-CREATE ROLE usc_template_delete_executor LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
-GRANT CONNECT ON DATABASE your_database TO usc_template_delete_executor;
-GRANT USAGE ON SCHEMA public TO usc_template_delete_executor;
-GRANT EXECUTE ON FUNCTION public.usc_delete_personal_template(uuid,uuid) TO usc_template_delete_executor;
-\password usc_template_delete_executor
-```
-
-If the role already exists, inspect it instead of recreating it. Confirm that
-PUBLIC and the normal application login cannot execute the function, that the
-application login has no DELETE on `workout_templates`, and that the executor
-has no table privileges or role memberships.
-
-Provide `DATABASE_TEMPLATE_DELETE_URL` privately with the same host, port and
-database as the main connection, the `usc_template_delete_executor` login and
-a URL-encoded password. `compose.auth.yaml` passes this variable and
-`DATABASE_DISCARD_URL` to the backend. Without that overlay, add it to the
-private override:
-
-```yaml
-services:
-  backend:
-    environment:
-      DATABASE_TEMPLATE_DELETE_URL: ${DATABASE_TEMPLATE_DELETE_URL}
-```
-
-Recreate only the backend after setting it. If the URL, login, grant or
-function is missing, deleting a template returns `503 database_unavailable`
-and leaves the plan in place. Other actions remain available. The backend never
-falls back to a stronger login.
-
 ## HTTPS, Swagger, and Postman
 
 Follow [local browser authentication](backend.md#local-browser-authentication)
@@ -140,25 +97,9 @@ template** to see its summary and ordered plan. The included template update
 uses expected version 1 for the newly created template. Use the version from
 the detail response for subsequent edits.
 
-### Planned rest
-
-**Create template** sends `rest_seconds: 90` and **Update template** sends 60.
-Run **Read saved template** after each to see the stored value. Then try:
-
-1. Omit `rest_seconds`: the detail response shows 120.
-2. Send 0 and then 600: both are accepted.
-3. Send -1, 601, 30.5 or `"30"`: each returns `422` and the plan is unchanged.
-4. Start a workout, then edit the template's rest. **Get active and first set**
-   still shows the rest captured at the start.
-
-### Delete a template
-
-Run **Delete template** after the history requests. It returns `204` with no
-body, and **Read deleted template** then returns `404`. Repeating the delete
-also returns `404`, as do shared samples and other users' templates. Removing
-the CSRF header returns `403`. Run **History detail** again before starting
-another workout: the finished workout keeps its plan snapshot and results. A
-`503` means the template-delete login above is not ready.
+To try rest and delete: create a template with `"rest_seconds":90`, read it
+back, then run **Delete template**. **Read deleted template** returns `404`,
+and your workout history stays the same.
 
 Real ExerciseDB preview is on-demand. Selection currently returns
 `409 provider_retention_not_permitted` unless a provider adapter has verified

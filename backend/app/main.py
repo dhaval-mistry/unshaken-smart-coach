@@ -47,7 +47,6 @@ async def lifespan(_app: FastAPI):
     """
     _app.state.database_readiness = None
     _app.state.discard_database = None
-    _app.state.template_delete_database = None
     recovery_task = None
     initialize(service="unshaken-backend")
     try:
@@ -55,9 +54,6 @@ async def lifespan(_app: FastAPI):
             if os.environ.get('DATABASE_DISCARD_URL'):
                 from app.db.discard import discard_resource
                 _app.state.discard_database = discard_resource()
-            if os.environ.get('DATABASE_TEMPLATE_DELETE_URL'):
-                from app.db.discard import template_delete_resource
-                _app.state.template_delete_database = template_delete_resource()
             if _app.state.authentication is not None:
                 from app.api.lookups import _get_database_resources
                 from app.db.workout_recovery import periodic_recovery
@@ -73,9 +69,6 @@ async def lifespan(_app: FastAPI):
         if _app.state.discard_database is not None:
             _app.state.discard_database.shutdown()
             _app.state.discard_database = None
-        if _app.state.template_delete_database is not None:
-            _app.state.template_delete_database.shutdown()
-            _app.state.template_delete_database = None
         shutdown_database_readiness(_app)
         shutdown()
 
