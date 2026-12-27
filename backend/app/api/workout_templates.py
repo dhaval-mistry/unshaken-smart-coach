@@ -17,6 +17,7 @@ from app.auth.sessions import SESSION_COOKIE
 from app.template_cursor import TEMPLATE_CURSOR_MAX_LENGTH, TEMPLATE_NAME_MAX_LENGTH
 from app.telemetry import operation_span, record_operation
 
+MAX_INTEGER = 2_147_483_647  # Largest value a PostgreSQL integer column holds.
 router = APIRouter(prefix='/api/v1/workout-templates', tags=['workouts'])
 ERROR_RESPONSES = {
     401: {'model': ErrorResponse, 'description': 'Authentication is required.'},
@@ -33,9 +34,9 @@ READ_ERROR_RESPONSES = {code: ERROR_RESPONSES[code] for code in (401, 404, 422, 
 class Target(BaseModel):
     """One explicitly numbered target set."""
     model_config = ConfigDict(extra='forbid')
-    set_number: int = Field(gt=0)
-    target_reps: int | None = Field(default=None, gt=0)
-    target_duration_seconds: int | None = Field(default=None, gt=0)
+    set_number: int = Field(gt=0, le=MAX_INTEGER)
+    target_reps: int | None = Field(default=None, gt=0, le=MAX_INTEGER)
+    target_duration_seconds: int | None = Field(default=None, gt=0, le=MAX_INTEGER)
     target_distance_meters: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=3)
     suggested_weight: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=3)
     weight_unit: Literal['kg', 'lb'] | None = None
@@ -46,7 +47,7 @@ class TemplateEntry(BaseModel):
     """An ordered exercise with at least one target set."""
     model_config = ConfigDict(extra='forbid')
     exercise_id: UUID
-    position: int = Field(gt=0)
+    position: int = Field(gt=0, le=MAX_INTEGER)
     sets: list[Target] = Field(min_length=1, max_length=100)
 
 
@@ -85,7 +86,7 @@ class Plan(BaseModel):
 
 class Replacement(Plan):
     """A plan carrying the version observed by the editor."""
-    expected_version: int = Field(gt=0)
+    expected_version: int = Field(gt=0, le=MAX_INTEGER)
 
 
 class TemplateResult(BaseModel):

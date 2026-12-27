@@ -88,11 +88,9 @@ The second plan should report `0009_simple_workouts` with no pending
 migrations. A migration is an explicit operation; startup does not migrate.
 If a plan shows an unexpected target or revision, stop and investigate.
 
-## 4. Create separate runtime and Discard logins
+## 4. Create the app login
 
-These steps use the classification-lock correction merged in
-[PR #62](https://github.com/dhaval-mistry/unshaken-smart-coach/pull/62) and
-require migration `0008`.
+These steps need migration `0009`.
 
 Only on the new database initialized above, open an interactive administrator
 session. The quoted command uses the container's private initialization

@@ -15,7 +15,7 @@ Reviewing this documentation? Start with the [documentation review guide](REVIEW
 | Try workout APIs | [Manual workout testing](setup/workout-manual-testing.md) and [Postman collection](setup/workout-lifecycle.postman_collection.json) |
 | Understand the system | [Architecture overview](architecture/README.md) |
 | Review API rules | [API contracts](api/README.md), [exercises](api/exercises.md), and [workouts](api/workouts.md) |
-| Understand stored data and guards | [Database design and diagrams](database/README.md) |
+| Understand stored data | [Database design and diagrams](database/README.md) |
 | Review key decisions | [Decision records](decisions/README.md) and [API delivery decisions](architecture/api-delivery-decisions.md) |
 | Learn from the code | [Contributor learning guides](learning/README.md) |
 

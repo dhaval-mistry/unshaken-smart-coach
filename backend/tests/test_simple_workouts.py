@@ -55,7 +55,7 @@ def _count(engine, workout):
 
 
 @pytest.mark.parametrize(('category', 'kind', 'good', 'bad'), [
-    (4, 'reps', {'actual_reps': 8}, [{}, {'actual_reps': 0}, {'actual_duration_seconds': 5}]),
+    (4, 'reps', {'actual_reps': 8}, [{}, {'actual_reps': 0}, {'actual_reps': 3_000_000_000}, {'actual_duration_seconds': 5}]),
     (7, 'duration_distance', {'actual_duration_seconds': 600, 'actual_distance_meters': '1500'},
      [{'actual_duration_seconds': 10}, {'actual_distance_meters': '10'},
       {'actual_reps': 1, 'actual_duration_seconds': 10, 'actual_distance_meters': '10'}]),
@@ -143,6 +143,59 @@ def test_discard_deletes_only_my_own_active_workout(engine, exercise_api):
     assert browser.post(path, headers=headers, json=yes).status_code == 404
     assert _count(engine, active) == (0, 0, 0) and _count(engine, finished) == (1, 1, 1)
     assert browser.post(SESSIONS, headers=headers, json={'name': 'New start'}).status_code == 201
+
+
+@pytest.mark.parametrize('pair', [('log', 'finish'), ('log', 'partial'), ('log', 'discard'), ('finish', 'finish'),
+                                  ('finish', 'discard'), ('partial', 'discard')])
+def test_two_taps_at_once_leave_one_clear_result(engine, exercise_api, pair):
+    """Whichever request wins, the saved workout matches what both were told."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    browser, _, headers, _ = exercise_api
+    template_id, workout, ids, _ = _started(browser, headers, sets=2)
+    for turn in range(4):
+        if turn:
+            workout = browser.post(SESSIONS, headers=headers, json={'template_id': template_id}).json()['id']
+            ids = [row['id'] for row in browser.get(f'{SESSIONS}/active').json()['exercises'][0]['sets']]
+        for set_id in ids if 'log' not in pair else ids[:1]:
+            _log(browser, headers, workout, set_id)
+        calls = {'log': (f'sets/{ids[1]}/complete', {'actual_reps': 8}), 'finish': ('finish', {}),
+                 'partial': ('cancel', {'action': 'save'}),
+                 'discard': ('cancel', {'action': 'discard', 'confirm_discard_completed_work': True})}
+        ready = Barrier(2)
+
+        def tap(name):
+            client = TestClient(app, base_url=headers['Origin'], raise_server_exceptions=False)
+            client.cookies.update(browser.cookies)
+            path, body = calls[name]
+            ready.wait(timeout=5)
+            return client.post(f'{SESSIONS}/{workout}/{path}', headers=headers, json=body).status_code
+
+        with ThreadPoolExecutor(2) as pool:
+            first, second = pool.map(tap, pair)
+        assert {first, second} <= {200, 404, 409} and 200 in (first, second), (first, second)
+        with engine.connect() as c:
+            status = c.execute(sa.select(s.workout_sessions.c.status).where(
+                s.workout_sessions.c.id == UUID(workout))).scalar_one_or_none()
+            second_set = c.execute(sa.select(s.session_sets.c.status).where(
+                s.session_sets.c.id == UUID(ids[1]))).scalar_one_or_none()
+        if pair == ('finish', 'finish'):
+            assert (first, second, status) == (200, 200, 'completed')
+        elif pair[0] != 'log':
+            assert [first, second].count(200) == 1
+            assert status == (None if second == 200 else {'finish': 'completed', 'partial': 'cancelled'}[pair[0]])
+        elif pair[1] == 'discard':
+            assert second == 200 and status is None and second_set is None
+        elif pair[1] == 'partial':
+            assert second == 200 and (status, second_set) == ('cancelled', 'completed' if first == 200 else 'cancelled')
+        else:
+            assert (first, second_set) == (200, 'completed')
+            assert status == ('completed' if second == 200 else 'in_progress')
+        if status == 'in_progress':
+            assert browser.post(f'{SESSIONS}/{workout}/finish', headers=headers, json={}).status_code == 200
 
 
 def test_only_the_same_user_waits(engine):

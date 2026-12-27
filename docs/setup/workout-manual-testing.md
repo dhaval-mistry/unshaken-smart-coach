@@ -28,6 +28,7 @@ and no pending revisions.
 ## After upgrading an older database
 
 `0009` can't be undone, so take a backup first. Stop the app before upgrading.
+A template update still waiting from an old Finish is dropped; its workout is kept.
 Then let the normal app login delete a discarded workout:
 
 ```sql

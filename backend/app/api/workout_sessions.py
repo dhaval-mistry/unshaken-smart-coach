@@ -15,7 +15,7 @@ from app.api.errors import ErrorResponse, error_response
 from app.api.exercises import _profile
 from app.api.lookups import _get_database_resources
 from app.auth.sessions import SESSION_COOKIE
-from app.api.workout_templates import Plan
+from app.api.workout_templates import MAX_INTEGER, Plan
 from app.telemetry import operation_span, record_operation
 
 router = APIRouter(prefix='/api/v1/workout-sessions', tags=['workouts'])
@@ -60,7 +60,7 @@ class AppendExercise(BaseModel):
     """A catalog exercise and number of initially empty sets."""
     model_config = ConfigDict(extra='forbid')
     exercise_id: UUID
-    position: int = Field(gt=0)
+    position: int = Field(gt=0, le=MAX_INTEGER)
     set_count: int = Field(ge=1, le=100)
 
 
@@ -74,8 +74,8 @@ class AppendSets(BaseModel):
 class Actuals(BaseModel):
     """Explicit actual performance with optional weight and unit."""
     model_config = ConfigDict(extra='forbid')
-    actual_reps: int | None = Field(default=None, gt=0)
-    actual_duration_seconds: int | None = Field(default=None, gt=0)
+    actual_reps: int | None = Field(default=None, gt=0, le=MAX_INTEGER)
+    actual_duration_seconds: int | None = Field(default=None, gt=0, le=MAX_INTEGER)
     actual_distance_meters: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=3)
     actual_weight: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=3)
     weight_unit: Literal['kg', 'lb'] | None = None
@@ -93,7 +93,7 @@ class FinishWorkout(BaseModel):
     model_config = ConfigDict(extra='forbid')
     mode: Literal['complete', 'save_partial'] = 'complete'
     update_template: bool = False
-    expected_version: int | None = Field(default=None, gt=0)
+    expected_version: int | None = Field(default=None, gt=0, le=MAX_INTEGER)
     target_plan: Plan | None = None
 
 

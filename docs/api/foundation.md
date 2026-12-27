@@ -99,8 +99,7 @@ signature, audience, expiry and stable subject at the shared identity
 boundary. Resolve that verified identity to the application's user; never use a
 submitted user ID, request ID, CORS origin, email alone or development header as
 proof. D8's approved cookie sessions, revocation and storage
-are collected in the [authentication design](../architecture/authentication.md);
-see the [decision table](workouts.md#owner-decisions-and-approval-checklist). Existing
+are collected in the [authentication design](../architecture/authentication.md). Existing
 `users`/`user_identities` do not implement sign-in by themselves.
 
 The trusted service supplies the verified user to database operations; clients
