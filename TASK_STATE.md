@@ -41,8 +41,10 @@
   only hides the template (owner decision, 2026-12-26). No migration is needed.
 - #79 simplifies saving: migration `0009_simple_workouts` removes the heavy
   database rules, duplicate plan copy, update table, background job and Discard
-  login. It is not applied to any existing database; that needs a backup and
-  owner approval. Next: #80 (remove undone work from today's workout).
+  login. Merged in PR #81. It is not applied to any existing database; that
+  needs a backup and owner approval.
+- #80 adds `DELETE` routes to remove undone exercises and sets from today's
+  workout. No database change. Next: manual API testing, then the UI design.
   See `docs/design/workout-and-templates.md`.
 
 ## Documentation and onboarding (#57–#59)

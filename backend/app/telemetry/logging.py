@@ -17,6 +17,7 @@ OPERATIONS.add('exercise.browse')
 OPERATIONS.add('profile.update')
 OPERATIONS.update({'workout.database', 'workout.start', 'workout.active',
                    'workout.exercise.add', 'workout.sets.add', 'workout.set.complete',
+                   'workout.exercise.remove', 'workout.set.remove',
                    'workout.finish', 'workout.cancel'})
 OPERATIONS.update({'workout.history.list', 'workout.history.detail', 'workout.performance.list'})
 OUTCOMES = {"started", "success", "error", "not_requested", "available", "unavailable"}
@@ -25,6 +26,8 @@ EXERCISE_ROUTES |= {'/api/v1/workout-templates', '/api/v1/workout-templates/{tem
 EXERCISE_ROUTES |= {
     '/api/v1/workout-sessions', '/api/v1/workout-sessions/active',
     '/api/v1/workout-sessions/{session_id}/exercises',
+    '/api/v1/workout-sessions/{session_id}/exercises/{entry_id}',
+    '/api/v1/workout-sessions/{session_id}/sets/{set_id}',
     '/api/v1/workout-sessions/{session_id}/exercises/{entry_id}/sets',
     '/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
     '/api/v1/workout-sessions/{session_id}/finish', '/api/v1/workout-sessions/{session_id}/cancel',

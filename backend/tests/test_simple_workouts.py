@@ -145,8 +145,80 @@ def test_discard_deletes_only_my_own_active_workout(engine, exercise_api):
     assert browser.post(SESSIONS, headers=headers, json={'name': 'New start'}).status_code == 201
 
 
+def test_remove_what_i_will_not_do_and_still_complete(exercise_api):
+    """Do upper, delete lower, finish: history shows only what was done."""
+    browser, other, headers, _ = exercise_api
+    upper, lower = _exercise(browser, headers), _exercise(browser, headers)
+    template_id = browser.post(TEMPLATES, headers=headers, json={'name': 'Upper and lower', 'exercises': [
+        {'exercise_id': exercise, 'position': n + 1, 'sets': [{'set_number': k + 1, 'target_reps': 8} for k in range(2)]}
+        for n, exercise in enumerate((upper, lower))]}).json()['id']
+    before = browser.get(f'{TEMPLATES}/{template_id}').json()
+    workout = browser.post(SESSIONS, headers=headers, json={'template_id': template_id}).json()['id']
+    first, second = browser.get(f'{SESSIONS}/active').json()['exercises']
+    done, undone = (row['id'] for row in first['sets'])
+    _log(browser, headers, workout, done)
+    root = f'{SESSIONS}/{workout}'
+
+    # Logged work, other people and unknown IDs are refused, and nothing changes.
+    for path in (f'sets/{done}', f"exercises/{first['id']}"):
+        refused = browser.delete(f'{root}/{path}', headers=headers)
+        assert (refused.status_code, refused.json()['error']['code']) == (409, 'set_already_completed')
+    for path in (f'sets/{undone}', f"exercises/{second['id']}"):
+        assert other.delete(f'{root}/{path}', headers=_other_headers(headers, other)).status_code == 404
+        assert browser.delete(f'{root}/{path}', headers={'Origin': headers['Origin']}).status_code == 403
+        assert browser.delete(f'{SESSIONS}/{uuid4()}/{path}', headers=headers).status_code == 404
+    for path in (f'sets/{uuid4()}', f'exercises/{uuid4()}'):
+        assert browser.delete(f'{root}/{path}', headers=headers).status_code == 404
+    assert [len(entry['sets']) for entry in browser.get(f'{SESSIONS}/active').json()['exercises']] == [2, 2]
+
+    for path in (f'sets/{undone}', f"exercises/{second['id']}"):
+        removed = browser.delete(f'{root}/{path}', headers=headers)
+        assert (removed.status_code, removed.content) == (204, b'')
+        assert browser.delete(f'{root}/{path}', headers=headers).status_code == 404
+    finished = browser.post(f'{root}/finish', headers=headers, json={}).json()
+    assert finished == {'id': workout, 'status': 'completed', 'template_update': 'declined'}
+    history = browser.get(f'/api/v1/workout-history/{workout}').json()
+    assert (history['status'], len(history['exercises'])) == ('completed', 1)
+    assert [(row['id'], row['status']) for row in history['exercises'][0]['sets']] == [(done, 'completed')]
+    assert browser.get(f'{TEMPLATES}/{template_id}').json() == before
+    late = browser.delete(f'{root}/sets/{done}', headers=headers)
+    assert (late.status_code, late.json()['error']['code']) == (409, 'workout_already_finished')
+
+
+def test_every_workout_route_is_logged_without_ids(exercise_api, caplog):
+    """A new route can't be forgotten: each request logs its route pattern, never the real ID."""
+    import logging
+    import re
+    from app.main import app
+
+    browser, _, headers, _ = exercise_api
+    caplog.set_level(logging.INFO, logger='unshaken.telemetry')
+    calls = [(path, method) for path, methods in app.openapi()['paths'].items()
+             if path.startswith('/api/v1/workout-') or path.endswith('/performances') for method in methods]
+    assert ('/api/v1/workout-sessions/{session_id}/sets/{set_id}', 'delete') in calls
+    for path, method in calls:
+        caplog.clear()
+        browser.request(method.upper(), re.sub(r'{\w+}', lambda _: str(uuid4()), path), headers=headers)
+        logged = [vars(record)['http.route'] for record in caplog.records
+                  if record.message == 'http.request.completed']
+        assert logged == [path], (method, path)
+
+
+def test_removing_the_last_set_removes_the_exercise(exercise_api):
+    """An emptied workout stays active: add an exercise or discard it."""
+    browser, _, headers, _ = exercise_api
+    workout = browser.post(SESSIONS, headers=headers, json={'name': 'My workout'}).json()['id']
+    add = {'exercise_id': _exercise(browser, headers), 'position': 1, 'set_count': 1}
+    entry = browser.post(f'{SESSIONS}/{workout}/exercises', headers=headers, json=add).json()
+    assert browser.delete(f"{SESSIONS}/{workout}/sets/{entry['sets'][0]['id']}", headers=headers).status_code == 204
+    assert browser.get(f'{SESSIONS}/active').json()['exercises'] == []
+    empty = browser.post(f'{SESSIONS}/{workout}/finish', headers=headers, json={})
+    assert (empty.status_code, empty.json()['error']['code']) == (409, 'unfinished_sets')
+    assert browser.post(f'{SESSIONS}/{workout}/exercises', headers=headers, json=add).status_code == 201
+
+
 @pytest.mark.parametrize('pair', [('log', 'finish'), ('log', 'partial'), ('log', 'discard'), ('finish', 'finish'),
-                                  ('finish', 'discard'), ('partial', 'discard')])
+                                  ('finish', 'discard'), ('partial', 'discard'), ('log', 'remove')])
 def test_two_taps_at_once_leave_one_clear_result(engine, exercise_api, pair):
     """Whichever request wins, the saved workout matches what both were told."""
     from concurrent.futures import ThreadPoolExecutor
@@ -163,7 +235,7 @@ def test_two_taps_at_once_leave_one_clear_result(engine, exercise_api, pair):
         for set_id in ids if 'log' not in pair else ids[:1]:
             _log(browser, headers, workout, set_id)
         calls = {'log': (f'sets/{ids[1]}/complete', {'actual_reps': 8}), 'finish': ('finish', {}),
-                 'partial': ('cancel', {'action': 'save'}),
+                 'partial': ('cancel', {'action': 'save'}), 'remove': (f'sets/{ids[1]}', None),
                  'discard': ('cancel', {'action': 'discard', 'confirm_discard_completed_work': True})}
         ready = Barrier(2)
 
@@ -172,11 +244,12 @@ def test_two_taps_at_once_leave_one_clear_result(engine, exercise_api, pair):
             client.cookies.update(browser.cookies)
             path, body = calls[name]
             ready.wait(timeout=5)
-            return client.post(f'{SESSIONS}/{workout}/{path}', headers=headers, json=body).status_code
+            return client.request('DELETE' if name == 'remove' else 'POST', f'{SESSIONS}/{workout}/{path}',
+                                  headers=headers, json=body).status_code
 
         with ThreadPoolExecutor(2) as pool:
             first, second = pool.map(tap, pair)
-        assert {first, second} <= {200, 404, 409} and 200 in (first, second), (first, second)
+        assert {first, second} <= {200, 204, 404, 409} and {200, 204} & {first, second}, (first, second)
         with engine.connect() as c:
             status = c.execute(sa.select(s.workout_sessions.c.status).where(
                 s.workout_sessions.c.id == UUID(workout))).scalar_one_or_none()
@@ -187,6 +260,8 @@ def test_two_taps_at_once_leave_one_clear_result(engine, exercise_api, pair):
         elif pair[0] != 'log':
             assert [first, second].count(200) == 1
             assert status == (None if second == 200 else {'finish': 'completed', 'partial': 'cancelled'}[pair[0]])
+        elif pair[1] == 'remove':
+            assert (first, second, second_set) in ((200, 409, 'completed'), (404, 204, None))
         elif pair[1] == 'discard':
             assert second == 200 and status is None and second_set is None
         elif pair[1] == 'partial':

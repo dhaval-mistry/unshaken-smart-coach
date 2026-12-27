@@ -2140,6 +2140,8 @@ def test_workout_openapi_documents_safe_error_envelopes():
         ('/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete', 'post'),
         ('/api/v1/workout-sessions/{session_id}/finish', 'post'),
         ('/api/v1/workout-sessions/{session_id}/cancel', 'post'),
+        ('/api/v1/workout-sessions/{session_id}/exercises/{entry_id}', 'delete'),
+        ('/api/v1/workout-sessions/{session_id}/sets/{set_id}', 'delete'),
     ):
         responses = document['paths'][path][method]['responses']
         assert {'401', '403', '404', '409', '422', '500', '503'} <= set(responses)

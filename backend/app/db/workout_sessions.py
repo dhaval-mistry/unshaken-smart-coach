@@ -228,6 +228,32 @@ def complete_owned_set(connection, user_id, session_id, set_id, actuals):
     return {key: saved[key] for key in ('id', 'status', *values, 'completed_at', 'rest_started_at', 'rest_seconds')}
 
 
+def remove_undone(connection, user_id, session_id, *, entry_id=None, set_id=None):
+    """Delete one exercise or set the caller has not done from their active workout."""
+    lock_user(connection, user_id)
+    status = connection.execute(sa.select(workout_sessions.c.status).where(
+        workout_sessions.c.id == session_id, workout_sessions.c.user_id == user_id,
+    ).with_for_update()).scalar_one_or_none()
+    if status is None:
+        raise WorkoutNotFound()
+    if status != 'in_progress':
+        raise WorkoutAlreadyFinished()
+    if set_id is not None:
+        entry_id = connection.execute(sa.select(session_sets.c.session_exercise_id).join(session_exercises).where(
+            session_sets.c.id == set_id, session_exercises.c.session_id == session_id)).scalar_one_or_none()
+    rows = connection.execute(sa.select(session_sets.c.id, session_sets.c.status).join(session_exercises).where(
+        session_exercises.c.id == entry_id, session_exercises.c.session_id == session_id)).all()
+    if not rows:
+        raise WorkoutNotFound()
+    chosen = [row for row in rows if set_id in (None, row.id)]
+    if any(row.status != 'pending' for row in chosen):
+        raise SetAlreadyCompleted()
+    connection.execute(session_sets.delete().where(session_sets.c.id.in_([row.id for row in chosen])))
+    if len(chosen) == len(rows):
+        # An exercise with no sets left has nothing to show.
+        connection.execute(session_exercises.delete().where(session_exercises.c.id == entry_id))
+
+
 def discard_workout(connection, user_id, session_id):
     """Delete the caller's own active workout and everything in it."""
     lock_user(connection, user_id)
