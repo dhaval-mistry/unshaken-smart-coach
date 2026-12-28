@@ -59,7 +59,7 @@ app = FastAPI(
     lifespan=lifespan,
     # FastAPI's native telemetry would add parallel exporters/spans, include
     # raw URL queries, and trace every health poll. Foundation APIs use the
-    # shared app.telemetry package instead.
+    # shared logging library instead.
     telemetry={
         "tracing": False,
         "metrics": False,

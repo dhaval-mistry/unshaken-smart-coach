@@ -113,7 +113,7 @@ does not grant access to any account.
 
 Read [request middleware](../../backend/app/api/middleware.py), the
 [workout instrumentation](../../backend/app/api/workout_sessions.py), and the
-[telemetry allowlists](../../backend/app/telemetry/logging.py). Labels use
+[allowed names](../../backend/app/telemetry.py). Labels use
 approved route and operation names instead of user input. Do not add cookies,
 CSRF tokens, query values, workout details or credentials to logs or metrics.
 

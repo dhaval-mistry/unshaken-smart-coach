@@ -10,15 +10,19 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_LINK_MODE=copy
 WORKDIR /app
 
+# Our logging library, from the "telemetry" folder named in the Compose file.
+COPY --from=telemetry pyproject.toml /libs/telemetry-python/
+COPY --from=telemetry simple_telemetry/*.py /libs/telemetry-python/simple_telemetry/
+
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-project
+    uv sync --frozen --no-dev --no-editable --no-install-project
 
 COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev
+    uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c AS runtime
 

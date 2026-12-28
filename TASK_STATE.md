@@ -502,4 +502,6 @@
 - #105: Architecture docs rewritten, short and with diagrams.
 - #107: Alloy now sends to the owner's Grafana Cloud account (2026-12-28). Add `-f compose.cloud.yaml` when recreating Alloy.
   Local Grafana, Loki, Mimir and Tempo are kept until the owner says to remove them.
-- Next: #108 (logging library in `libs/`), #109 (dashboards), then the AI coach.
+- #108: The logging code moved to `libs/` (`telemetry-python`, `telemetry-web`), with no app names in it. The app's names are in
+  `backend/app/telemetry.py` and `frontend/src/telemetry.ts`. Docker builds need the `telemetry` folder set in the Compose files.
+- Next: #109 (dashboards), then the AI coach.

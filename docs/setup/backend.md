@@ -11,7 +11,7 @@ The API can run on the host or as the local Compose `backend` service. The
 [local backend container design](../architecture/backend-container.md) defines
 the implemented image, runtime, security and lifecycle boundaries.
 
-The shared Python telemetry package and FastAPI product endpoints are
+The shared [logging library](../../libs/README.md) and FastAPI product endpoints are
 available. See
 [telemetry examples](../../backend/examples/README.md) and
 [normal signal verification](observability.md#normal-local-verification).

@@ -75,6 +75,7 @@ Details: [database design](../database/design.md),
 |---|---|
 | How sign-in stays safe | [Authentication](authentication.md) |
 | How logs, metrics and traces work | [Observability](observability.md) |
+| How to reuse our logging code | [Library guide](../../libs/README.md) |
 | How the API runs in Docker | [Backend container](backend-container.md) |
 | Where the code is | [Code map](overview.md) |
 | What was approved for the first APIs | [Older decisions](api-delivery-decisions.md) |

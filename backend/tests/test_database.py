@@ -950,7 +950,7 @@ def test_profile_patch_rejects_invalid_data_and_unverified_sessions(engine, exer
 def test_profile_patch_documents_openapi_and_safe_telemetry():
     """Expose explicit schemas and bounded telemetry labels for the profile route."""
     from app.main import app
-    from app.telemetry.logging import safe_http_attributes, safe_labels
+    from simple_telemetry.logging import safe_http_attributes, safe_labels
 
     document = app.openapi()
     patch = document['paths']['/api/v1/profile']['patch']

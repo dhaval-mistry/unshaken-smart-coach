@@ -1,8 +1,8 @@
 /**
- * Sends safe traces and logs to our own Alloy. Alloy counts requests and errors
- * from the traces, so the app does not send metrics itself.
+ * Safe traces and logs for any web app. Call `startTelemetry` once with your own names.
+ * Alloy counts requests and errors from the traces, so the browser sends no metrics itself.
  *
- * Never add names, emails, workout values, error messages or full addresses here.
+ * Never add names, emails, private values, error messages or full addresses here.
  * Telemetry must never break the app, so every entry point catches its own errors.
  */
 import { ROOT_CONTEXT, SeverityNumber, SpanStatusCode, trace, type Context, type Span, type Tracer } from '@opentelemetry/api'
@@ -12,6 +12,20 @@ import { resourceFromAttributes } from '@opentelemetry/resources'
 import { BatchLogRecordProcessor, LoggerProvider, type LogRecordProcessor } from '@opentelemetry/sdk-logs'
 import { BatchSpanProcessor, TracerProvider, type SpanProcessor } from '@opentelemetry/sdk-trace'
 
+export type Settings = {
+  /** The name shown in Grafana, for example "shop-app". */
+  service: string
+  /** The name of the code that sends, for example "shop.app". */
+  scope: string
+  /** Where to send, on the app's own address. Default "/telemetry". */
+  url?: string
+  /** Answers of 400 and above that are normal and must not be logged as failures. */
+  isNormal?: (route: string, status: number) => boolean
+  /** Used by tests in place of the network. */
+  processors?: { spans: SpanProcessor; logs: LogRecordProcessor }
+}
+
+let isNormal: Settings['isNormal']
 let tracer: Tracer | undefined
 let logger: ReturnType<LoggerProvider['getLogger']> | undefined
 
@@ -21,15 +35,16 @@ const LEVELS = {
   error: { severityNumber: SeverityNumber.ERROR, severityText: 'ERROR' },
 }
 
-export function startTelemetry(processors?: { spans: SpanProcessor; logs: LogRecordProcessor }) {
+export function startTelemetry({ service, scope, url = '/telemetry', processors, ...rest }: Settings) {
   safely(() => {
+    isNormal = rest.isNormal
     const { spans, logs } = processors ?? {
-      spans: new BatchSpanProcessor({ exporter: new OTLPTraceExporter({ url: '/telemetry/v1/traces' }) }),
-      logs: new BatchLogRecordProcessor({ exporter: new OTLPLogExporter({ url: '/telemetry/v1/logs' }) }),
+      spans: new BatchSpanProcessor({ exporter: new OTLPTraceExporter({ url: `${url}/v1/traces` }) }),
+      logs: new BatchLogRecordProcessor({ exporter: new OTLPLogExporter({ url: `${url}/v1/logs` }) }),
     }
-    const resource = resourceFromAttributes({ 'service.name': 'unshaken-app' })
-    tracer = new TracerProvider({ resource, spanProcessors: [spans] }).getTracer('unshaken.app')
-    logger = new LoggerProvider({ resource, processors: [logs] }).getLogger('unshaken.app')
+    const resource = resourceFromAttributes({ 'service.name': service })
+    tracer = new TracerProvider({ resource, spanProcessors: [spans] }).getTracer(scope)
+    logger = new LoggerProvider({ resource, processors: [logs] }).getLogger(scope)
     log('info', 'app.started')
   })
 }
@@ -56,10 +71,7 @@ export function startRequest(method: string, path: string) {
       span.setAttribute('http.response.status_code', status)
       if (requestId) span.setAttribute('request.id', requestId)
       if (status === 0 || status >= 500) span.setStatus({ code: SpanStatusCode.ERROR })
-      // 401 only means "not signed in", which every new visitor gets.
-      // 404 here only means "no workout in progress".
-      const normal = status === 401 || (status === 404 && route === '/workout-sessions/active')
-      if (status === 0 || (status >= 400 && !normal)) {
+      if (status === 0 || (status >= 400 && !isNormal?.(route, status))) {
         log('error', 'app.request.failed', {
           'http.request.method': method,
           'http.route': route,
@@ -107,6 +119,6 @@ function safely(work: () => void) {
   try {
     work()
   } catch {
-    // Losing one record is better than breaking a workout.
+    // Losing one record is better than breaking the app.
   }
 }

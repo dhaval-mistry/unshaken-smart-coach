@@ -9,12 +9,12 @@ Alembic. It can run on the host or in the hardened local Compose container.
 - `app/db/operations.py`: small transactional capture/completion/version-lock primitives; not APIs or authentication.
 - `migrations/`: frozen schema/guard SQL and separate versioned master seeds.
 - `tests/`: database integration checks and shared telemetry unit tests.
-- `app/telemetry/`: opt-in shared logs, metrics and spans for future API and script callers.
+- `app/telemetry.py`: this app's names for the [logging library](../libs/README.md).
 - `examples/`: [synthetic API and script examples](examples/README.md), with no database changes.
 - `Dockerfile`: locked multi-stage API/migration image with a non-root runtime.
 
 Follow [backend setup](../docs/setup/backend.md) and the
-[database design](../docs/database/design.md). Reuse `app/telemetry/` for API
+[database design](../docs/database/design.md). Reuse `app/telemetry.py` for API
 and script callers; do not configure store-specific exporters in business code.
 Keep one uv project for database, API and telemetry work.
 Review the [system overview](../docs/architecture/overview.md) before adding packages.
@@ -42,14 +42,14 @@ documentation, bounded readiness, and the public exercise-category and
 body-part lookup endpoints.
 
 Supported event names are `operation.started`, `operation.completed` and
-`operation.failed`. Supported operations are `database`, `lookup`, `request`,
-`script`, and `demo`; outcomes are `started`, `success`, and `error`. Unknown
+`operation.failed`. Supported operations are listed in `app/telemetry.py`;
+outcomes are `started`, `success`, and `error`. Unknown
 operations/outcomes become `other`; unknown event names are dropped. These
 limits prevent personal input and IDs becoming metric labels. Do not put
 credentials, personal details, SQL, raw requests, or exception messages in
 span attributes or console logs. Unhandled exceptions mark the span as failed
 without recording the exception text. For a controlled failure, call
-`mark_error(span)` from `app.telemetry.tracing` while the span is active.
+`mark_error(span)` from `app.telemetry` while the span is active.
 
 Set `OTEL_SDK_DISABLED=true` in the private root `.env` to disable exporters.
 The default OTLP HTTP base is `http://127.0.0.1:4318`; use `http://alloy:4318`

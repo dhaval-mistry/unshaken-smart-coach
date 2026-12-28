@@ -52,9 +52,18 @@ To set it up, find logs, or switch back, see [Grafana Cloud setup](../setup/graf
 
 Alerts and Docker or PostgreSQL logs need a new decision.
 
-## Shared Python package
+## Reusable logging library
 
-`backend/app/telemetry/` is used by the API, and is ready for scripts. It starts once, and has helpers for logs, metrics and traces.
-For the React side, see the [frontend guide](../frontend/README.md#logs-metrics-and-traces).
+The code that sends the data is in `libs/`, apart from the app. Another project can use it.
+
+```mermaid
+flowchart LR
+    B[FastAPI] --> BN[backend/app/telemetry.py: our names] --> P[libs/telemetry-python] --> L[Alloy]
+    R[React app] --> RN[frontend/src/telemetry.ts: our names] --> W[libs/telemetry-web] --> L
+```
+
+- A new API address or action: add its name in `backend/app/telemetry.py`. A test reminds you about addresses.
+- A new app screen or address: add it to the lists in `observability/alloy/config.alloy`.
+- How it works, and how to reuse it: [library guide](../../libs/README.md).
 
 To run and check it, see [observability setup](../setup/observability.md). Approved by the owner on 2026-11-02.

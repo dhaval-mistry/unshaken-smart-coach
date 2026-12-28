@@ -2,8 +2,7 @@
 
 import argparse
 from time import perf_counter
-from app.telemetry import initialize, log_event, operation_span, record_operation, shutdown
-from app.telemetry.tracing import mark_error
+from app.telemetry import initialize, log_event, mark_error, operation_span, record_operation, shutdown
 
 
 def run_simulated_read(fail: bool = False) -> bool:

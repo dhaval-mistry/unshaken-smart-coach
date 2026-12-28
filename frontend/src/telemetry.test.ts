@@ -1,8 +1,8 @@
 import { InMemoryLogRecordExporter, SimpleLogRecordProcessor } from '@opentelemetry/sdk-logs'
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { api } from '../api/client'
-import { recordError, safePath, startRequest, startTelemetry } from '.'
+import { api } from './api/client'
+import { recordError, safePath, startAppTelemetry, startRequest } from './telemetry'
 
 const spans = new InMemorySpanExporter()
 const logs = new InMemoryLogRecordExporter()
@@ -21,7 +21,7 @@ test('telemetry is optional: calls work before it starts', () => {
 
 beforeEach(({ task }) => {
   if (task.name.startsWith('telemetry is optional')) return
-  startTelemetry({ spans: new SimpleSpanProcessor({ exporter: spans }), logs: new SimpleLogRecordProcessor({ exporter: logs }) })
+  startAppTelemetry({ spans: new SimpleSpanProcessor({ exporter: spans }), logs: new SimpleLogRecordProcessor({ exporter: logs }) })
   spans.reset()
   logs.reset()
 })

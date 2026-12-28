@@ -622,6 +622,23 @@ wheels = [
 ]
 
 [[package]]
+name = "simple-telemetry"
+version = "0.1.0"
+source = { editable = "../libs/telemetry-python" }
+dependencies = [
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-sdk" },
+    { name = "python-dotenv" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.30,<1.46" },
+    { name = "opentelemetry-sdk", specifier = ">=1.30,<1.46" },
+    { name = "python-dotenv", specifier = ">=1,<2" },
+]
+
+[[package]]
 name = "sqlalchemy"
 version = "2.0.55"
 source = { registry = "https://pypi.org/simple" }
@@ -692,11 +709,10 @@ dependencies = [
     { name = "alembic" },
     { name = "fastapi" },
     { name = "httpx" },
-    { name = "opentelemetry-exporter-otlp-proto-http" },
-    { name = "opentelemetry-sdk" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "python-dotenv" },
+    { name = "simple-telemetry" },
     { name = "sqlalchemy" },
     { name = "uvicorn" },
 ]
@@ -712,11 +728,10 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.14,<2" },
     { name = "fastapi", specifier = ">=0.162,<1" },
     { name = "httpx", specifier = ">=0.27,<1" },
-    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.30,<2" },
-    { name = "opentelemetry-sdk", specifier = ">=1.30,<2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10,<3" },
     { name = "python-dotenv", specifier = ">=1,<2" },
+    { name = "simple-telemetry", editable = "../libs/telemetry-python" },
     { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
     { name = "uvicorn", specifier = ">=0.30,<1" },
 ]

@@ -5,8 +5,7 @@ from time import perf_counter
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from app.telemetry import initialize, log_event, operation_span, record_operation, shutdown
-from app.telemetry.tracing import mark_error
+from app.telemetry import initialize, log_event, mark_error, operation_span, record_operation, shutdown
 
 
 @asynccontextmanager
