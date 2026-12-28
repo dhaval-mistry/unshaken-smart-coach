@@ -287,7 +287,8 @@ not part of backend startup.
 ### Optional container telemetry
 
 Container telemetry defaults off independently of host telemetry. To opt in,
-set `BACKEND_CONTAINER_OTEL_SDK_DISABLED=false` privately, keep
+set `BACKEND_CONTAINER_OTEL_SDK_DISABLED=false` privately (for Grafana Cloud, then follow
+[its own guide](grafana-cloud.md) instead), keep
 `BACKEND_CONTAINER_OTEL_ENDPOINT=http://alloy:4318`, and explicitly start the
 existing observability profile:
 

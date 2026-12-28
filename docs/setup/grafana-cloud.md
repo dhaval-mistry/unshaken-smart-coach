@@ -26,11 +26,14 @@ flowchart LR
    GRAFANA_CLOUD_TOKEN=<token>
    ```
 
-3. Start Alloy with the cloud file. Nothing else restarts.
+3. If the API runs in Docker, set `BACKEND_CONTAINER_OTEL_SDK_DISABLED=false` in `.env` and recreate the backend. It is off by default.
+4. Start Alloy with the cloud file. Nothing else restarts.
 
    ```powershell
    docker compose -f compose.yaml -f compose.cloud.yaml --profile observability up -d --no-deps alloy
    ```
+
+5. For the dashboard, choose **Dashboards > Import** and pick `observability/grafana/provisioning/dashboards/app.json`. Choose your own metrics and logs sources at the top.
 
 Use `-f compose.cloud.yaml` every time you recreate Alloy. Without it, Alloy goes back to local Grafana.
 
@@ -42,8 +45,16 @@ In Grafana Cloud, open **Explore** and choose a source at the top.
 |---|---|---|
 | Web app logs | `-logs` | `{service_name="unshaken-app"}` |
 | API logs | `-logs` | `{service_name="unshaken-backend"}` |
-| Only API failures | `-logs` | `{service_name="unshaken-backend"} \| outcome="error"` |
+| Only API problems | `-logs` | The search below |
 | Traces | `-traces` | `{resource.service.name="unshaken-backend"}` |
+
+This leaves out normal answers, such as "not signed in":
+
+```logql
+{service_name="unshaken-backend"} | outcome="error" | http_response_status_code != "401" | (http_route != "/api/v1/workout-sessions/active" or http_response_status_code != "404")
+```
+
+To find the cause:
 
 ```mermaid
 flowchart LR
