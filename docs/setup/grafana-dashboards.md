@@ -31,7 +31,7 @@ Local Grafana adds them by itself.
 
 ```mermaid
 flowchart LR
-    A[Problems is above 0] --> B[See why calls failed] --> C[Open the log line at the bottom] --> D[Press the button that ends with -traces] --> E[See the slow or broken step]
+    A[Problems is above 0] --> B[See why calls failed] --> C[Open the log line at the bottom] --> D["Press the button that ends with -traces (local: Tempo)"] --> E[See the slow or broken step]
 ```
 
 "Not signed in", "no workout in progress" and "a workout is already in progress" are normal answers, so they are not counted as problems.
