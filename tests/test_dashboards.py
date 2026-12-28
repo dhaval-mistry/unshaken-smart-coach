@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = sorted((ROOT / "observability/grafana/provisioning/dashboards").glob("*.json"))
+FILES = sorted((ROOT / "observability/dashboards").glob("*.json"))
 
 
 class DashboardTests(unittest.TestCase):
@@ -26,11 +26,11 @@ class DashboardTests(unittest.TestCase):
     def test_dashboards_skip_grafanas_own_sources(self):
         """Grafana Cloud lists its own sources first, which would leave a dashboard empty."""
         names = ["grafanacloud-me-alert-state-history", "grafanacloud-me-logs", "grafanacloud-me-usage-insights",
-                 "grafanacloud-me-prom", "grafanacloud-usage", "Loki", "Mimir"]
+                 "grafanacloud-me-prom", "grafanacloud-usage"]
         for file in FILES:
             for item in json.loads(file.read_text(encoding="utf-8"))["templating"]["list"]:
                 kept = [name for name in names if re.search(item["regex"].strip("/"), name)]
-                self.assertEqual(kept, ["grafanacloud-me-logs", "grafanacloud-me-prom", "Loki", "Mimir"])
+                self.assertEqual(kept, ["grafanacloud-me-logs", "grafanacloud-me-prom"])
 
     def test_dashboards_use_known_api_addresses(self):
         """A renamed API address would leave a dashboard empty."""

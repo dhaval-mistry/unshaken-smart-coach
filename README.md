@@ -1,18 +1,17 @@
-﻿# UNShaken Smart Coach
+# UNShaken Smart Coach
 
-A collaborative learning project building a fitness coaching application. Contributors learn by working on APIs, databases, authentication, observability and, in future, user interfaces and AI-assisted coaching.
+A collaborative learning project building a fitness coaching application. Contributors learn by working on APIs, databases, authentication, user interfaces, observability and, in future, AI-assisted coaching.
 
 ## What works today
 
 - **Local backend:** FastAPI in Docker, PostgreSQL, Google sign-in, private sessions and CSRF protection.
 - **Workout APIs:** exercise search and custom exercises; workout templates, sessions, completed and partial workouts, history and previous performance.
 - **Local testing:** HTTPS through Caddy, Swagger and a Postman workout collection.
-- **Observability:** application logs, metrics and traces, shown in Grafana Cloud or a local Grafana.
-
+- **Observability:** application logs, metrics and traces, shown in Grafana Cloud if you want it.
 - **Exercise library:** 1,142 free exercises with steps, pictures and equipment. See [how it works](docs/design/exercise-library.md).
-- **App screens:** sign-in, templates, workouts and exercises. History and profile come next; see the [frontend guide](docs/frontend/README.md).
+- **App screens:** sign-in, templates, workouts, exercises, history and profile, in light and dark. See the [frontend guide](docs/frontend/README.md).
 
-**Future work:** AI workout coaching, nutrition features, Apple sign-in and cloud deployment. The backend APIs are available for local development; this does not mean those future features are complete.
+**Future work:** AI workout coaching, nutrition features, Apple sign-in and cloud deployment.
 
 ## How the local system fits together
 
@@ -23,19 +22,23 @@ flowchart LR
     API --> DB[(PostgreSQL)]
     API -->|Sign-in| Google[Google OAuth]
     Caddy -->|App screens and exercise pictures| Files[Our own files]
-    API -.->|Logs, metrics, traces| Telemetry[Grafana Cloud or local Grafana]
+    API -.->|Logs, metrics, traces| Telemetry[Grafana Cloud, optional]
 ```
 
 The API checks the signed-in user and owns database access. Sign-in secrets stay on the backend. The [architecture overview](docs/architecture/README.md) links to security rules, API contracts and database design.
 
 ## Get started
 
-1. Clone the repository: `git clone https://github.com/dhaval-mistry/unshaken-smart-coach.git`.
-2. Follow the [fresh-machine setup guide](docs/setup/fresh-machine.md) for prerequisites, private configuration and starting the application.
-3. Open [local Swagger](https://localhost:8443/docs) after setup, or import the [Postman collection](docs/setup/workout-lifecycle.postman_collection.json). See the [manual workout guide](docs/setup/workout-manual-testing.md) for the session and CSRF steps.
-4. Explore the [documentation home](docs/README.md) and [learning guides](docs/learning/README.md) for architecture, technical contracts and code walkthroughs.
+Follow **[Set up the project](docs/setup/README.md)**. You need Docker, Git and a free Google sign-in client. On Windows, one script does the rest.
 
-Keep passwords, tokens and private configuration out of Git. Use synthetic data when developing or sharing examples.
+Then:
+
+- [Try the API](docs/setup/workout-manual-testing.md) in Swagger or Postman
+- [Learn how it works](docs/learning/README.md), step by step
+- [Change the code and run the tests](docs/setup/develop.md)
+- [All documents](docs/README.md)
+
+Keep passwords, tokens and private configuration out of Git. Use made-up data when you share examples.
 
 ## Contribute
 

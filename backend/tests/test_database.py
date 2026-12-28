@@ -36,8 +36,8 @@ def engine():
 
 @cache
 def app_login(engine):
-    """Create the app's limited login exactly as the setup guide does. The server is thrown away afterwards."""
-    guide = (Path(__file__).resolve().parents[2] / 'docs/setup/fresh-machine.md').read_text(encoding='utf-8')
+    """Create the app's limited login exactly as the setup script does. The server is thrown away afterwards."""
+    guide = (Path(__file__).resolve().parents[2] / 'scripts/app-login.sql').read_text(encoding='utf-8')
     grants = [g for g in re.findall(r'^GRANT [^;]+ TO usc_runtime;', guide.replace('\r', ''), re.M) if 'CONNECT' not in g]
     role = 'usc_test_' + uuid4().hex[:12]
     with engine.begin() as c:

@@ -78,6 +78,5 @@ Details: [database design](../database/design.md),
 | How to reuse our logging code | [Library guide](../../libs/README.md) |
 | How the API runs in Docker | [Backend container](backend-container.md) |
 | Where the code is | [Code map](overview.md) |
-| What was approved for the first APIs | [Older decisions](api-delivery-decisions.md) |
 
 **Not built yet:** the AI coach, nutrition, and hosting.

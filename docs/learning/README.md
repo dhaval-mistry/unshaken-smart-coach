@@ -1,7 +1,7 @@
 # Learn the backend by following a request
 
 These short walkthroughs use the current backend and synthetic examples. Start
-with the [fresh-machine guide](../setup/fresh-machine.md), then use the
+with the [setup guide](../setup/README.md), then use the
 [workout testing guide](../setup/workout-manual-testing.md) to try the APIs.
 Never share your session cookie, CSRF token, passwords, or private user data.
 
@@ -59,7 +59,7 @@ history; do not edit a migration that may already have been applied. The
 revisions with `unshaken-db plan`. An upgrade requires the token from the
 current plan, so it is deliberate rather than a side effect of API startup.
 
-For practice, follow the [fresh-machine guide](../setup/fresh-machine.md) on a
+For practice, follow the [setup guide](../setup/README.md) on a
 new disposable database. For an existing database, back it up, review the exact
 target and plan, and obtain the owner's approval before applying changes. Never
 point integration tests at a personal, existing or shared database. The
@@ -108,7 +108,7 @@ values in examples and test evidence.
 Logs describe events, metrics count or measure operations, and traces connect
 timed operations. For example, a workout start creates a request ID in the
 response, while the workout route records a bounded operation and database
-span. Search by request ID in local logs when diagnosing an error; the ID alone
+span. Search by request ID in the logs when diagnosing an error; the ID alone
 does not grant access to any account.
 
 Read [request middleware](../../backend/app/api/middleware.py), the
@@ -117,6 +117,4 @@ Read [request middleware](../../backend/app/api/middleware.py), the
 approved route and operation names instead of user input. Do not add cookies,
 CSRF tokens, query values, workout details or credentials to logs or metrics.
 
-The [observability guide](../setup/observability.md) explains the optional local
-Grafana stack. The API can still operate when telemetry export is unavailable;
-an observability outage does not mean a request should fail.
+[Grafana Cloud](../setup/grafana-cloud.md) is optional. The API works the same without it.

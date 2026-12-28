@@ -79,41 +79,9 @@ C:\Users\you\.unshaken\exercise-pictures\
 - The pictures are AI-made, so a few have small mistakes.
 - The [license](https://creativecommons.org/licenses/by/4.0/) (CC BY 4.0) asks for a credit line. It is on every "how to do it" page.
 
-## Set it up
+## Load or update them
 
-These commands are for Windows PowerShell. You also need [uv](https://docs.astral.sh/uv/getting-started/installation/).
+The [setup script](../setup/README.md) downloads and loads everything on a new computer.
 
-**1. Download** the [dataset](https://github.com/laurentwu/open-exercises-dataset/releases) and unzip it. You need `data/en.json` and the `media` folder.
-
-**2. Convert.** Run this in the project folder:
-
-```powershell
-$pictures = "$env:USERPROFILE\.unshaken\exercise-pictures"
-uv run --no-project --with pillow python backend/scripts/convert_open_exercises.py C:\dataset\data\en.json $pictures --media C:\dataset\media
-```
-
-**3. Update the database** to `0011_simple_types`. Take a backup first; `0010` can't be undone. See [local setup](../setup/fresh-machine.md#3-start-postgresql-and-migrate). On an older database, also let the app read the new tables:
-
-```sql
-GRANT SELECT ON public.equipment, public.exercise_equipment TO usc_runtime;
-```
-
-**4. Import,** with the same administrator address you used for step 3. Do it when nobody is using the app. The first run only tests. Add `--save` to keep it:
-
-```powershell
-docker compose run --rm --no-deps -v "${pictures}:/pictures:ro" backend python -m app.exercise_import /pictures/open-exercises.json
-```
-
-**5. Go back to the app login.** If you put the administrator address in `.env`, change it back to `usc_runtime` now.
-
-**6. Show the pictures.** Put the folder in your private `.env`:
-
-```text
-USC_EXERCISE_PICTURES=C:/Users/you/.unshaken/exercise-pictures
-```
-
-Then rebuild the app. Add your own `-f` file if you normally use one:
-
-```powershell
-docker compose -f compose.yaml -f compose.auth.yaml up -d --build backend caddy
-```
+To load a newer version of the set into a database you already use, make a [backup](../setup/develop.md#change-the-database) first.
+Then follow **Exercises and pictures** in the [by-hand steps](../setup/README.md#mac-and-linux). Without `--save`, the import only tests and shows what would change.

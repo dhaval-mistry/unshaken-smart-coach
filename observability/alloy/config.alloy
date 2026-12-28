@@ -1,5 +1,4 @@
-// Shared by local Grafana and Grafana Cloud. Where the signals go is decided by
-// the second file in this folder: export.local.alloy or export.cloud.alloy.
+// Receives and cleans the signals. export.alloy sends them to Grafana Cloud.
 
 // Receive only application OTLP. Docker logs are deliberately not collected.
 otelcol.receiver.otlp "applications" {
