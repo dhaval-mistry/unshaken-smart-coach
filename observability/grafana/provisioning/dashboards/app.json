@@ -1,6 +1,6 @@
 {
   "uid": "unshaken-app",
-  "title": "UNShaken app",
+  "title": "App health",
   "tags": [
     "unshaken"
   ],
@@ -58,7 +58,16 @@
           "unit": "short",
           "min": 0,
           "noValue": "0",
-          "decimals": 0
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -93,7 +102,20 @@
         "defaults": {
           "unit": "short",
           "min": 0,
-          "noValue": "0"
+          "noValue": "0",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -138,7 +160,16 @@
                 }
               }
             }
-          ]
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },

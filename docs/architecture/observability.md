@@ -40,6 +40,7 @@ We use Grafana Cloud since 2026-12-28. Alloy sends to one place at a time. Only 
 | State | Works, kept as a spare | In use |
 
 To set it up, find logs, or switch back, see [Grafana Cloud setup](../setup/grafana-cloud.md).
+To see if all is well, use the [three dashboards](../setup/grafana-dashboards.md).
 
 ## Rules the owner approved
 

@@ -33,7 +33,7 @@ flowchart LR
    docker compose -f compose.yaml -f compose.cloud.yaml --profile observability up -d --no-deps alloy
    ```
 
-5. For the dashboard, choose **Dashboards > Import** and pick `observability/grafana/provisioning/dashboards/app.json`. Choose your own metrics and logs sources at the top.
+5. Add the [three dashboards](grafana-dashboards.md).
 
 Use `-f compose.cloud.yaml` every time you recreate Alloy. Without it, Alloy goes back to local Grafana.
 

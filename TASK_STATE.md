@@ -504,4 +504,5 @@
   Local Grafana, Loki, Mimir and Tempo are kept until the owner says to remove them.
 - #108: The logging code moved to `libs/` (`telemetry-python`, `telemetry-web`), with no app names in it. The app's names are in
   `backend/app/telemetry.py` and `frontend/src/telemetry.ts`. Docker builds need the `telemetry` folder set in the Compose files.
-- Next: #109 (dashboards), then the AI coach.
+- #109: Three dashboards: App health, API health, Workout activity (`docs/setup/grafana-dashboards.md`). The owner adds them to Grafana Cloud by hand.
+- Next: the AI coach, design first.
