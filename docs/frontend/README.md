@@ -125,8 +125,8 @@ flowchart LR
     R[React app] -->|traces and logs| C[Caddy] --> L[Alloy]
     A[FastAPI] --> L
     L -->|counts app requests| L
-    L --> G[Local Grafana]
-    L -.settings only.-> Q[Grafana Cloud]
+    L --> Q[Grafana Cloud]
+    L -.or.-> G[Local Grafana]
 ```
 
 | You want to know | Where in Grafana |
