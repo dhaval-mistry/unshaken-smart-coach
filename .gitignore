@@ -225,3 +225,6 @@ reviews/
 
 # Frontend packages
 node_modules/
+
+# Exercise pictures live outside the repository, never in GitHub
+exercise-pictures/
