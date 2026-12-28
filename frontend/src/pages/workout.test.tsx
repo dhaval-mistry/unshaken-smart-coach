@@ -23,7 +23,7 @@ const did = (id: string, set_number: number, minutesAgo = 60) => ({
 type Sets = ReturnType<typeof todo | typeof did>[]
 const entry = (n: number, name: string, sets: Sets) => ({ id: `x${n}`, exercise_id: `e${n}`, position: n, name_snapshot: name, measurement_kind_snapshot: 'reps', sets })
 const workout = (exercises: ReturnType<typeof entry>[], source: string | null = 't1') => ok({
-  id: 'w1', source_template_id: source, name_snapshot: 'Leg Day', started_at: new Date(Date.now() - 48 * 60000 - 5000).toISOString(), exercises,
+  id: 'w1', source_template_id: source, source_template_version: source && 4, name_snapshot: 'Leg Day', started_at: new Date(Date.now() - 48 * 60000 - 5000).toISOString(), exercises,
 })
 const SQUAT = entry(1, 'Squat', [todo('s1', 1), todo('s2', 2)])
 const LUNGE = entry(2, 'Lunge', [todo('s3', 1, 20, null)])
@@ -205,14 +205,14 @@ test('finish again after a lost answer', async () => {
     ...BASE, [ACTIVE]: [HALF, NO_WORKOUT], 'GET /workout-templates/t1': [no(404, 'not_found')],
     'DELETE /workout-sessions/w1/sets/s2': [{ status: 204 }, no(409, 'workout_already_finished')],
     'DELETE /workout-sessions/w1/exercises/x2': [{ status: 204 }],
-    [FINISH]: ['offline'],
+    [FINISH]: ['offline', ok({ id: 'w1', status: 'completed', template_update: 'conflict' })],
   })
   await click('Finish workout')
   expect((await screen.findByRole('alert')).textContent).toMatch(/Can't connect/)
   expect(screen.queryByLabelText(/Update my template/)).toBeNull()
   expect(body(sent(fetch, '/workout-sessions/w1/finish')[0])).toEqual({ update_template: false })
   await click('Finish workout')
-  expect(await screen.findByText('Workout saved.')).toBeTruthy()
+  expect(await screen.findByText(/Workout saved. Your template changed somewhere else/)).toBeTruthy()
 })
 
 test('finish says when the template or the workout changed meanwhile', async () => {
@@ -220,8 +220,10 @@ test('finish says when the template or the workout changed meanwhile', async () 
     ...BASE, ...REMOVED, [ACTIVE]: [HALF, HALF, NO_WORKOUT], 'GET /workout-templates/t1': [TEMPLATE],
     [FINISH]: [no(409, 'unfinished_sets'), ok({ id: 'w1', status: 'completed', template_update: 'conflict' })],
   })
+  await userEvent.click(await screen.findByLabelText(/Update my template/))
   await click('Finish workout')
   expect((await screen.findByRole('alert')).textContent).toMatch(/changed somewhere else/)
+  expect(((await screen.findByLabelText(/Update my template/)) as HTMLInputElement).checked).toBe(true)
   await click('Finish workout')
   expect(await screen.findByText(/Workout saved. Your template changed somewhere else/)).toBeTruthy()
 })
@@ -239,6 +241,76 @@ test('discard asks first', async () => {
   expect(await screen.findByRole('heading', { name: 'Workouts' })).toBeTruthy()
   expect(body(sent(fetch, '/workout-sessions/w1/cancel')[0])).toEqual({ action: 'discard', confirm_discard_completed_work: true })
   expect(screen.queryByText('Workout saved.')).toBeNull()
+})
+
+test('taps made during a slow save wait for their turn', async () => {
+  let resolve = () => {}
+  const slow = new Promise<void>((done) => { resolve = done })
+  const press = entry(3, 'Press', [todo('p1', 1, null, null)])
+  const fetch = open('/workout', {
+    ...BASE, [ACTIVE]: [workout([SQUAT]), workout([entry(1, 'Squat', [did('s1', 1), did('s2', 2)]), press])],
+    'GET /body-parts': [ok({ items: [] })],
+    'GET /exercises?limit=50': [ok({ items: [{ id: 'e3', name: 'Press', body_part_id: 1, measurement_kind: 'reps', source_type: 'custom' }], next_cursor: null })],
+    'POST /workout-sessions/w1/sets/s1/complete': [logged({ actual_reps: 12, actual_weight: '30', weight_unit: 'lb' })],
+    'POST /workout-sessions/w1/sets/s2/complete': [logged({ id: 's2', actual_reps: 12, actual_weight: '30', weight_unit: 'lb' })],
+    'POST /workout-sessions/w1/exercises': [ok({ id: 'x3' }, 201)],
+  })
+  await button('Log set 1')
+  const answer = fetch.getMockImplementation()!
+  fetch.mockImplementation(async (url, options) => { if (url.endsWith('s1/complete')) await slow; return answer(url, options) })
+  await click('Log set 1')
+  await click('Log set 1')
+  await click('Log set 2')
+  await userEvent.click(screen.getByRole('link', { name: 'Finish' }))
+  expect(fetch.router.state.location.pathname).toBe('/workout')
+  await click('Add exercise')
+  await click(/Press/)
+  await click('Add 1 exercise')
+  resolve()
+  expect(await screen.findByRole('heading', { name: 'Press' })).toBeTruthy()
+  expect(sent(fetch, '/workout-sessions/w1/sets/s1/complete')).toHaveLength(1)
+  expect(sent(fetch, '/workout-sessions/w1/sets/s2/complete')).toHaveLength(1)
+  expect(body(sent(fetch, '/workout-sessions/w1/exercises')[0]).position).toBe(2)
+})
+
+test('adding a set again after a lost refresh is the same request', async () => {
+  const path = '/workout-sessions/w1/exercises/x1/sets'
+  const fetch = open('/workout', { ...BASE, [ACTIVE]: [workout([SQUAT]), 'offline', workout([SQUAT])], [`POST ${path}`]: [ok({ sets: [] }, 201)] })
+  await click('Add set')
+  await screen.findByRole('alert')
+  await click('Add set')
+  await waitFor(() => expect(sent(fetch, path)).toHaveLength(2))
+  const [first, second] = sent(fetch, path).map(body)
+  expect(first).toEqual(second)
+})
+
+test('after a log the next button is ready, and Finish and back keeps typed numbers and the skip', async () => {
+  const half = workout([entry(1, 'Squat', [did('s1', 1, 0), todo('s2', 2)])], null)
+  open('/workout', {
+    ...BASE, [ACTIVE]: [workout([SQUAT], null), half],
+    'POST /workout-sessions/w1/sets/s1/complete': [logged({ actual_reps: 10, actual_weight: '35', weight_unit: 'lb' })],
+  })
+  await click('Log set 1')
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Log set 2' })))
+  await click('Skip')
+  await type('Set 2 reps', '7')
+  await userEvent.click(screen.getByRole('link', { name: 'Finish' }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Keep going' }))
+  expect(((await screen.findByLabelText('Set 2 reps')) as HTMLInputElement).value).toBe('7')
+  expect(screen.queryByRole('timer')).toBeNull()
+})
+
+test('no rest is left when every set is done', async () => {
+  open('/workout', { ...BASE, [ACTIVE]: [workout([entry(1, 'Squat', [did('s1', 1, 0.1)])])] })
+  expect(await screen.findByText('35 lb × 10')).toBeTruthy()
+  expect(screen.queryByRole('timer')).toBeNull()
+})
+
+test('a template edited during the workout is not offered', async () => {
+  const newer = { status: 200, body: { ...(TEMPLATE as { body: object }).body, version: 5 } }
+  open('/workout/finish', { ...BASE, [ACTIVE]: [HALF], 'GET /workout-templates/t1': [newer] })
+  expect(await screen.findByText(/Your template changed during this workout/)).toBeTruthy()
+  expect(screen.queryByLabelText(/Update my template/)).toBeNull()
 })
 
 test('no workout in progress goes back to the list', async () => {

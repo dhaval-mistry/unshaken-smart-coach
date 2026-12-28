@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router'
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { Link, Navigate, Outlet, useNavigate, useOutletContext } from 'react-router'
 import { ApiError } from '../api/client'
 import type { Exercise } from '../api/templates'
 import { readWorkout, type Did, type Workout, type WorkoutEntry, type WorkoutSet } from '../api/workouts'
@@ -11,11 +11,17 @@ import { saveProblem, useLoad, useSession } from '../session'
 import { PlanProblem, readSet, type SetDraft } from '../templates/plan'
 import { useAdding } from '../templates/useAdding'
 import { Elapsed, Rest } from '../workout/Clock'
-import { allSets, isDone, runningRest, toDid } from '../workout/log'
+import { allSets, isDone, keepRest, runningRest, skipRest, toDid } from '../workout/log'
 import { Sets } from '../workout/Sets'
 
 /** Most people do three sets. What isn't done is left out at the end. */
 const FIRST_SETS = 3
+
+type Typed = Record<string, SetDraft>
+/** Keeps typed numbers while the person looks at the Finish screen and comes back. */
+export function InWorkout() {
+  return <Outlet context={useState<Typed>({})} />
+}
 
 export function DoWorkout() {
   const { data, problem, reload } = useLoad(readWorkout)
@@ -34,13 +40,16 @@ function Live({ start }: { start: Workout }) {
   const unit = session.preferred_weight_unit
   const wide = useWide()
   const navigate = useNavigate()
-  const [workout, setWorkout] = useState(start)
-  const [typed, setTyped] = useState<Record<string, SetDraft>>({})
+  const [workout, setShown] = useState(start)
+  // Work that waited its turn must start from the newest workout, not the one it was tapped on.
+  const latest = useRef(start)
+  const setWorkout = (next: Workout) => { latest.current = next; setShown(next) }
+  const [typed, setTyped] = useOutletContext<[Typed, Dispatch<SetStateAction<Typed>>]>()
   const [openId, setOpenId] = useState(() => firstUndone(start)?.id)
   const [editing, setEditing] = useState(false)
   const [rest, setRest] = useState(() => runningRest(start))
   const [problem, setProblem] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [waiting, setWaiting] = useState(0)
   const home = `/workout-sessions/${workout.id}`
 
   const here = useRef(true)
@@ -57,13 +66,14 @@ function Live({ start }: { start: Workout }) {
     return fresh
   }
 
-  /** One change at a time, so an older answer never hides a newer one. */
-  const working = useRef(false)
-  async function change(work: () => Promise<unknown>) {
-    if (working.current) return
-    working.current = true
-    setBusy(true)
-    setProblem('')
+  /** Changes take turns, so an older answer never hides a newer one and no tap is lost. */
+  const line = useRef(Promise.resolve())
+  function change(work: () => Promise<unknown>) {
+    if (!waiting) setProblem('')
+    setWaiting((count) => count + 1)
+    line.current = line.current.then(() => run(work)).then(() => setWaiting((count) => count - 1))
+  }
+  async function run(work: () => Promise<unknown>) {
     try {
       await work()
     } catch (error) {
@@ -73,36 +83,40 @@ function Live({ start }: { start: Workout }) {
         await refresh().catch((again: unknown) => setProblem(saveProblem(again)))
       } else setProblem(saveProblem(error))
     }
-    working.current = false
-    setBusy(false)
   }
+  const find = (setId: string) => allSets(latest.current).find(({ id }) => id === setId)
 
   const log = (entry: WorkoutEntry, set: WorkoutSet, draft: SetDraft) => change(async () => {
+    // A second tap waited behind the first.
+    if (find(set.id)?.status === 'completed') return
     const kind = entry.measurement_kind_snapshot
     const number = entry.sets.indexOf(set) + 1
     const did = toDid(kind, readSet(kind, draft, number, unit, (words) => { throw new PlanProblem(`${entry.name_snapshot}: ${words}`) }))
     const saved = await send<Did & Pick<WorkoutSet, 'rest_started_at' | 'rest_seconds'>>(`${home}/sets/${set.id}/complete`, { method: 'POST', body: did })
-    const next = replaceSet(workout, { ...set, ...saved, status: 'completed' })
+    const next = replaceSet(latest.current, { ...set, ...saved, status: 'completed' })
     setWorkout(next)
     setOpenId(entry.id)
-    setRest(saved.rest_seconds && !allSets(next).every(isDone) ? { from: Date.now(), seconds: saved.rest_seconds } : undefined)
+    const from = Date.now()
+    keepRest(set.id, from)
+    setRest(saved.rest_seconds && !allSets(next).every(isDone) ? { from, seconds: saved.rest_seconds } : undefined)
   })
   // The same number on a retry stops the set from being added twice.
   const adding = useRef<{ entry: string; id: string }>(undefined)
   const addSet = (entry: WorkoutEntry) => change(async () => {
     if (adding.current?.entry !== entry.id) adding.current = { entry: entry.id, id: crypto.randomUUID() }
     await send(`${home}/exercises/${entry.id}/sets`, { method: 'POST', body: { client_operation_id: adding.current.id, set_count: 1 } })
-    adding.current = undefined
     setOpenId(entry.id)
     await refresh()
+    adding.current = undefined
   })
-  const remove = (path: string) => change(async () => {
+  const remove = (path: string, gone: () => boolean) => change(async () => {
+    if (gone()) return
     await send(`${home}/${path}`, { method: 'DELETE' })
     setEditing(false)
     await refresh()
   })
   const addExercises = (picked: Exercise[]) => change(async () => {
-    let position = Math.max(0, ...workout.exercises.map((entry) => entry.position))
+    let position = Math.max(0, ...latest.current.exercises.map((entry) => entry.position))
     let first: string | undefined
     try {
       for (const exercise of picked) {
@@ -121,7 +135,7 @@ function Live({ start }: { start: Workout }) {
     setOpenId(first)
     await refresh()
   })
-  const { adding: picker, add } = useAdding((picked) => void addExercises(picked))
+  const { adding: picker, add } = useAdding(addExercises)
   if (picker) return <div className="workout adding">{picker}</div>
 
   const open = workout.exercises.find(({ id }) => id === openId) ?? firstUndone(workout) ?? workout.exercises[0]
@@ -137,25 +151,27 @@ function Live({ start }: { start: Workout }) {
       typed={typed}
       editing={editing}
       onType={(set, draft) => setTyped((old) => ({ ...old, [set.id]: draft }))}
-      onLog={(set, draft) => void log(open, set, draft)}
-      onAddSet={() => void addSet(open)}
-      onRemoveSet={(set) => void remove(`sets/${set.id}`)}
-      onRemove={() => void remove(`exercises/${open.id}`)}
+      onLog={(set, draft) => log(open, set, draft)}
+      onAddSet={() => addSet(open)}
+      onRemoveSet={(set) => remove(`sets/${set.id}`, () => !find(set.id))}
+      onRemove={() => remove(`exercises/${open.id}`, () => !latest.current.exercises.some(({ id }) => id === open.id))}
       onEdit={setEditing}
     />
   )
   const resting = rest && (
-    <Rest key={rest.from} rest={rest} onSkip={() => setRest(undefined)} next={next >= 0 ? `Next: set ${next + 1}` : 'Next: choose an exercise'} />
+    <Rest key={rest.from} rest={rest} onSkip={() => { skipRest(workout); setRest(undefined) }} next={next >= 0 ? `Next: set ${next + 1}` : 'Next: choose an exercise'} />
   )
   return (
-    <div className="workout page" aria-busy={busy}>
+    <div className="workout page" aria-busy={waiting > 0}>
       <div className="workout-top">
         <div className="heading">
           <div>
             <h1>{workout.name_snapshot}</h1>
             <p className="muted small"><Elapsed since={workout.started_at} />, {total} of {sets.length} {sets.length === 1 ? 'set' : 'sets'}</p>
           </div>
-          <Link to="/workout/finish" className="pill primary">Finish</Link>
+          <Link to="/workout/finish" className="pill primary" aria-disabled={waiting > 0}
+            // Wait for the last save, so its problem is not missed.
+            onClick={(event) => { if (waiting) event.preventDefault() }}>Finish</Link>
         </div>
         <div className="progress"><div style={{ width: `${sets.length ? (total / sets.length) * 100 : 0}%` }} /></div>
         {problem && <p role="alert">{problem}</p>}

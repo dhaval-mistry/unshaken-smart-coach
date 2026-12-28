@@ -1,4 +1,4 @@
-import { useCallback, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, type FormEvent } from 'react'
 import type { WeightUnit } from '../api/session'
 import { readLast, type WorkoutEntry, type WorkoutSet } from '../api/workouts'
 import { Icon } from '../components/icons'
@@ -24,12 +24,23 @@ export function Sets({ entry, unit, typed, editing, onType, onLog, onAddSet, onR
 }) {
   const kind = entry.measurement_kind_snapshot
   const undone = entry.sets.filter((set) => !isDone(set))
+  // Logging or removing a set takes its button away. Move on to the next one instead of losing the place.
+  const panel = useRef<HTMLElement>(null)
+  const state = entry.sets.map((set) => set.id + set.status).join()
+  const seen = useRef(state)
+  useEffect(() => {
+    if (seen.current === state) return
+    seen.current = state
+    if (document.activeElement !== document.body) return
+    const next = panel.current?.querySelector<HTMLElement>('button.log') ?? panel.current?.querySelector('h2')
+    next?.focus({ preventScroll: true })
+  }, [state])
   return (
-    <section className="doing" aria-label={entry.name_snapshot}>
+    <section ref={panel} className="doing" aria-label={entry.name_snapshot}>
       <div className="doing-title">
         <Tile name={entry.name_snapshot} />
         <div>
-          <h2>{entry.name_snapshot}</h2>
+          <h2 tabIndex={-1}>{entry.name_snapshot}</h2>
           {entry.exercise_id && <LastTime key={entry.exercise_id} id={entry.exercise_id} unit={unit} />}
         </div>
       </div>

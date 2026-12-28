@@ -122,7 +122,7 @@ dialog h2 { font-size: 22px; line-height: 28px; }
   background: var(--blue-soft); color: var(--blue); font-size: 16px; font-weight: 600;
 }
 .pill.primary { background: var(--blue); color: #fff; }
-.pill:disabled { opacity: 0.6; cursor: default; }
+.pill:disabled, .pill[aria-disabled='true'] { opacity: 0.6; cursor: default; }
 .startable { display: flex; align-items: center; gap: 12px; }
 .choices { display: flex; flex: none; gap: 12px; }
 .active-workout {
@@ -144,7 +144,7 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .doing { padding: 16px 0 6px; }
 .doing-title { display: flex; align-items: center; gap: 16px; padding-bottom: 8px; overflow-wrap: anywhere; }
 .doing-title .tile { width: 72px; height: 72px; border-radius: 16px; }
-.doing h2 { font-size: 21px; line-height: 26px; }
+.doing h2 { font-size: 21px; line-height: 26px; outline: 0; }
 .sets form { display: flex; flex: 1; align-items: center; gap: inherit; }
 .result { flex: 1; font-size: 20px; }
 .log {

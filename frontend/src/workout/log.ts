@@ -77,13 +77,37 @@ export function withToday(template: Template, workout: Workout): NewPlan {
 }
 
 export type RestTime = { from: number; seconds: number }
+const REST = 'unshaken-rest'
+/** Remembers on this device when a rest began. 0 means it was skipped. */
+export function keepRest(set: string, from: number) {
+  try {
+    localStorage.setItem(REST, JSON.stringify({ set, from }))
+  } catch {
+    // Private windows can refuse. Then the time from the API is used.
+  }
+}
+function keptRest(set: string): number | undefined {
+  try {
+    const kept = JSON.parse(localStorage.getItem(REST) ?? '{}')
+    return kept.set === set && typeof kept.from === 'number' ? kept.from : undefined
+  } catch {
+    return undefined
+  }
+}
+const lastRested = (workout: Workout) => allSets(workout).filter((set) => isDone(set) && set.rest_started_at)
+  .sort((a, b) => Date.parse(a.rest_started_at!) - Date.parse(b.rest_started_at!)).at(-1)
+
+export function skipRest(workout: Workout) {
+  const last = lastRested(workout)
+  if (last) keepRest(last.id, 0)
+}
+
 /** The rest still running when the app opens again. */
 export function runningRest(workout: Workout): RestTime | undefined {
-  const last = allSets(workout).filter((set) => isDone(set) && set.rest_started_at)
-    .sort((a, b) => Date.parse(a.rest_started_at!) - Date.parse(b.rest_started_at!)).at(-1)
-  if (!last) return undefined
-  // A phone clock that runs behind must not make the rest longer.
-  const from = Math.min(Date.parse(last.rest_started_at!), Date.now())
+  const last = lastRested(workout)
+  if (!last || allSets(workout).every(isDone)) return undefined
+  // The API's clock can differ from this device's, so prefer the time noted here.
+  const from = Math.min(keptRest(last.id) ?? Date.parse(last.rest_started_at!), Date.now())
   return Date.now() - from < last.rest_seconds * 1000 ? { from, seconds: last.rest_seconds } : undefined
 }
 

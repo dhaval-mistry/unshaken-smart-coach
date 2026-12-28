@@ -4,6 +4,7 @@ import { afterEach, beforeEach, vi } from 'vitest'
 beforeEach(() => setWidth('phone'))
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })

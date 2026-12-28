@@ -67,7 +67,8 @@ flowchart LR
 - Every logged set is saved at once. Close the app, and **Resume** brings the workout back with the rest that is left.
 - The boxes start with the plan. A set without a plan copies the set before it.
 - "Update my template" changes only the sets done today. Everything else in the template stays.
-- One change is sent at a time. If the workout changed somewhere else, the screen loads the newest.
+- If the template was edited during the workout, the update is not offered.
+- Changes are sent one after another. If the workout changed somewhere else, the screen loads the newest.
 
 ## Run it
 

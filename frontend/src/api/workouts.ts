@@ -33,6 +33,7 @@ export type WorkoutEntry = {
 export type Workout = {
   id: string
   source_template_id: string | null
+  source_template_version: number | null
   name_snapshot: string
   started_at: string
   exercises: WorkoutEntry[]
