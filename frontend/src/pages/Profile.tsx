@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { signOut, type Preferences, type Session } from '../api/session'
+import { LookChoice } from '../components/LookChoice'
 import { UnitChoice } from '../components/UnitChoice'
 import { saveProblem, useSession } from '../session'
 
@@ -65,6 +66,7 @@ export function Profile({ session, onSaved, onSignedOut, onStale }: {
         {saved && <p role="status" className="note">Saved.</p>}
         <button className="button primary" disabled={busy}>Save</button>
       </form>
+      <LookChoice />
       <button className="button" disabled={busy} onClick={leave}>Sign out</button>
     </div>
   )
