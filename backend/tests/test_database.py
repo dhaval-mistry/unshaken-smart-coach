@@ -34,6 +34,25 @@ def engine():
     result.dispose()
 
 
+@cache
+def app_login(engine):
+    """Create the app's limited login exactly as the setup guide does. The server is thrown away afterwards."""
+    guide = (Path(__file__).resolve().parents[2] / 'docs/setup/fresh-machine.md').read_text(encoding='utf-8')
+    grants = [g for g in re.findall(r'^GRANT [^;]+ TO usc_runtime;', guide.replace('\r', ''), re.M) if 'CONNECT' not in g]
+    role = 'usc_test_' + uuid4().hex[:12]
+    with engine.begin() as c:
+        c.exec_driver_sql(f"CREATE ROLE {role} LOGIN NOINHERIT PASSWORD 'synthetic-runtime-only'")
+        for grant in grants:
+            c.exec_driver_sql(grant.replace('usc_runtime', role))
+    return engine.url.set(username=role, password='synthetic-runtime-only')
+
+
+@cache
+def app_engine(engine):
+    """Connect with the app's limited login."""
+    return database_engine(app_login(engine))
+
+
 def user(c):
     """Insert a synthetic owner with an explicit unit preference."""
     return c.execute(s.users.insert().values(display_name="Synthetic participant",preferred_weight_unit="kg",status="active").returning(s.users.c.id)).scalar_one()
@@ -528,7 +547,7 @@ def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path,
     with httpx.Client(transport=httpx.MockTransport(exchange)) as transport:
         providers = Providers(settings, transport)
         monkeypatch.setattr(app.state, "authentication", SimpleNamespace(
-            settings=settings, engine=engine, providers=providers,
+            settings=settings, engine=app_engine(engine), providers=providers,
         ), raising=False)
         browser = TestClient(app, base_url=origin, follow_redirects=False,
                              client=("127.0.0.2" if exporter_outage else "127.0.0.1", 12345))
@@ -718,7 +737,7 @@ def auth_test_app(engine, monkeypatch):
 
     settings = AuthSettings("https://localhost:8443", "test-google", "synthetic-client")
     monkeypatch.setattr(app.state, "authentication", SimpleNamespace(
-        engine=engine, settings=settings,
+        engine=app_engine(engine), settings=settings,
     ), raising=False)
     return app, settings.origin
 
@@ -835,19 +854,6 @@ def test_concurrent_first_onboarding_creates_one_account(engine, auth_test_app):
         assert c.execute(sa.select(sa.func.count()).select_from(s.auth_sessions).where(
             s.auth_sessions.c.user_id == owner,
         )).scalar_one() == 1
-
-@cache
-def app_login(engine):
-    """Create the app's limited login exactly as the setup guide does. The server is thrown away afterwards."""
-    guide = (Path(__file__).resolve().parents[2] / 'docs/setup/fresh-machine.md').read_text(encoding='utf-8')
-    grants = [g for g in re.findall(r'^GRANT [^;]+ TO usc_runtime;', guide.replace('\r', ''), re.M) if 'CONNECT' not in g]
-    role = 'usc_test_' + uuid4().hex[:12]
-    with engine.begin() as c:
-        c.exec_driver_sql(f"CREATE ROLE {role} LOGIN NOINHERIT PASSWORD 'synthetic-runtime-only'")
-        for grant in grants:
-            c.exec_driver_sql(grant.replace('usc_runtime', role))
-    return engine.url.set(username=role, password='synthetic-runtime-only')
-
 
 @pytest.fixture
 def exercise_api(engine, auth_test_app, monkeypatch):
