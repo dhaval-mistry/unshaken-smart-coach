@@ -58,7 +58,7 @@ To find the cause:
 
 ```mermaid
 flowchart LR
-    E[Open an error log] --> T[Copy its trace ID] --> S[Search it in traces] --> W[See which step failed or was slow]
+    E[Open an error log] --> T[Press the button that ends with -traces] --> W[See which step failed or was slow]
 ```
 
 ## Go back to local Grafana
