@@ -12,6 +12,7 @@ export const NO_WORKOUT: Reply = { status: 404, body: { error: { code: 'not_foun
 
 const ALWAYS: Record<string, Reply[]> = {
   'GET /workout-sessions/active': [NO_WORKOUT],
+  'GET /workout-history?limit=50': [{ status: 200, body: { items: [], next_cursor: null } }],
   'GET /workout-templates?limit=100': [{ status: 200, body: { items: [], next_cursor: null } }],
 }
 

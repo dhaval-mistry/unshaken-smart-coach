@@ -169,6 +169,8 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .resting .clock { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .resting button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: #fff; font-weight: 600; }
 .resting :focus-visible { outline-color: #fff; }
+.detail { overflow-wrap: anywhere; }
+.did { display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--muted); font-size: 16px; font-variant-numeric: tabular-nums; }
 .numbers { display: flex; gap: 28px; }
 .numbers p { display: flex; flex-direction: column; color: var(--muted); font-size: 15px; }
 .numbers strong { color: var(--ink); font-size: 40px; line-height: 44px; }
@@ -234,6 +236,8 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 }
 @media (min-width: 900px) {
   .split { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 64px; align-items: start; }
+  /* A long list must not leave the details behind. The extra space keeps focus rings whole. */
+  .split > .detail { position: sticky; top: 8px; max-height: calc(100dvh - 16px); margin: -8px; padding: 8px; overflow-y: auto; }
   .split > :first-child li { border: 0; }
   .split > :first-child .row { padding: 8px 16px; border-radius: 14px; }
   .split [aria-current] { background: var(--blue-soft); }

@@ -494,5 +494,6 @@
 - Still open from #87: the old live ExerciseDB endpoints, key and settings are unused and can be removed.
 - 2026-12-27: 0010, the import and the pictures are on `unshaken_development` (PRs #93 and #95).
 - #96: ten types, ten body parts, seconds for Duration, Profile editing and three basic templates. Migration
-  `0011_simple_types` and a second import are not yet done on `unshaken_development`; they need owner approval.
-- Next: the rest of #88 (history).
+  `0011_simple_types` and the second import are done on `unshaken_development` (PR #97, owner approved).
+- #88: the History list and past workout screens. No API or database change. This is the last planned screen.
+- Next: try the app on a real phone; then Grafana Cloud (on hold) and the AI coach.
