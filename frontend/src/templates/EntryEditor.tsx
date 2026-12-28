@@ -22,7 +22,7 @@ export function EntryEditor({ entry, unit, open, onToggle, onChange, onRemove, o
   return (
     <li className="entry">
       <button className="row" aria-expanded={open} onClick={onToggle}>
-        <Tile name={entry.name} />
+        <Tile name={entry.name} picture={entry.picture} />
         <span className="words">
           <strong>{entry.name}</strong>
           <span className="muted small">{count(entry.sets.length, 'set')}</span>

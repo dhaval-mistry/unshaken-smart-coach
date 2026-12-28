@@ -105,7 +105,7 @@ def test_schema_and_seed_contract(engine):
     with engine.connect() as c:
         inspector=sa.inspect(c)
         assert set(inspector.get_table_names())==set(s.metadata.tables)|{"alembic_version"}
-        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==145
+        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==149
         # The human-readable dictionary is an independent nullability contract.
         import re
         design=(Path(__file__).resolve().parents[2]/'docs/database/design.md').read_text(encoding='utf-8')
@@ -136,13 +136,13 @@ def test_schema_and_seed_contract(engine):
             assert {i.name for i in table.indexes}<=actual_indexes
             assert {i.name for i in table.constraints if isinstance(i,sa.CheckConstraint) and i.name is not None} <= {
                 i["name"] for i in inspector.get_check_constraints(table.name)}
-        assert MigrationContext.configure(c).get_current_revision()=="0009_simple_workouts"
+        assert MigrationContext.configure(c).get_current_revision()=="0010_exercise_equipment"
         cats=c.execute(sa.select(s.exercise_categories).order_by(s.exercise_categories.c.sort_order)).mappings().all()
-        assert [x["name"] for x in cats]==["Barbell","Dumbbell","Machine/Other","Bodyweight","Assisted Bodyweight","Reps Only","Cardio","Duration"]
-        assert [x["id"] for x in cats]==list(range(1,9))
-        assert [x["measurement_kind"] for x in cats]==["reps"]*6+["duration_distance","duration"]
+        assert [x["name"] for x in cats]==["Barbell","Dumbbell","Machine/Other","Bodyweight","Assisted Bodyweight","Reps Only","Cardio","Duration","Kettlebell","Resistance Band","Cable","Machine","Small Equipment"]
+        assert [x["id"] for x in cats]==list(range(1,14))
+        assert [x["measurement_kind"] for x in cats]==["reps"]*6+["duration_distance","duration"]+["reps"]*5
         parts=c.execute(sa.select(s.body_parts).order_by(s.body_parts.c.sort_order)).mappings().all()
-        assert [x["name"] for x in parts]==["None","Arms","Back","Cardio","Chest","Core","Full Body","Legs","Olympic","Other","Shoulders"]
+        assert [x["name"] for x in parts]==["None","Arms","Back","Cardio","Chest","Core","Full Body","Legs","Olympic","Other","Shoulders","Neck"]
         assert all(x["is_active"] for x in [*cats,*parts])
 
 
@@ -196,7 +196,7 @@ def test_plan_and_repeat_upgrade_are_read_only_at_head(engine):
     """No migration/seed recreation at head and stale approval tokens fail."""
     with engine.connect() as c:
         details,token=migration_plan(c,database_url())
-        assert details["current_revision"]=="0009_simple_workouts" and details["planned_migrations"]==[]
+        assert details["current_revision"]=="0010_exercise_equipment" and details["planned_migrations"]==[]
         count=c.execute(sa.select(sa.func.count()).select_from(s.exercise_categories)).scalar_one()
     config=alembic_config()
     config.attributes["disposable_test"]=True
@@ -226,7 +226,7 @@ def test_fresh_downgrade_upgrade_and_seed_conflict(engine,monkeypatch):
         with pytest.raises(RuntimeError,match="cannot be undone"):
             command.downgrade(cfg,"base")
         with database_engine(url).connect() as c:
-            assert MigrationContext.configure(c).get_current_revision()=="0009_simple_workouts"
+            assert MigrationContext.configure(c).get_current_revision()=="0010_exercise_equipment"
     url=new_disposable_database(engine,"older_rollback")
     with monkeypatch.context() as patch:
         patch.setenv("DATABASE_URL",url.render_as_string(hide_password=False))
@@ -242,7 +242,7 @@ def test_fresh_downgrade_upgrade_and_seed_conflict(engine,monkeypatch):
             assert set(sa.inspect(c).get_table_names())=={"alembic_version"}
         command.upgrade(cfg,"head")
         with database_engine(url).connect() as c:
-            assert c.exec_driver_sql("SELECT count(*) FROM body_parts").scalar_one()==11
+            assert c.exec_driver_sql("SELECT count(*) FROM body_parts").scalar_one()==12
     url=new_disposable_database(engine,"conflict")
     with monkeypatch.context() as patch:
         patch.setenv("DATABASE_URL",url.render_as_string(hide_password=False))
@@ -292,8 +292,8 @@ def test_existing_matching_seeds_and_unrelated_records_are_preserved(engine,monk
         command.upgrade(cfg,"head"); command.upgrade(cfg,"head")
         with database_engine(url).connect() as c:
             assert c.exec_driver_sql("SELECT name FROM body_parts WHERE id=99").scalar_one()=="Unrelated retained choice"
-            assert c.exec_driver_sql("SELECT count(*) FROM body_parts").scalar_one()==12
-            assert c.exec_driver_sql("SELECT count(*) FROM exercise_categories").scalar_one()==8
+            assert c.exec_driver_sql("SELECT count(*) FROM body_parts").scalar_one()==13
+            assert c.exec_driver_sql("SELECT count(*) FROM exercise_categories").scalar_one()==13
 
 
 def test_cli_target_confirmation_and_safe_errors(engine):
@@ -2557,7 +2557,7 @@ def test_search_shared_active_rows_and_literal_substrings(engine, exercise_api):
         response = client.get("/api/v1/exercises/search", params={"q": name.upper(), "live": "false"})
         assert response.status_code == 200
         assert [item["id"] for item in response.json()["items"]] == [str(identifier)]
-    assert browser.post("/api/v1/exercises/provider", json={}).status_code == 404
+    assert browser.post("/api/v1/exercises/provider", json={}).status_code == 405
     assert browser.request("GET", "/api/v1/exercises/search?q=test&live=false", content=b"private-body").status_code == 422
 
 

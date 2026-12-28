@@ -13,7 +13,7 @@ EVENTS = {
 }
 OPERATIONS = {"database", "lookup", "request", "script", "demo", "exercise.search", "exercise.create", "exercise.select", "provider.search", "provider.resolve"}
 OPERATIONS.update({'workout.template.save', 'workout.template.list', 'workout.template.detail', 'workout.template.delete'})
-OPERATIONS.add('exercise.browse')
+OPERATIONS.update({'exercise.browse', 'exercise.read'})
 OPERATIONS.add('profile.update')
 OPERATIONS.update({'workout.database', 'workout.start', 'workout.active',
                    'workout.exercise.add', 'workout.sets.add', 'workout.set.complete',
@@ -33,6 +33,7 @@ EXERCISE_ROUTES |= {
     '/api/v1/workout-sessions/{session_id}/finish', '/api/v1/workout-sessions/{session_id}/cancel',
 }
 EXERCISE_ROUTES |= {'/api/v1/workout-history', '/api/v1/workout-history/{session_id}',
+                    '/api/v1/exercises/{exercise_id}',
                     '/api/v1/exercises/{original_exercise_id}/performances'}
 AUTH_ROUTES = {
     f"/api/v1/auth/{provider}/{action}"

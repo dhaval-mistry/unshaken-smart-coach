@@ -19,7 +19,7 @@ export type Target = {
   weight_unit: WeightUnit | null
   rest_seconds: number
 }
-export type Entry = { exercise_id: string; name: string; measurement_kind: Kind; position: number; sets: Target[] }
+export type Entry = { exercise_id: string; name: string; picture?: string | null; measurement_kind: Kind; position: number; sets: Target[] }
 export type Template = TemplateSummary & { exercises: Entry[] }
 export type NewPlan = { name: string; exercises: { exercise_id: string; position: number; sets: Target[] }[] }
 
@@ -29,6 +29,8 @@ export type Exercise = {
   body_part_id: number
   measurement_kind: Kind
   source_type: 'custom' | 'provider'
+  /** Missing on one you just made. */
+  picture?: string | null
 }
 export type Choice = { id: number; name: string }
 type Page<T> = { items: T[]; next_cursor: string | null }

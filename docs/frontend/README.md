@@ -6,6 +6,7 @@ A React app for phone and web. Simple screens, few words.
 flowchart LR
     U[Phone or web browser] -->|https://localhost:8443| C[Caddy]
     C -->|screens| R[React app]
+    C -->|/pictures| P[Pictures folder]
     C -->|/api/v1| A[FastAPI]
     A --> D[(PostgreSQL)]
 ```
@@ -20,6 +21,8 @@ flowchart LR
     S --> H[Workouts]
     H --> T[Template] --> E[Edit template]
     T --> L[Log workout] --> F[Finish]
+    L --> V
+    T --> V
     H --- X[Exercises] --> V[How to do it]
     H --- Y[History] --> Z[One workout]
     H --- P[Profile]
@@ -31,7 +34,7 @@ flowchart LR
 | [#84](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/84) | Logs, metrics and traces | Built |
 | [#85](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/85) | Workout templates | Built |
 | [#86](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/86) | Do a workout | Built |
-| [#87](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/87) | Exercise pictures and demos | Planned |
+| [#87](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/87) | Exercise list, pictures and how to do it | Built |
 | [#88](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/88) | History and profile | Planned |
 
 ## Where things are
@@ -40,7 +43,7 @@ flowchart LR
 |---|---|
 | `api/` | All calls to our API. Screens never call `fetch` directly |
 | `pages/` | One file per screen |
-| `templates/` | Parts of the template editor. `plan.ts` turns typed text into what the API needs |
+| `templates/` | Parts of the template editor, and the exercise search. `plan.ts` turns typed text into what the API needs |
 | `workout/` | Parts of the workout screen. `log.ts` holds its small rules |
 | `components/` | Shared parts, such as the menu |
 | `session.tsx` | Who is signed in, and the shared way to load and save |
@@ -124,21 +127,11 @@ flowchart LR
 - If Alloy is off, the app works as normal and the records are dropped.
 - For the cloud, see [Grafana Cloud setup](../setup/grafana-cloud.md).
 
-## Exercise pictures (planned, #87)
+## Exercise pictures
 
-**Decision, 2026-12-27:** use the free [Open Exercises Dataset](https://github.com/laurentwu/open-exercises-dataset), not the ExerciseDB pack. We download it once and host it ourselves.
+See [how the exercise library works](../design/exercise-library.md) for where they come from.
 
-```mermaid
-flowchart LR
-    V1[Open Exercises Dataset] --> C1[Converter] --> F[Our own format]
-    V2[Another vendor later] -.-> C2[New converter] -.-> F
-    F --> I[One import] --> D[(Database and pictures)] --> A[API] --> S[Screens]
-```
-
-- **Only the converter knows the vendor.** A new vendor needs one new converter. The database, API and screens stay the same.
-- Templates and workouts point to our own exercise ID.
-- Screens load pictures from our app, never from the vendor.
-- The app shows a credit line, because the [license](https://creativecommons.org/licenses/by/4.0/) asks for it.
-- The pictures are AI-made, so we check the common exercises first.
-- Two vendors can name one exercise differently. When we switch, we match those names once.
-- Lists show a small picture. It stays still for people who turn off motion.
+- Use `<Tile name picture />` before an exercise name. It shows the first letter when there is no picture.
+- Lists show a small still picture. The moving one plays only after a tap on Play.
+- Tap an exercise in a template or workout to see how to do it. Back keeps your typed numbers.
+- The "how to do it" page shows a credit line, because the license asks for it.

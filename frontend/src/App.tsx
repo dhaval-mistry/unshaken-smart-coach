@@ -6,7 +6,9 @@ import { Layout } from './components/Layout'
 import { DoWorkout, InWorkout } from './pages/DoWorkout'
 import { EditTemplate } from './pages/EditTemplate'
 import { Empty } from './pages/Empty'
+import { Exercises, MakeExercise } from './pages/Exercises'
 import { FinishWorkout } from './pages/FinishWorkout'
+import { HowTo } from './pages/HowTo'
 import { Profile } from './pages/Profile'
 import { SignIn } from './pages/SignIn'
 import { Welcome } from './pages/Welcome'
@@ -70,8 +72,11 @@ export function App() {
           <Route path="workout" element={<InWorkout />}>
             <Route index element={<DoWorkout />} />
             <Route path="finish" element={<FinishWorkout />} />
+            <Route path="how/:id" element={<HowTo home="/workout" />} />
           </Route>
-          <Route path="exercises" element={<Empty title="Exercises" note="Your exercises will show here." />} />
+          <Route path="exercises" element={<Exercises />} />
+          <Route path="exercises/new" element={<MakeExercise />} />
+          <Route path="exercises/:id" element={<HowTo home="/exercises" />} />
           <Route path="history" element={<Empty title="History" note="Your past workouts will show here." />} />
           <Route path="profile" element={<Profile session={state.session} onSignedOut={signedOut} onStale={load} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

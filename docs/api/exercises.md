@@ -1,6 +1,50 @@
 # Exercise API design
 
-**Status: #21, #22 and stored library reads (#69, #67, #73) are implemented.** This is the canonical
+The app uses our own stored exercises. See [how the exercise library works](../design/exercise-library.md).
+
+```mermaid
+flowchart LR
+    L[Search or browse] --> D[How to do it] --> P[Last times]
+    N[Make your own] --> D
+```
+
+| The app wants | Call |
+|---|---|
+| A list, or a search | `GET /api/v1/exercises?q=barbell squat` |
+| How to do one | `GET /api/v1/exercises/{id}` |
+| Last times | `GET /api/v1/exercises/{id}/performances` |
+| A new exercise of your own | `POST /api/v1/exercises` |
+
+`GET /api/v1/exercises/{id}` answers `404` for someone else's custom exercise. Example:
+
+```json
+{
+  "id": "11111111-1111-4111-8111-111111111111",
+  "name": "Barbell Bench Press",
+  "type": "Barbell",
+  "body_part": "Chest",
+  "measurement_kind": "reps",
+  "source_type": "provider",
+  "picture": "/pictures/open-exercises/small/barbell-bench-press.webp",
+  "moving_picture": "/pictures/open-exercises/moving/barbell-bench-press.webp",
+  "steps": ["Lie on the bench.", "Lower the bar.", "Push it up."],
+  "muscles": ["Chest"],
+  "helper_muscles": ["Triceps"],
+  "equipment": ["Barbell", "Bench"],
+  "credit": {"name": "Open Exercises Dataset", "author": "Laurent Wu", "url": "https://github.com/laurentwu/open-exercises-dataset", "license": "CC BY 4.0", "license_url": "https://creativecommons.org/licenses/by/4.0/"}
+}
+```
+
+- A custom exercise has no picture, steps, equipment or credit yet.
+- Lists, templates and the active workout also carry `picture`. It is `null` when there is none.
+- Every word of `q` must be in the name or in the other names of the exercise.
+
+**Old, not used by the app:** live ExerciseDB search (`/exercises/search?live=true`) and
+`POST /provider-exercises`. They still work. The sections about them below are kept as a record.
+
+## Details
+
+**Status: #21, #22, #87 and stored library reads (#69, #67, #73) are implemented.** This is the canonical
 contract for issues [#21](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/21)
 and [#22](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/22).
 Use the [shared HTTP/access rules](foundation.md#private-access-and-error-boundary)
@@ -40,9 +84,7 @@ lookup telemetry. Keep search terms, cursor values and private IDs out of
 telemetry. Test filters across page boundaries and two-user isolation; assert
 that browse never calls a provider. For the seven concepts, a selected browse
 result supplies the ID, name, source, classification and measurement kind.
-Reuse it for selection and the current detail view. Add a detail endpoint only
-if a specific screen needs additional fields or direct loading by ID. Images,
-exercise management and provider retention changes remain outside this backlog.
+Reuse it for selection. The detail endpoint was added with #87.
 
 ## Approved constraints and dependencies
 
@@ -66,7 +108,6 @@ bulk import or UI is added by these stories.
 | Method/path | Action | Result |
 |---|---|---|
 | `GET /api/v1/exercises/search` | Search stored records and explicitly request live search | `200` app-owned items plus explicit provider availability |
-
 | `POST /api/v1/provider-exercises` | Select permitted minimal reference (synthetic or rights-cleared) | `201` new or `200` existing reference |
 | `POST /api/v1/exercises` | Create a private custom exercise | `201` exercise identity and classification |
 

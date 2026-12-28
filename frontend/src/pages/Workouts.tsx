@@ -93,12 +93,14 @@ function TemplateDetail({ id, back }: { id: string; back?: boolean }) {
           {!back && notice}
           <ul className="rows">
             {data.exercises.map((entry) => (
-              <li key={entry.position} className="row">
-                <Tile name={entry.name} />
-                <span className="words">
-                  <strong>{entry.name}</strong>
-                  <span className="muted small">{summary(entry, session.preferred_weight_unit)}</span>
-                </span>
+              <li key={entry.position}>
+                <Link to={`/exercises/${entry.exercise_id}`} className="row">
+                  <Tile name={entry.name} picture={entry.picture} />
+                  <span className="words">
+                    <strong>{entry.name}</strong>
+                    <span className="muted small">{summary(entry, session.preferred_weight_unit)}</span>
+                  </span>
+                </Link>
               </li>
             ))}
           </ul>

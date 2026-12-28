@@ -111,10 +111,11 @@ def test_live_lookup_lists_exact_initial_order_and_none(engine, disposable_url):
         assert [item["name"] for item in categories.items] == [
             "Barbell", "Dumbbell", "Machine/Other", "Bodyweight",
             "Assisted Bodyweight", "Reps Only", "Cardio", "Duration",
+            "Kettlebell", "Resistance Band", "Cable", "Machine", "Small Equipment",
         ]
         assert [item["name"] for item in parts.items] == [
             "None", "Arms", "Back", "Cardio", "Chest", "Core",
-            "Full Body", "Legs", "Olympic", "Other", "Shoulders",
+            "Full Body", "Legs", "Olympic", "Other", "Shoulders", "Neck",
         ]
         assert all(type(item["id"]) is int for item in categories.items + parts.items)
         assert all(type(item["sort_order"]) is int for item in categories.items + parts.items)
@@ -138,12 +139,13 @@ def test_live_lookup_routes_return_real_http_lists(engine, disposable_url):
         assert [item["name"] for item in categories.json()["items"]] == [
             "Barbell", "Dumbbell", "Machine/Other", "Bodyweight",
             "Assisted Bodyweight", "Reps Only", "Cardio", "Duration",
+            "Kettlebell", "Resistance Band", "Cable", "Machine", "Small Equipment",
         ]
         assert parts.status_code == 200
         assert parts.headers["cache-control"] == "no-store"
         assert [item["name"] for item in parts.json()["items"]] == [
             "None", "Arms", "Back", "Cardio", "Chest", "Core",
-            "Full Body", "Legs", "Olympic", "Other", "Shoulders",
+            "Full Body", "Legs", "Olympic", "Other", "Shoulders", "Neck",
         ]
     finally:
         if server is not None:
@@ -170,7 +172,7 @@ def test_live_lookup_order_is_sort_order_not_name_or_id(engine, disposable_url):
             "WHEN 'Assisted Bodyweight' THEN 4 "
             "WHEN 'Reps Only' THEN 3 "
             "WHEN 'Cardio' THEN 2 "
-            "WHEN 'Duration' THEN 1 END"
+            "WHEN 'Duration' THEN 1 ELSE id END"
         ))
     resources = DatabaseReadiness(disposable_url)
     try:
@@ -179,8 +181,9 @@ def test_live_lookup_order_is_sort_order_not_name_or_id(engine, disposable_url):
         assert [item["name"] for item in result.items] == [
             "Duration", "Cardio", "Reps Only", "Assisted Bodyweight",
             "Bodyweight", "Machine/Other", "Dumbbell", "Barbell",
+            "Kettlebell", "Resistance Band", "Cable", "Machine", "Small Equipment",
         ]
-        assert [item["id"] for item in result.items] == [8, 7, 6, 5, 4, 3, 2, 1]
+        assert [item["id"] for item in result.items] == [8, 7, 6, 5, 4, 3, 2, 1, 9, 10, 11, 12, 13]
     finally:
         resources.shutdown()
         with engine.begin() as connection:

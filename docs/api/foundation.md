@@ -30,7 +30,7 @@ The other actions below show the next design steps, not approved API contracts.
 | Check whether the backend is running | Answer without depending on PostgreSQL | Detailed below |
 | Check whether the backend can read the application database | Check the database and required reference tables | Detailed below; needs migrated tables |
 | Open the New exercise form | Load active categories and body parts | Detailed below; needs approved seeds |
-| Browse or search exercises | Return provider exercises and only this user's private exercises | Later; needs verified identity, provider mapping, and search rules |
+| Browse or search exercises | Return shared exercises and only this user's private exercises | Built; see [exercises.md](exercises.md) |
 | Save a custom exercise | Save name, category, body part, and creator together | Later; needs verified identity and approved database enforcement |
 | Create or change a workout template | Save an ordered plan with at least one exercise and at least one valid set per included exercise | Approved completeness; proposed API in workouts.md |
 | Start a workout from a template or without one | Capture a complete starting plan without changing the source | Later; one active workout is approved; ad hoc request details remain open |

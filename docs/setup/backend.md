@@ -82,7 +82,8 @@ The first three migrations in a fresh database plan are:
    discard while preserving terminal history.
 
 `0009_simple_workouts` removes the heavy rules and duplicate data added above;
-the current head and setup steps are in the [fresh-machine guide](fresh-machine.md).
+`0010_exercise_equipment` adds equipment, the Neck body part and five exercise types.
+The setup steps are in the [fresh-machine guide](fresh-machine.md).
 
 Alembic also owns its separate `alembic_version` tracking table. That is not
 a fourteenth application table.
@@ -100,7 +101,7 @@ does not recreate tables or duplicate seeds. Keep DATABASE_URL private and
 unchanged between preview and execution. Connection failures/conflicts exit
 with a safe message; investigate locally without sharing secrets.
 
-These commands do not create a PostgreSQL server/database, import ExerciseDB,
+These commands do not create a PostgreSQL server/database, import exercises,
 start an API, call a model, or start observability. They create the approved
 application schema inside an already existing PostgreSQL 17 database.
 
@@ -550,6 +551,9 @@ project, remove those specific containers, volumes, network, and the matching
 project and development database volumes in place.
 
 ## Exercise API delivery (#21 and #22)
+
+To load the exercises the app shows, see [the exercise library](../design/exercise-library.md#set-it-up).
+The live ExerciseDB parts below are old and not used by the app.
 
 The combined exercise API PR adds authenticated
 `GET /api/v1/exercises/search?q=...&live=false` and

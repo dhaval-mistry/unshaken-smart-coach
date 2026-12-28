@@ -122,6 +122,7 @@ class TemplateDetailEntry(BaseModel):
 
     exercise_id: UUID
     name: str
+    picture: str | None
     measurement_kind: Literal['reps', 'duration', 'duration_distance']
     position: int
     sets: list[TemplateTarget]

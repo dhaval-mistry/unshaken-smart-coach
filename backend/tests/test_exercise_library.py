@@ -1,0 +1,186 @@
+"""The free exercise set: converter, import and what the app can read."""
+
+import importlib.util
+import json
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+import sqlalchemy as sa
+
+from app.db import schema as s
+from app.exercise_import import ExerciseFile, ImportRefused, import_exercises
+from test_database import auth_test_app, engine, exercise_api, template  # noqa: F401
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'scripts' / 'convert_open_exercises.py'
+_spec = importlib.util.spec_from_file_location('convert_open_exercises', SCRIPT)
+converter = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(converter)
+
+
+def source(name='Leg Press', **changes):
+    """One exercise as the dataset writes it."""
+    return {'id': name.lower().replace(' ', '-'), 'name': name, 'aliases': [], 'category': 'strength',
+            'mechanic': 'compound', 'laterality': 'bilateral', 'equipment': ['machine'],
+            'muscles': {'primary': ['quads'], 'secondary': ['lower-back']}, 'metrics': ['weight', 'reps'],
+            'regions': ['legs'], 'steps': ['Sit down.', 'Push.'], 'tips': [], **changes}
+
+
+@pytest.mark.parametrize('item,part,kind,gear', [
+    (source(), 'Legs', 'Machine', ['Leg Press Machine']),
+    (source('Neck Rotation', regions=['neck'], equipment=[], metrics=['duration']), 'Neck', 'Duration', []),
+    (source('Dumbbell Bench Press', regions=['chest', 'arms'], equipment=['dumbbell', 'bench']),
+     'Chest', 'Dumbbell', ['Bench', 'Dumbbell']),
+    (source('Running', category='cardio', equipment=[], metrics=['distance', 'duration']), 'Cardio', 'Cardio', []),
+    (source('Pull-Up', regions=['back'], equipment=['pull-up-bar'], metrics=['reps']),
+     'Back', 'Bodyweight', ['Pull-Up Bar']),
+    (source('Assisted Pull-Up', regions=['back']), 'Back', 'Assisted Bodyweight', ['Assisted Pull-Up and Dip Machine']),
+    (source('Slam', regions=['core'], equipment=['medicine-ball']), 'Core', 'Small Equipment', ['Medicine Ball']),
+])
+def test_converter_uses_our_words(item, part, kind, gear):
+    """Body part, type and the full equipment list come out in our own names."""
+    ours = converter.convert(item)
+    assert (ours['body_part'], ours['type'], ours['equipment']) == (part, kind, gear)
+    assert ours['helper_muscles'] == ['Lower back']
+    assert ours['picture']['small'] == f'open-exercises/small/{item["id"]}.webp'
+    ExerciseFile(vendor='open-exercises', exercises=[ours])
+
+
+def test_converter_stops_instead_of_guessing():
+    """A new machine or thing needs a person to name it."""
+    with pytest.raises(ValueError, match='Which machine'):
+        converter.convert(source('Mystery Move'))
+    with pytest.raises(ValueError, match='No type for'):
+        converter.convert(source(equipment=['trampoline']))
+
+
+def ours(vendor, *names, **changes):
+    """A small file in our own format."""
+    return ExerciseFile(vendor=vendor, exercises=[{
+        'id': name.lower().replace(' ', '-'), 'name': name, 'body_part': 'Neck', 'type': 'Kettlebell', 'kind': 'reps',
+        'equipment': ['Kettlebell', 'Bench'], 'muscles': ['Neck'], 'steps': ['Lie down.'],
+        'picture': {'small': 'a/small/x.webp', 'moving': 'a/moving/x.webp'}, **changes} for name in names])
+
+
+def vendor_name():
+    """A vendor no other test uses."""
+    return 'v' + uuid4().hex[:12]
+
+
+def test_import_twice_keeps_our_ids_and_makes_no_doubles(engine):  # noqa: F811
+    """A second import refreshes names and details. Templates keep pointing at the same exercise."""
+    vendor = vendor_name()
+    with engine.begin() as c:
+        first = import_exercises(c, ours(vendor, 'Neck Curl', 'Neck Press'))
+        assert (first['added'], first['refreshed']) == (2, 0)
+        query = sa.select(s.provider_exercises.c.provider_exercise_id, s.exercises.c.id, s.exercises.c.name).join(
+            s.exercises).where(s.provider_exercises.c.provider_name == vendor)
+        before = {row[0]: row[1] for row in c.execute(query)}
+        plan = template(c, exercise_id=before['neck-curl'])[0]
+        again = import_exercises(c, ours(vendor, 'Neck Curl', kind='duration', name='Lying Neck Curl', id='neck-curl',
+                                         equipment=['Bench']))
+        assert (again['added'], again['refreshed'], again['no longer in the file, left as they are']) == (0, 1, 1)
+        assert again['counted differently now, old way kept'] == ['Lying Neck Curl'] and again['new equipment'] == []
+        after = {row[0]: (row[1], row[2]) for row in c.execute(query)}
+        assert after == {'neck-curl': (before['neck-curl'], 'Lying Neck Curl'),
+                         'neck-press': (before['neck-press'], 'Neck Press')}
+        assert c.execute(sa.select(s.exercises.c.measurement_kind).where(
+            s.exercises.c.id == before['neck-curl'])).scalar_one() == 'reps'
+        assert c.execute(sa.select(s.template_exercises.c.exercise_id).where(
+            s.template_exercises.c.template_id == plan)).scalar_one() == before['neck-curl']
+        assert c.execute(sa.select(s.equipment.c.name).join(s.exercise_equipment).where(
+            s.exercise_equipment.c.exercise_id == before['neck-curl'])).scalars().all() == ['Bench']
+
+
+def test_import_never_falls_back_to_other(engine):  # noqa: F811
+    """An unknown group stops the import and nothing is saved."""
+    vendor = vendor_name()
+    with engine.begin() as c:
+        count = sa.select(sa.func.count()).select_from(s.exercises)
+        before = c.execute(count).scalar_one()
+        with pytest.raises(ImportRefused, match='body part Toes, type Trampoline'):
+            import_exercises(c, ours(vendor, 'Toe Curl', body_part='Toes', type='Trampoline'))
+        with pytest.raises(ImportRefused, match='twice'):
+            import_exercises(c, ours(vendor, 'Neck Curl', 'Neck Curl'))
+        assert c.execute(count).scalar_one() == before
+
+
+def test_import_command_saves_only_when_told(engine, tmp_path, monkeypatch, capsys):  # noqa: F811
+    """The first run is a test. A wrong file prints no private settings."""
+    from app import exercise_import
+
+    vendor = vendor_name()
+    path = tmp_path / 'set.json'
+    path.write_text(ours(vendor, 'Neck Curl').model_dump_json(), encoding='utf-8')
+    count = sa.select(sa.func.count()).select_from(s.provider_exercises).where(
+        s.provider_exercises.c.provider_name == vendor)
+    for arguments, code, saved in (([], 0, 0), (['--save'], 0, 1)):
+        monkeypatch.setattr('sys.argv', ['import', str(path), *arguments])
+        assert exercise_import.main() == code
+        with engine.connect() as c:
+            assert c.execute(count).scalar_one() == saved
+    path.write_text('{"vendor": "x"}', encoding='utf-8')
+    assert exercise_import.main() == 1
+    printed = capsys.readouterr().out
+    assert 'nothing was saved' in printed and 'Nothing saved (ValidationError)' in printed
+    assert engine.url.password not in printed
+
+
+def test_api_shows_pictures_steps_and_equipment(engine, exercise_api):  # noqa: F811
+    """List, search, detail, template and workout all carry the picture from our own address."""
+    browser, other, headers, _ = exercise_api
+    vendor, tag = vendor_name(), 'Zq' + uuid4().hex[:8]
+    with engine.begin() as c:
+        import_exercises(c, ours(vendor, f'{tag} Barbell Back Squat', other_names=[f'{tag} Knee Bend']))
+    path = '/api/v1/exercises'
+    for text in (f'{tag} barbell squat', f'{tag} knee', f'squat {tag}'):
+        found = browser.get(path, params={'q': text}).json()['items']
+        assert [item['picture'] for item in found] == ['/pictures/a/small/x.webp'], text
+    assert browser.get(path, params={'q': f'{tag} plank'}).json()['items'] == []
+    exercise_id = found[0]['id']
+
+    detail = browser.get(f'{path}/{exercise_id}')
+    assert detail.status_code == 200 and detail.headers['cache-control'] == 'no-store'
+    assert detail.json() == {
+        'id': exercise_id, 'name': f'{tag} Barbell Back Squat', 'type': 'Kettlebell', 'body_part': 'Neck',
+        'measurement_kind': 'reps', 'source_type': 'provider', 'picture': '/pictures/a/small/x.webp',
+        'moving_picture': '/pictures/a/moving/x.webp', 'steps': ['Lie down.'], 'muscles': ['Neck'],
+        'helper_muscles': [], 'equipment': ['Bench', 'Kettlebell'], 'credit': None}
+
+    plan = browser.post('/api/v1/workout-templates', headers=headers, json={
+        'name': 'Pictures', 'exercises': [{'exercise_id': exercise_id, 'position': 1, 'sets': [
+            {'set_number': 1, 'target_reps': 8, 'rest_seconds': 60}]}]})
+    assert plan.status_code == 201, plan.text
+    template_id = plan.json()['id']
+    assert browser.get(f'/api/v1/workout-templates/{template_id}').json()['exercises'][0]['picture'] == '/pictures/a/small/x.webp'
+    assert browser.post('/api/v1/workout-sessions', headers=headers, json={'template_id': template_id}).status_code == 201
+    active = browser.get('/api/v1/workout-sessions/active').json()
+    assert active['exercises'][0]['picture'] == '/pictures/a/small/x.webp'
+
+
+def test_exercise_detail_is_private_and_strict(engine, exercise_api):  # noqa: F811
+    """Only the maker can open a custom exercise."""
+    browser, other, headers, _ = exercise_api
+    path = '/api/v1/exercises'
+    made = browser.post(path, headers=headers, json={'name': 'Mine', 'category_id': 9, 'body_part_id': 12}).json()
+    mine = browser.get(f'{path}/{made["id"]}').json()
+    assert (mine['name'], mine['type'], mine['body_part'], mine['picture'], mine['steps'], mine['credit']) == (
+        'Mine', 'Kettlebell', 'Neck', None, [], None)
+    assert other.get(f'{path}/{made["id"]}').status_code == 404
+    assert browser.get(f'{path}/{uuid4()}').status_code == 404
+    assert browser.get(f'{path}/not-an-id').status_code == 422
+    assert browser.get(f'{path}/{made["id"]}?x=1').status_code == 422
+    with engine.begin() as c:
+        c.execute(s.exercises.update().where(s.exercises.c.id == made['id']).values(is_active=False))
+    assert browser.get(f'{path}/{made["id"]}').status_code == 404
+    browser.cookies.clear()
+    assert browser.get(f'{path}/{made["id"]}').status_code == 401
+
+
+def test_the_free_set_has_a_credit_line():
+    """The license asks for the author and both links."""
+    from app.db.exercises import CREDITS
+
+    credit = CREDITS[converter.VENDOR]
+    assert credit['author'] and credit['url'].startswith('https://') and credit['license_url'].startswith('https://')
+    assert json.dumps(CREDITS)

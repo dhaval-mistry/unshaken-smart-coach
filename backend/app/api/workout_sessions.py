@@ -184,6 +184,7 @@ class ActiveExercise(BaseModel):
     exercise_source_type_snapshot: Literal['provider', 'custom']
     position: int
     name_snapshot: str
+    picture: str | None
     category_snapshot: str
     body_part_snapshot: str
     measurement_kind_snapshot: Literal['reps', 'duration', 'duration_distance']

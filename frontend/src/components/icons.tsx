@@ -17,6 +17,8 @@ const PATHS = {
   remove: 'M6 6l12 12M18 6L6 18',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   open: 'M6 9l6 6 6-6',
+  next: 'M9 5l7 7-7 7',
+  search: 'M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13M16 16l4 4',
 }
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {

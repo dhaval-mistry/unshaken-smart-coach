@@ -6,7 +6,7 @@ below provide more detailed reference material:
 
 1. [Install Docker](docker.md).
 2. [Start PostgreSQL in Docker](postgresql.md).
-3. Optionally, [get individual ExerciseDB API access](exercisedb.md).
+3. [Load the free exercises and pictures](../design/exercise-library.md#set-it-up). The older [ExerciseDB access](exercisedb.md) is no longer needed.
 4. [Prepare the backend development environment](backend.md).
 5. Optionally, [install pgAdmin and connect to PostgreSQL](pgadmin.md).
 

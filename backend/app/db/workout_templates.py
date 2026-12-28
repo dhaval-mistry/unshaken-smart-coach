@@ -2,7 +2,9 @@
 
 import sqlalchemy as sa
 
-from app.db.schema import custom_exercises, exercises, template_exercises, template_sets, workout_templates
+from app.db.exercises import picture
+from app.db.schema import (custom_exercises, exercises, provider_exercises, template_exercises, template_sets,
+                           workout_templates)
 from app.db.workout_sessions import lock_user
 from app.template_cursor import decode_template_cursor, encode_template_cursor
 
@@ -54,9 +56,10 @@ def template_detail(connection, user_id, template_id):
     """Load the version and full plan from a single PostgreSQL statement snapshot."""
     query = sa.select(
         *_SUMMARY, template_exercises.c.position, template_exercises.c.exercise_id,
-        exercises.c.name.label('exercise_name'), exercises.c.measurement_kind,
+        exercises.c.name.label('exercise_name'), exercises.c.measurement_kind, picture(),
         *(template_sets.c[key] for key in _TARGET_FIELDS),
-    ).select_from(workout_templates.join(template_exercises).join(exercises).join(template_sets))
+    ).select_from(workout_templates.join(template_exercises).join(exercises).join(template_sets)
+                  .outerjoin(provider_exercises, provider_exercises.c.exercise_id == exercises.c.id))
     rows = connection.execute(query.where(
         workout_templates.c.id == template_id, _visible_to(user_id),
     ).order_by(template_exercises.c.position, template_sets.c.set_number)).mappings().all()
@@ -66,7 +69,7 @@ def template_detail(connection, user_id, template_id):
     for row in rows:
         entry = entries.setdefault(row['position'], {
             'exercise_id': row['exercise_id'], 'name': row['exercise_name'],
-            'measurement_kind': row['measurement_kind'], 'position': row['position'], 'sets': [],
+            'picture': row['picture'], 'measurement_kind': row['measurement_kind'], 'position': row['position'], 'sets': [],
         })
         entry['sets'].append({key: row[key] for key in _TARGET_FIELDS})
     return {**{column.name: rows[0][column.name] for column in _SUMMARY},

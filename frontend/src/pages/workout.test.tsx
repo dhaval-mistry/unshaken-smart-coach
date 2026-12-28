@@ -318,3 +318,19 @@ test('no workout in progress goes back to the list', async () => {
   open('/workout', BASE)
   expect(await screen.findByRole('heading', { name: 'Workouts' })).toBeTruthy()
 })
+
+test('looking at how to do an exercise keeps typed numbers and the open exercise', async () => {
+  open('/workout', {
+    ...BASE, [ACTIVE]: [workout([SQUAT, LUNGE])],
+    'GET /exercises/e2': [ok({ id: 'e2', name: 'Lunge', body_part: 'Legs', source_type: 'provider', picture: '/p.webp', moving_picture: null, steps: ['Step out.'], equipment: [], credit: null })],
+    'GET /exercises/e2/performances?limit=50': [NONE],
+  })
+  await click(/Lunge/)
+  await type('Set 1 reps', '17')
+  await userEvent.click(await screen.findByRole('link', { name: 'How to do Lunge' }))
+  expect(await screen.findByText('Step out.')).toBeTruthy()
+  expect(screen.getByText('Legs. No equipment')).toBeTruthy()
+  await click('Back')
+  expect(await screen.findByRole('heading', { name: 'Lunge' })).toBeTruthy()
+  expect((await screen.findByLabelText<HTMLInputElement>('Set 1 reps')).value).toBe('17')
+})

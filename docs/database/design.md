@@ -1,7 +1,8 @@
 # Database design
 
 A template is a plan you copy. A workout is what you did.
-See [how templates and workouts work](../design/workout-and-templates.md).
+See [how templates and workouts work](../design/workout-and-templates.md) and
+[how the exercise library works](../design/exercise-library.md).
 
 ```mermaid
 erDiagram
@@ -11,7 +12,9 @@ erDiagram
     exercise_categories ||--o{ exercises : groups
     body_parts ||--o{ exercises : groups
     exercises ||--o| custom_exercises : "made by a user"
-    exercises ||--o| provider_exercises : "from a provider"
+    exercises ||--o| provider_exercises : "from a shared set"
+    exercises ||--o{ exercise_equipment : needs
+    equipment ||--o{ exercise_equipment : "used by"
     workout_templates ||--|{ template_exercises : has
     template_exercises ||--|{ template_sets : has
     exercises ||--o{ template_exercises : "used in"
@@ -40,12 +43,13 @@ Saves by the same person take turns. Different people never wait for each other.
 - Deleting a template hides it (`archived_at`). Past workouts keep their link.
 - Completed workouts have no edit or delete feature yet.
 - Custom exercises are private to their creator. Shared templates can't use them.
+- Every shared exercise lists all the equipment it needs.
+- Nothing is put under "Other" without the owner's approval.
 
 ## Still open
 
 Each needs an owner decision first: fixing a logged set, editing custom
-exercises, sample template administration, account deletion, and storing real
-provider data (depends on its license).
+exercises, sample template administration, and account deletion.
 
 ## Tables
 
@@ -104,7 +108,7 @@ Sign-in tables are described in [authentication](../architecture/authentication.
 | name | VARCHAR(200) | Required; trimmed, nonblank; duplicates allowed. |
 | category_id | SMALLINT | Required FK exercise_categories. |
 | body_part_id | SMALLINT | Required FK body_parts. |
-| measurement_kind | VARCHAR(20) | Required; reps, duration or duration_distance. Bodyweight may be reps or duration; others follow their category. |
+| measurement_kind | VARCHAR(20) | Required; reps, duration or duration_distance. Custom exercises follow their category, and Bodyweight may be reps or duration. Shared exercises keep their own kind, such as a timed band stretch. |
 | source_type | VARCHAR(20) | Required; provider or custom. |
 | description | TEXT | Nullable. |
 | is_active | BOOLEAN | Required; default true. |
@@ -116,17 +120,33 @@ Sign-in tables are described in [authentication](../architecture/authentication.
 | Column | PostgreSQL type | Rules and meaning |
 |---|---|---|
 | exercise_id | UUID | Primary key and required FK exercises; matching provider subtype. |
-| provider_name | VARCHAR(50) | Required; exercisedb initially. |
+| provider_name | VARCHAR(50) | Required; the vendor, such as open-exercises. |
 | provider_exercise_id | TEXT | Required; stable provider identifier. |
 | provider_body_part | TEXT | Nullable; original provider label, separate from equipment. |
-| provider_equipment | TEXT | Nullable; original equipment label. |
-| instructions | JSONB | Nullable; ordered array of instruction strings. |
+| provider_equipment | TEXT | Nullable; not used. See exercise_equipment. |
+| instructions | JSONB | Nullable; ordered array of steps. |
 | target_muscles | JSONB | Nullable; array of primary muscle labels. |
 | secondary_muscles | JSONB | Nullable; separate array of secondary muscle labels. |
-| media_references | JSONB | Nullable; array of URL/metadata objects, subject to agreed provider terms. |
-| raw_payload | JSONB | Nullable; provider response object, never credentials/headers. |
-| last_synced_at | TIMESTAMPTZ | Required. |
+| media_references | JSONB | Nullable; array with one object: the small and moving picture files. |
+| raw_payload | JSONB | Nullable; other names, tips, and labels for the AI coach. |
+| last_synced_at | TIMESTAMPTZ | Required; last import. |
 | provider_updated_at | TIMESTAMPTZ | Nullable; only when supplied by provider. |
+
+### equipment
+
+| Column | PostgreSQL type | Rules and meaning |
+|---|---|---|
+| id | SMALLINT | Primary key. |
+| name | VARCHAR(50) | Required; unique, such as Barbell or Leg Press Machine. The import adds new ones. |
+
+### exercise_equipment
+
+One row for each thing an exercise needs. No rows means nothing is needed, or it is a custom exercise.
+
+| Column | PostgreSQL type | Rules and meaning |
+|---|---|---|
+| exercise_id | UUID | Primary key with equipment_id; required FK exercises. |
+| equipment_id | SMALLINT | Primary key with exercise_id; required FK equipment. |
 
 ### custom_exercises
 

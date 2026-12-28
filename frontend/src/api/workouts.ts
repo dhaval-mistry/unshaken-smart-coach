@@ -27,6 +27,7 @@ export type WorkoutEntry = {
   exercise_id: string | null
   position: number
   name_snapshot: string
+  picture?: string | null
   measurement_kind_snapshot: Kind
   sets: WorkoutSet[]
 }

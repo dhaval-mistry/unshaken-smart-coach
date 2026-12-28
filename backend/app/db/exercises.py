@@ -7,12 +7,61 @@ from uuid import UUID
 
 import sqlalchemy as sa
 
-from app.db.schema import custom_exercises, exercises, provider_exercises
+from app.db.schema import (body_parts, custom_exercises, equipment, exercise_categories,
+                           exercise_equipment, exercises, provider_exercises)
 from app.telemetry import operation_span
+
+
+# Who to thank for a vendor's exercises. A new vendor adds one entry here.
+CREDITS = {
+    'open-exercises': {
+        'name': 'Open Exercises Dataset', 'author': 'Laurent Wu',
+        'url': 'https://github.com/laurentwu/open-exercises-dataset',
+        'license': 'CC BY 4.0', 'license_url': 'https://creativecommons.org/licenses/by/4.0/',
+    },
+}
 
 
 class InvalidExerciseInput(ValueError):
     """Input cannot represent the approved exercise contract."""
+
+
+class ExerciseNotFound(ValueError):
+    """The exercise does not exist for this user."""
+
+
+def picture(size='small'):
+    """The address of an exercise picture, or NULL. Needs an outer join to provider_exercises."""
+    return (sa.literal('/pictures/') + provider_exercises.c.media_references[(0, size)].astext).label('picture')
+
+
+def _visible_to(user_id):
+    """Shared exercises, and the ones this user made."""
+    return sa.or_(exercises.c.source_type == 'provider', sa.exists(sa.select(1).where(
+        custom_exercises.c.exercise_id == exercises.c.id, custom_exercises.c.created_by_user_id == user_id)))
+
+
+def exercise_detail(connection, user_id, exercise_id):
+    """How to do one exercise, and everything it needs."""
+    details = provider_exercises.c
+    row = connection.execute(sa.select(
+        exercises.c.id, exercises.c.name, exercises.c.measurement_kind, exercises.c.source_type,
+        body_parts.c.name.label('body_part'), exercise_categories.c.name.label('type'),
+        picture(), picture('moving').label('moving_picture'), details.instructions.label('steps'),
+        details.target_muscles.label('muscles'), details.secondary_muscles.label('helper_muscles'),
+        details.provider_name,
+    ).select_from(exercises.join(body_parts).join(exercise_categories).outerjoin(provider_exercises)).where(
+        exercises.c.id == exercise_id, exercises.c.is_active.is_(True), _visible_to(user_id),
+    )).mappings().one_or_none()
+    if row is None:
+        raise ExerciseNotFound()
+    result = dict(row)
+    for key in ('steps', 'muscles', 'helper_muscles'):
+        result[key] = result[key] or []
+    result['credit'] = CREDITS.get(result.pop('provider_name'))
+    result['equipment'] = list(connection.execute(sa.select(equipment.c.name).join(exercise_equipment).where(
+        exercise_equipment.c.exercise_id == exercise_id).order_by(equipment.c.name)).scalars())
+    return result
 
 
 def decode_cursor(value: str | None, scope):
@@ -55,19 +104,22 @@ def browse_stored(connection, user_id, query, limit, cursor, category_id, body_p
 def _stored_page(connection, user_id, query, limit, cursor, *, scope,
                  category_id=None, body_part_id=None, source_type=None, include_source=False):
     """Apply visibility, filters and pagination in one bounded database query."""
-    table, owner = exercises.c, custom_exercises.c
+    table = exercises.c
     normalized = sa.func.lower(table.name)
     columns = [table.id, table.name, normalized.label('_sort_name'), table.category_id,
                table.body_part_id, table.measurement_kind]
     if include_source:
-        columns.append(table.source_type)
-    statement = sa.select(*columns).where(
+        columns += [table.source_type, picture()]
+    statement = sa.select(*columns).select_from(exercises.outerjoin(provider_exercises)).where(
         table.is_active.is_(True),
-        sa.or_(table.source_type == 'provider', sa.exists(sa.select(1).where(
-            owner.exercise_id == table.id, owner.created_by_user_id == user_id))),
+        _visible_to(user_id),
     )
     if query is not None:
-        statement = statement.where(normalized.contains(query, autoescape=True))
+        # "barbell squat" also finds "Barbell Back Squat". Other names count too.
+        other_names = sa.func.lower(provider_exercises.c.raw_payload['other_names'].astext)
+        for word in query.split():
+            statement = statement.where(sa.or_(normalized.contains(word, autoescape=True),
+                                               other_names.contains(word, autoescape=True)))
     for column, value in ((table.category_id, category_id), (table.body_part_id, body_part_id),
                           (table.source_type, source_type)):
         if value is not None:

@@ -63,8 +63,11 @@ strong { font-weight: 600; }
 .tile {
   flex: none; display: flex; align-items: center; justify-content: center;
   width: 48px; height: 48px; border-radius: 12px;
-  background: #f1f4f9; color: var(--muted); font-size: 19px; font-weight: 600;
+  background: #f1f4f9; color: var(--muted); font-size: 19px; font-weight: 600; overflow: hidden;
 }
+/* The pictures come with different whites. Blending gives them all the same background. */
+.tile img, .picture img { mix-blend-mode: multiply; }
+.tile img { width: 100%; height: 100%; object-fit: cover; }
 .text-button {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0;
   border: 0; background: none; color: var(--blue); font-weight: 600;
@@ -167,6 +170,23 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .last { gap: 6px; }
 .last .danger { align-self: center; }
 
+/* Exercises, and how to do one */
+.library, .how-to { max-width: 640px; }
+.round { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--blue-soft); }
+.searching { position: relative; }
+.searching svg { position: absolute; left: 13px; top: 14px; color: var(--muted); }
+.searching .search { padding-left: 46px; }
+.next { display: flex; }
+.picture { position: relative; border-radius: 20px; background: #f1f4f9; overflow: hidden; }
+.picture img { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 360px; object-fit: contain; }
+.picture button {
+  position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; justify-content: center;
+  width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--blue); color: #fff;
+}
+.steps { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0 0 0 22px; }
+.how-to h2 { font-size: 17px; line-height: 24px; }
+.past { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+
 /* Sign-in, first visit and connection messages */
 .gate {
   display: flex; flex-direction: column; justify-content: space-between; gap: 40px;
@@ -196,9 +216,9 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .menu a.active { color: var(--blue); font-weight: 600; }
 
 @media (max-width: 767px) {
-  /* One template has its own bar, so the logo row would only take space. */
-  .app:has(.detail .bar) .home-link, .app:has(.detail .bar) .avatar { display: none; }
-  .app:has(.detail .bar) .top { height: 0; }
+  /* These screens have their own bar, so the logo row would only take space. */
+  .app:has(.detail .bar, .how-to, .library .bar) :is(.home-link, .avatar) { display: none; }
+  .app:has(.detail .bar, .how-to, .library .bar) .top { height: 0; }
   /* A workout uses the whole screen. */
   .app:has(.workout) .top { display: none; }
   .app:has(.workout) { padding-bottom: 20px; }
