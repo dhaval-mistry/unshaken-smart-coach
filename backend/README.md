@@ -21,7 +21,7 @@ Review the [system overview](../docs/architecture/overview.md) before adding pac
 
 ## Shared telemetry
 
-Call `initialize()` once when a process starts and `shutdown()` when it exits.
+Call `initialize(service=...)` once when a process starts and `shutdown()` when it exits.
 Importing the package does not connect to Alloy. For a standalone script:
 
 ```python

@@ -16,13 +16,13 @@ COPY --from=telemetry simple_telemetry/*.py /libs/telemetry-python/simple_teleme
 
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-editable --no-install-project
+    uv sync --frozen --no-dev --no-install-project
 
 COPY app ./app
 COPY migrations ./migrations
 COPY alembic.ini ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-editable
+    uv sync --frozen --no-dev
 
 FROM python:3.12.12-slim-bookworm@sha256:593bd06efe90efa80dc4eee3948be7c0fde4134606dd40d8dd8dbcade98e669c AS runtime
 
@@ -39,6 +39,8 @@ RUN groupadd --gid 10001 app && \
     useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin app
 
 COPY --from=builder --chown=10001:10001 /opt/venv /opt/venv
+# The app and the library run from these folders, not from copies in the venv.
+COPY --from=builder --chown=10001:10001 /libs /libs
 COPY --from=builder --chown=10001:10001 /app/app ./app
 COPY --from=builder --chown=10001:10001 /app/migrations ./migrations
 COPY --from=builder --chown=10001:10001 /app/alembic.ini ./alembic.ini
