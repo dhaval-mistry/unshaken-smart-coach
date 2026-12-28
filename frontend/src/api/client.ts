@@ -26,6 +26,8 @@ export async function api<T>(path: string, { method = 'GET', body, csrfToken }: 
       method,
       headers,
       cache: 'no-store',
+      // A request that hangs must not hold up the next one.
+      signal: AbortSignal.timeout(20_000),
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {

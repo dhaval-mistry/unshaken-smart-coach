@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react'
 
-/** Asks before something that can't be undone. Escape means "keep". */
-export function Ask({ title, note, yes, no, busy, problem, onYes, onNo }: {
+/** Asks before something important. Escape means "keep". */
+export function Ask({ title, note, yes, no, safe, busy, problem, onYes, onNo }: {
   title: string
   note?: string
   yes: string
   no: string
+  /** Nothing is lost by saying yes. */
+  safe?: boolean
   busy?: boolean
   problem?: string
   onYes: () => void
@@ -20,7 +22,7 @@ export function Ask({ title, note, yes, no, busy, problem, onYes, onNo }: {
         {note && <p className="muted">{note}</p>}
         {problem && <p role="alert">{problem}</p>}
         <button className="button" onClick={onNo} disabled={busy}>{no}</button>
-        <button className="button danger" onClick={onYes} disabled={busy}>{yes}</button>
+        <button className={`button ${safe ? 'primary' : 'danger'}`} onClick={onYes} disabled={busy}>{yes}</button>
       </div>
     </dialog>
   )

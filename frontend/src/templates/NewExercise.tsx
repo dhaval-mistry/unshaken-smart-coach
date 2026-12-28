@@ -43,7 +43,7 @@ export function NewExercise({ onCancel, onCreated }: { onCancel: () => void; onC
   }
 
   return (
-    <main inert={busy}>
+    <div className="page" inert={busy}>
       <div className="bar"><button className="text-button" onClick={onCancel}><Icon name="back" />Exercises</button></div>
       <h1>New exercise</h1>
       {!data && <Status problem={loadProblem} reload={reload} />}
@@ -75,6 +75,6 @@ export function NewExercise({ onCancel, onCreated }: { onCancel: () => void; onC
           <button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save exercise'}</button>
         </form>
       )}
-    </main>
+    </div>
   )
 }

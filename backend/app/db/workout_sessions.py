@@ -121,7 +121,7 @@ def start_workout(connection, user_id, template_id=None, name=None):
     return {'id': session_id, 'status': 'in_progress'}
 
 
-def _owned_adhoc(connection, user_id, session_id):
+def _owned_active(connection, user_id, session_id):
     """Lock the parent's operation boundary before inspecting mutable draft rows."""
     lock_user(connection, user_id)
     session = connection.execute(sa.select(workout_sessions).where(
@@ -131,14 +131,12 @@ def _owned_adhoc(connection, user_id, session_id):
         raise WorkoutNotFound()
     if session['status'] != 'in_progress':
         raise WorkoutAlreadyFinished()
-    if session['source_template_id'] is not None:
-        raise WorkoutConflict()
     return session
 
 
 def append_exercise(connection, user_id, session_id, exercise_id, position, set_count):
-    """Add an accessible exercise and unplanned pending sets to an ad-hoc draft."""
-    _owned_adhoc(connection, user_id, session_id)
+    """Add an accessible exercise and unplanned pending sets to an active workout."""
+    _owned_active(connection, user_id, session_id)
     next_position = connection.execute(sa.select(sa.func.coalesce(sa.func.max(
         session_exercises.c.position), 0) + 1).where(session_exercises.c.session_id == session_id)).scalar_one()
     if position != next_position:
@@ -169,7 +167,7 @@ def append_exercise(connection, user_id, session_id, exercise_id, position, set_
 
 def append_sets(connection, user_id, session_id, entry_id, operation_id, set_count):
     """Return the same deterministic set batch for a repeated operation ID."""
-    _owned_adhoc(connection, user_id, session_id)
+    _owned_active(connection, user_id, session_id)
     entry = connection.execute(sa.select(session_exercises.c.id).where(
         session_exercises.c.id == entry_id, session_exercises.c.session_id == session_id,
     ).with_for_update()).scalar_one_or_none()

@@ -24,7 +24,7 @@ export function ExercisePicker({ picked, onPick, onCancel, onNew, onDone }: {
   }, [text])
 
   return (
-    <main>
+    <div className="page">
       <div className="bar">
         <button className="text-button" onClick={onCancel}>Cancel</button>
         <button className="text-button" onClick={onNew}><Icon name="add" />New exercise</button>
@@ -36,7 +36,7 @@ export function ExercisePicker({ picked, onPick, onCancel, onNew, onDone }: {
       {picked.length > 0 && (
         <div className="footer"><button className="button primary" onClick={onDone}>Add {count(picked.length, 'exercise')}</button></div>
       )}
-    </main>
+    </div>
   )
 }
 

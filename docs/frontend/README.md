@@ -30,7 +30,7 @@ flowchart LR
 | [#83](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/83) | Open the app and sign in | Built |
 | [#84](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/84) | Logs, metrics and traces | Built |
 | [#85](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/85) | Workout templates | Built |
-| [#86](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/86) | Do a workout | Planned |
+| [#86](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/86) | Do a workout | Built |
 | [#87](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/87) | Exercise pictures and demos | Planned |
 | [#88](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/88) | History and profile | Planned |
 
@@ -41,6 +41,7 @@ flowchart LR
 | `api/` | All calls to our API. Screens never call `fetch` directly |
 | `pages/` | One file per screen |
 | `templates/` | Parts of the template editor. `plan.ts` turns typed text into what the API needs |
+| `workout/` | Parts of the workout screen. `log.ts` holds its small rules |
 | `components/` | Shared parts, such as the menu |
 | `session.tsx` | Who is signed in, and the shared way to load and save |
 | `telemetry/` | What we send to Grafana |
@@ -54,6 +55,20 @@ Tests sit beside the code they check.
 - To save, use `send` from `useSession`. It adds the security proof, and still works after signing in again in another tab.
 - A failed save never clears what the person typed.
 - Weights keep the unit they were typed in. Distance is stored in meters and shown in miles or kilometers.
+
+## Do a workout
+
+```mermaid
+flowchart LR
+    S[Start] --> L[Log a set] --> R[Rest] --> L
+    L --> F[Finish] --> K[Sets not done are removed] --> D[Saved]
+```
+
+- Every logged set is saved at once. Close the app, and **Resume** brings the workout back with the rest that is left.
+- The boxes start with the plan. A set without a plan copies the set before it.
+- "Update my template" changes only the sets done today. Everything else in the template stays.
+- If the template was edited during the workout, the update is not offered.
+- Changes are sent one after another. If the workout changed somewhere else, the screen loads the newest.
 
 ## Run it
 
@@ -82,7 +97,7 @@ docker run --rm -v "${PWD}/frontend:/app" -v unshaken-web-modules:/app/node_modu
 - Design for a phone first, then make it fit the web.
 - Buttons and links are at least 44 px tall.
 - Every screen has a loading, empty and error message in plain words.
-- Never put a secret or an ExerciseDB key in the frontend. Anyone can read it there.
+- Never put a secret or an API key in the frontend. Anyone can read it there.
 
 ## Logs, metrics and traces
 
@@ -111,17 +126,19 @@ flowchart LR
 
 ## Exercise pictures (planned, #87)
 
-**Decision, 2026-12-26:** the owner chose the ExerciseDB one-time pack, not the live API. The live API [does not allow saving anything](https://edb-docs.up.railway.app/docs/api-terms-of-use); the pack [does, inside an app](https://exercisedb.io/terms).
+**Decision, 2026-12-27:** use the free [Open Exercises Dataset](https://github.com/laurentwu/open-exercises-dataset), not the ExerciseDB pack. We download it once and host it ourselves.
 
 ```mermaid
 flowchart LR
-    P[ExerciseDB pack, private folder] -->|import once| D[(Names and steps)]
-    P --> G[GIF files]
-    D --> A[FastAPI]
-    G --> A
-    A -->|signed-in users only| R[React app]
+    V1[Open Exercises Dataset] --> C1[Converter] --> F[Our own format]
+    V2[Another vendor later] -.-> C2[New converter] -.-> F
+    F --> I[One import] --> D[(Database and pictures)] --> A[API] --> S[Screens]
 ```
 
-- The pack has 1,394 exercises, each with one moving GIF. There are no video files.
-- **Never commit the pack.** This repository is public, and the license does not allow sharing the raw files.
-- Lists show a small GIF. It stays still for people who turn off motion.
+- **Only the converter knows the vendor.** A new vendor needs one new converter. The database, API and screens stay the same.
+- Templates and workouts point to our own exercise ID.
+- Screens load pictures from our app, never from the vendor.
+- The app shows a credit line, because the [license](https://creativecommons.org/licenses/by/4.0/) asks for it.
+- The pictures are AI-made, so we check the common exercises first.
+- Two vendors can name one exercise differently. When we switch, we match those names once.
+- Lists show a small picture. It stays still for people who turn off motion.

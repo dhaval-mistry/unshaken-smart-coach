@@ -1918,11 +1918,22 @@ def test_workout_routes_enforce_ownership_and_terminal_conflicts(engine, exercis
         headers=headers, json={'actual_duration_seconds': 30},
     )
     assert invalid_actual.status_code == 422
-    completed = browser.post(
-        f'/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete',
-        headers=headers, json={'actual_reps': 8},
-    )
-    assert completed.status_code == 200, completed.text
+    # A workout started from a template can grow too. The template does not change.
+    entry_id = browser.get('/api/v1/workout-sessions/active').json()['exercises'][0]['id']
+    more = browser.post(f'/api/v1/workout-sessions/{session_id}/exercises/{entry_id}/sets', headers=headers,
+                        json={'client_operation_id': str(uuid4()), 'set_count': 1})
+    assert more.status_code == 201, more.text
+    extra = browser.post(f'/api/v1/workout-sessions/{session_id}/exercises', headers=headers,
+                         json={'exercise_id': exercise['id'], 'position': 2, 'set_count': 1})
+    assert extra.status_code == 201, extra.text
+    saved = browser.get(f'/api/v1/workout-templates/{template.json()["id"]}').json()
+    assert [len(item['sets']) for item in saved['exercises']] == [1]
+    for new_set in (more.json()['sets'][0]['id'], extra.json()['sets'][0]['id'], set_id):
+        completed = browser.post(
+            f'/api/v1/workout-sessions/{session_id}/sets/{new_set}/complete',
+            headers=headers, json={'actual_reps': 8},
+        )
+        assert completed.status_code == 200, completed.text
     finished = browser.post(f'/api/v1/workout-sessions/{session_id}/finish',
                             headers=headers, json={'update_template': False})
     assert finished.status_code == 200, finished.text

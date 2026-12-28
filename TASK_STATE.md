@@ -483,4 +483,8 @@
 - #84: the app sends traces and logs through Caddy to Alloy; Alloy makes the metrics. Grafana Cloud needs settings only (`docs/setup/grafana-cloud.md`), not tried with a real account.
 - #85: make, edit and delete templates, pick exercises, and add your own exercise. Start buttons come with #86.
 - Next: #86 (do a workout).
-- Decided: the ExerciseDB one-time pack for #87. The owner buys it. Never commit its files; this repository is public.
+- Decided 2026-12-27: the free Open Exercises Dataset for #87, not the ExerciseDB pack. One converter per vendor.
+- #86 adds the workout screens: start, log sets, rest, add or remove, finish, discard. Exercises and sets can now
+  also be added to a workout started from a template. No database change.
+- 2026-12-27: `unshaken_development` was backed up and moved to 0009 with owner approval. The runtime login may
+  delete undone sets, exercises and workouts. Host scripts must use 127.0.0.1, because `localhost` hangs.

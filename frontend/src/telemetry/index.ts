@@ -57,7 +57,9 @@ export function startRequest(method: string, path: string) {
       if (requestId) span.setAttribute('request.id', requestId)
       if (status === 0 || status >= 500) span.setStatus({ code: SpanStatusCode.ERROR })
       // 401 only means "not signed in", which every new visitor gets.
-      if (status === 0 || (status >= 400 && status !== 401)) {
+      // 404 here only means "no workout in progress".
+      const normal = status === 401 || (status === 404 && route === '/workout-sessions/active')
+      if (status === 0 || (status >= 400 && !normal)) {
         log('error', 'app.request.failed', {
           'http.request.method': method,
           'http.route': route,

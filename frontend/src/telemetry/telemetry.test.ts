@@ -77,3 +77,11 @@ test.each([
   ['/', '/'], ['/exercises?q=bench', '/exercises'], [`/history/${ID.toUpperCase()}`, '/history/{id}'],
   ['/history/Jamie Smith', 'other'], ['/x/123', 'other'],
 ])('%s is recorded as %s', (path, safe) => expect(safePath(path)).toBe(safe))
+
+test('having no workout in progress is not an error', async () => {
+  reply(404)
+  await expect(api('/workout-sessions/active')).rejects.toMatchObject({ status: 404 })
+  expect(written()).toEqual([])
+  await expect(api('/workout-templates/x')).rejects.toMatchObject({ status: 404 })
+  expect(written()).toHaveLength(1)
+})
