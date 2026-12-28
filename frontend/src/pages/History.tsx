@@ -8,7 +8,8 @@ import { usePages } from '../components/usePages'
 import { useWide } from '../components/useWide'
 import { useLoad, useSession } from '../session'
 import { count } from '../templates/plan'
-import { isDone, result, when } from '../workout/log'
+import { byMonth, isDone, lasted, result, totalWords, when } from '../workout/log'
+import { useStart } from '../workout/useStart'
 
 /** A phone shows the list or one workout. A wide screen shows both. */
 export function History() {
@@ -19,7 +20,9 @@ export function History() {
 }
 
 function PastList({ id, wide }: { id?: string; wide: boolean }) {
-  const { items, more, problem, reload } = usePages(listPast)
+  const unit = useSession().session.preferred_weight_unit
+  const { items, more, whole, problem, reload } = usePages(listPast)
+  const months = byMonth(items ?? [])
   const shown = wide ? id ?? items?.[0]?.id : undefined
   return (
     <div className="split">
@@ -27,21 +30,37 @@ function PastList({ id, wide }: { id?: string; wide: boolean }) {
         <h1>History</h1>
         {!items && <Status problem={problem} reload={reload} />}
         {items?.length === 0 && <p className="muted">No workouts yet. Finish one and it shows here.</p>}
-        {!!items?.length && (
-          <ul className="rows">
-            {items.map((workout) => (
-              <li key={workout.id}>
-                <Link to={`/history/${workout.id}`} className="row" aria-current={workout.id === shown ? 'true' : undefined}>
-                  <span className="words">
-                    <strong>{workout.name_snapshot}</strong>
-                    <span className="muted small">{when(workout)}</span>
-                  </span>
-                  {!wide && <span className="muted next"><Icon name="next" /></span>}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
+        {months.map((month, index) => (
+          <section key={month.name}>
+            <div className="month">
+              <h2 className="group">{month.name}</h2>
+              {/* The oldest month can have more to load, so its number would be wrong. */}
+              {(whole || index < months.length - 1) && <span className="muted small">{count(month.workouts.length, 'workout')}</span>}
+            </div>
+            <ul className="rows">
+              {month.workouts.map((workout) => (
+                <li key={workout.id}>
+                  <Link to={`/history/${workout.id}`} className="row" aria-current={workout.id === shown ? 'true' : undefined}>
+                    <span className="words">
+                      <strong>{workout.name_snapshot}</strong>
+                      <span className="muted small">{when(workout.started_at)}</span>
+                      <span className="best">
+                        <span className="best-title">Best set</span>
+                        {workout.exercises.map((entry, at) => (
+                          <span key={at}>
+                            <span>{entry.set_count} × {entry.name_snapshot}</span>
+                            <span>{result(entry.best_set, unit)}</span>
+                          </span>
+                        ))}
+                      </span>
+                      <span className="small">{lasted(workout)}{totalWords(workout.total_weight)}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
         {more}
       </section>
       {shown && <Past key={shown} id={shown} />}
@@ -54,17 +73,28 @@ function Past({ id, back }: { id: string; back?: boolean }) {
   const unit = useSession().session.preferred_weight_unit
   const { data, problem, reload } = useLoad(useCallback(() => readPast(id), [id]))
   const entries = data?.exercises.map((entry) => ({ ...entry, sets: entry.sets.filter(isDone) })).filter(({ sets }) => sets.length) ?? []
+  const { start, busy, notice } = useStart()
   const Title = back ? 'h1' : 'h2'
+  const again = entries.some((entry) => entry.exercise_id) && (
+    <button className="button primary" onClick={() => start({ past_workout_id: id })} disabled={busy}>Do it again</button>
+  )
   return (
     <section className="stack detail">
       {back && <div className="bar"><Link to="/history" className="text-button"><Icon name="back" />History</Link></div>}
       {!data && <Status problem={problem} reload={reload} missing="This workout isn't here any more." />}
       {data && (
         <>
-          <div>
-            <Title>{data.name_snapshot}</Title>
-            <p className="muted">{when(data)}, {count(entries.reduce((total, { sets }) => total + sets.length, 0), 'set')}</p>
+          <div className="heading">
+            <div>
+              <Title>{data.name_snapshot}</Title>
+              <p className="muted">{when(data.started_at)}</p>
+              <p className="muted">
+                {lasted(data)}, {count(entries.reduce((total, { sets }) => total + sets.length, 0), 'set')}{totalWords(data.total_weight)}
+              </p>
+            </div>
+            {!back && again && <div className="choices">{again}</div>}
           </div>
+          {!back && notice}
           <ul className="rows">
             {entries.map((entry) => {
               const words = (
@@ -72,7 +102,9 @@ function Past({ id, back }: { id: string; back?: boolean }) {
                   <Tile name={entry.name_snapshot} picture={entry.picture} />
                   <span className="words">
                     <strong>{entry.name_snapshot}</strong>
-                    <span className="did">{entry.sets.map((set) => <span key={set.id}>{result(set, unit)}</span>)}</span>
+                    <span className="did">
+                      {entry.sets.map((set, at) => <span key={set.id}><span className="turn" aria-hidden="true">{at + 1}</span> {result(set, unit)}</span>)}
+                    </span>
                   </span>
                 </>
               )
@@ -83,6 +115,7 @@ function Past({ id, back }: { id: string; back?: boolean }) {
               )
             })}
           </ul>
+          {back && again && <div className="start">{notice}{again}</div>}
         </>
       )}
     </section>

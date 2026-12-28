@@ -459,3 +459,69 @@ def test_cancelled_sets_and_odd_numbers_are_refused_by_basic_rules(engine, value
         with pytest.raises(sa.exc.IntegrityError):
             with engine.begin() as c:
                 c.execute(s.session_sets.update().where(s.session_sets.c.id == set_id).values(**change))
+
+
+def test_history_shows_what_was_done_and_starts_it_again(engine, exercise_api):
+    """Best set, total weight, and a new workout with the same sets."""
+    browser, other, headers, _ = exercise_api
+    squat, plank, gone = (_exercise(browser, headers), _exercise(browser, headers, 8, 'duration'), _exercise(browser, headers))
+    workout = browser.post(SESSIONS, headers=headers, json={'name': 'Morning'}).json()['id']
+
+    def add(exercise_id, position, results, extra=0):
+        """Add an exercise and log these results. Extra sets stay undone."""
+        added = browser.post(f'{SESSIONS}/{workout}/exercises', headers=headers, json={
+            'exercise_id': exercise_id, 'position': position, 'set_count': len(results) + extra}).json()
+        for row, result in zip(added['sets'], results):
+            saved = browser.post(f'{SESSIONS}/{workout}/sets/{row["id"]}/complete', headers=headers, json=result)
+            assert saved.status_code == 200, saved.text
+
+    def reps(count, weight=None, unit=None):
+        return {'actual_reps': count, 'actual_weight': weight, 'weight_unit': unit}
+
+    add(gone, 1, [reps(20), reps(25)])
+    # 20 kg is heavier than 40 lb.
+    add(squat, 2, [reps(12, '40', 'lb'), reps(5, '20', 'kg'), reps(8, '20', 'kg')], extra=1)
+    add(plank, 3, [{'actual_duration_seconds': 45}, {'actual_duration_seconds': 90}])
+    add(squat, 4, [], extra=1)
+    # A workout in progress can't be repeated.
+    assert browser.post(SESSIONS, headers=headers, json={'past_workout_id': workout}).status_code == 409
+    assert browser.post(f'{SESSIONS}/{workout}/cancel', headers=headers, json={'action': 'save'}).status_code == 200
+
+    item = browser.get('/api/v1/workout-history').json()['items'][0]
+    best = [one['best_set'] for one in item['exercises']]
+    assert [one['set_count'] for one in item['exercises']] == [2, 3, 2]
+    assert best[0]['actual_reps'] == 25
+    assert (float(best[1]['actual_weight']), best[1]['weight_unit'], best[1]['actual_reps']) == (20, 'kg', 8)
+    assert best[2]['actual_duration_seconds'] == 90
+    total = [(one['unit'], float(one['weight'])) for one in item['total_weight']]
+    assert total == [('lb', 480), ('kg', 260)]
+    detail = browser.get(f'/api/v1/workout-history/{workout}').json()
+    assert detail['total_weight'] == item['total_weight']
+
+    for wrong in ({'past_workout_id': workout, 'name': 'Two'}, {'past_workout_id': 'x'}, {}):
+        assert browser.post(SESSIONS, headers=headers, json=wrong).status_code == 422
+    assert browser.post(SESSIONS, headers=headers, json={'past_workout_id': str(uuid4())}).status_code == 404
+    assert other.post(SESSIONS, headers=_other_headers(headers, other),
+                      json={'past_workout_id': workout}).status_code == 404
+
+    # An exercise that is gone is left out. One that now counts something else starts without numbers.
+    with engine.begin() as c:
+        c.execute(s.exercises.update().where(s.exercises.c.id == UUID(gone)).values(is_active=False))
+        c.execute(s.exercises.update().where(s.exercises.c.id == UUID(plank)).values(measurement_kind='reps'))
+    assert browser.post(SESSIONS, headers=headers, json={'past_workout_id': workout}).status_code == 201
+    again = browser.get(f'{SESSIONS}/active').json()
+    assert (again['name_snapshot'], again['source_template_id']) == ('Morning', None)
+    first, second = again['exercises']
+    assert [(one['position'], one['exercise_id']) for one in (first, second)] == [(1, squat), (2, plank)]
+    assert [(one['set_number'], one['status'], one['target_reps_snapshot'], float(one['suggested_weight_snapshot']),
+             one['suggested_weight_unit_snapshot']) for one in first['sets']] == [
+        (1, 'pending', 12, 40, 'lb'), (2, 'pending', 5, 20, 'kg'), (3, 'pending', 8, 20, 'kg')]
+    assert [(one['target_reps_snapshot'], one['target_duration_seconds_snapshot']) for one in second['sets']] == [(None, None)] * 2
+
+    # Nothing left to repeat.
+    browser.post(f'{SESSIONS}/{again["id"]}/cancel', headers=headers,
+                 json={'action': 'discard', 'confirm_discard_completed_work': True})
+    with engine.begin() as c:
+        c.execute(s.exercises.update().where(s.exercises.c.id.in_([UUID(squat), UUID(plank)])).values(is_active=False))
+    assert browser.post(SESSIONS, headers=headers, json={'past_workout_id': workout}).status_code == 404
+    assert browser.get(f'{SESSIONS}/active').status_code == 404

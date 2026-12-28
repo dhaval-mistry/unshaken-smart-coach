@@ -496,4 +496,5 @@
 - #96: ten types, ten body parts, seconds for Duration, Profile editing and three basic templates. Migration
   `0011_simple_types` and the second import are done on `unshaken_development` (PR #97, owner approved).
 - #88: the History list and past workout screens. No API or database change. This is the last planned screen.
+- #99: History by month with best sets and totals, and "Do it again". Small API additions, no database change.
 - Next: try the app on a real phone; then Grafana Cloud (on hold) and the AI coach.

@@ -19,6 +19,28 @@ from app.telemetry import operation_span
 router = APIRouter(tags=['workout history'])
 
 
+class BestSet(BaseModel):
+    """The heaviest set, or without weight the most reps or the longest time."""
+    actual_reps: int | None
+    actual_duration_seconds: int | None
+    actual_distance_meters: Decimal | None
+    actual_weight: Decimal | None
+    weight_unit: Literal['kg', 'lb'] | None
+
+
+class DoneExercise(BaseModel):
+    """An exercise with at least one set done."""
+    name_snapshot: str
+    set_count: int
+    best_set: BestSet
+
+
+class TotalWeight(BaseModel):
+    """Weight times reps for all sets logged in one unit."""
+    weight: Decimal
+    unit: Literal['kg', 'lb']
+
+
 class HistorySummary(BaseModel):
     """Captured summary of a retained workout."""
     id: UUID
@@ -28,6 +50,8 @@ class HistorySummary(BaseModel):
     finished_at: datetime
     source_template_id: UUID | None
     source_template_version: int | None
+    exercises: list[DoneExercise]
+    total_weight: list[TotalWeight]
 
 
 class HistoryPage(BaseModel):
@@ -41,6 +65,7 @@ class HistoryDetail(ActiveWorkout):
     status: Literal['completed', 'cancelled']
     user_id: UUID | None = None
     exercises: list[ActiveExercise]
+    total_weight: list[TotalWeight]
 
 
 class Performance(BaseModel):

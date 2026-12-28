@@ -126,10 +126,12 @@ Someone else's data returns the same `404` as data that does not exist.
 
 ## Start a workout
 
-Send `{"template_id":"..."}` or `{"name":"My workout"}`, not both.
+Send one of `{"template_id":"..."}`, `{"past_workout_id":"..."}` or `{"name":"My workout"}`.
 
 - The template's exercises and sets are copied. Later template edits do not
   change the workout.
+- A past workout gives its done sets as the new plan. Exercises that are gone
+  are left out, and no template is linked. Nothing left returns `404`.
 - Only one active workout: a second start returns `409 active_workout_exists`.
 - Exercises and sets can be added to any active workout. The template stays as it is.
   Send `client_operation_id` when adding sets so a retry adds them once.
@@ -181,6 +183,9 @@ Send `{"template_id":"..."}` or `{"name":"My workout"}`, not both.
 Shows finished and partly done workouts, newest first. Use `limit` (1 to 100,
 default 20) and the returned `next_cursor`. Each set shows its target and what
 was done, with the original names, weights and units.
+
+The list also gives each exercise's number of sets and best set. Both give
+`total_weight`: weight × reps, one sum per unit.
 
 ## Read previous performance
 

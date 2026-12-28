@@ -64,14 +64,72 @@ def active_workout(connection, user_id):
     return result
 
 
-def start_workout(connection, user_id, template_id=None, name=None):
-    """Copy a template, or start empty, in one transaction."""
+def _usable_exercises(user_id):
+    """Select exercises this user can add to a workout today."""
+    return sa.select(exercises, exercise_categories.c.name.label('category_name'),
+        body_parts.c.name.label('body_name')).join(exercise_categories).join(body_parts).where(
+        exercises.c.is_active.is_(True),
+        sa.or_(exercises.c.source_type == 'provider', sa.exists(sa.select(1).where(
+            custom_exercises.c.exercise_id == exercises.c.id,
+            custom_exercises.c.created_by_user_id == user_id))),
+    ).with_for_update(read=True, of=exercises)
+
+
+def _repeat(connection, user_id, past_id):
+    """Start again with the sets done in a past workout. Exercises that are gone are left out."""
+    past = connection.execute(sa.select(workout_sessions).where(
+        workout_sessions.c.id == past_id, workout_sessions.c.user_id == user_id,
+        workout_sessions.c.status != 'in_progress')).mappings().one_or_none()
+    if past is None:
+        raise WorkoutNotFound()
+    done = connection.execute(sa.select(
+        session_exercises.c.position, session_exercises.c.exercise_id,
+        session_exercises.c.measurement_kind_snapshot, session_sets,
+    ).select_from(session_exercises.join(session_sets)).where(
+        session_exercises.c.session_id == past_id, session_sets.c.status == 'completed',
+    ).order_by(session_exercises.c.position, session_sets.c.set_number)).mappings().all()
+    usable = {item['id']: item for item in connection.execute(_usable_exercises(user_id).where(
+        exercises.c.id.in_({row['exercise_id'] for row in done if row['exercise_id']}))).mappings()}
+    entries = {}
+    for row in done:
+        if row['exercise_id'] in usable:
+            entries.setdefault(row['position'], []).append(row)
+    if not entries:
+        raise WorkoutNotFound()
+    session_id = connection.execute(workout_sessions.insert().values(
+        user_id=user_id, name_snapshot=past['name_snapshot'], status='in_progress',
+    ).returning(workout_sessions.c.id)).scalar_one()
+    for position, sets in enumerate(entries.values(), 1):
+        item = usable[sets[0]['exercise_id']]
+        entry_id = connection.execute(session_exercises.insert().values(
+            session_id=session_id, exercise_id=item['id'],
+            exercise_source_type_snapshot=item['source_type'], name_snapshot=item['name'],
+            category_snapshot=item['category_name'], body_part_snapshot=item['body_name'],
+            measurement_kind_snapshot=item['measurement_kind'], position=position,
+        ).returning(session_exercises.c.id)).scalar_one()
+        # Old numbers make no sense if the exercise now counts something else.
+        same_kind = sets[0]['measurement_kind_snapshot'] == item['measurement_kind']
+        connection.execute(session_sets.insert(), [{
+            'session_exercise_id': entry_id, 'set_number': number, 'status': 'pending', 'rest_seconds': row['rest_seconds'],
+            'target_reps_snapshot': row['actual_reps'] if same_kind else None,
+            'target_duration_seconds_snapshot': row['actual_duration_seconds'] if same_kind else None,
+            'target_distance_meters_snapshot': row['actual_distance_meters'] if same_kind else None,
+            'suggested_weight_snapshot': row['actual_weight'] if same_kind else None,
+            'suggested_weight_unit_snapshot': row['weight_unit'] if same_kind else None,
+        } for number, row in enumerate(sets, 1)])
+    return {'id': session_id, 'status': 'in_progress'}
+
+
+def start_workout(connection, user_id, template_id=None, name=None, past_id=None):
+    """Copy a template or a past workout, or start empty, in one transaction."""
     lock_user(connection, user_id)
     active = connection.execute(sa.select(workout_sessions.c.id).where(
         workout_sessions.c.user_id == user_id, workout_sessions.c.status == 'in_progress',
     )).scalar_one_or_none()
     if active is not None:
         raise ActiveWorkoutExists(active)
+    if past_id is not None:
+        return _repeat(connection, user_id, past_id)
     source = None
     if template_id is not None:
         source = connection.execute(sa.select(workout_templates).where(
@@ -143,13 +201,8 @@ def append_exercise(connection, user_id, session_id, exercise_id, position, set_
         session_exercises.c.position), 0) + 1).where(session_exercises.c.session_id == session_id)).scalar_one()
     if position != next_position:
         raise WorkoutConflict()
-    item = connection.execute(sa.select(exercises, exercise_categories.c.name.label('category_name'),
-        body_parts.c.name.label('body_name')).join(exercise_categories).join(body_parts).where(
-        exercises.c.id == exercise_id, exercises.c.is_active.is_(True),
-        sa.or_(exercises.c.source_type == 'provider', sa.exists(sa.select(1).where(
-            custom_exercises.c.exercise_id == exercises.c.id,
-            custom_exercises.c.created_by_user_id == user_id))),
-    ).with_for_update(read=True, of=exercises)).mappings().one_or_none()
+    item = connection.execute(_usable_exercises(user_id).where(
+        exercises.c.id == exercise_id)).mappings().one_or_none()
     if item is None:
         raise WorkoutNotFound()
     entry_id = connection.execute(session_exercises.insert().values(

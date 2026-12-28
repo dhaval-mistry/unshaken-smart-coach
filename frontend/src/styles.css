@@ -170,7 +170,14 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .resting button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: #fff; font-weight: 600; }
 .resting :focus-visible { outline-color: #fff; }
 .detail { overflow-wrap: anywhere; }
-.did { display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--muted); font-size: 16px; font-variant-numeric: tabular-nums; }
+.did { display: flex; flex-direction: column; padding-top: 2px; color: var(--muted); font-size: 16px; font-variant-numeric: tabular-nums; }
+.row:has(.did) { align-items: flex-start; }
+.turn { display: inline-block; min-width: 20px; }
+.month { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.best { display: flex; flex-direction: column; padding: 4px 0; color: var(--muted); font-size: 15px; line-height: 22px; font-variant-numeric: tabular-nums; }
+.best > span { display: flex; justify-content: space-between; gap: 16px; }
+.best > span > :last-child { flex: none; }
+.best > .best-title { justify-content: flex-end; font-size: 13px; }
 .numbers { display: flex; gap: 28px; }
 .numbers p { display: flex; flex-direction: column; color: var(--muted); font-size: 15px; }
 .numbers strong { color: var(--ink); font-size: 40px; line-height: 44px; }
