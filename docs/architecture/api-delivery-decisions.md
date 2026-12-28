@@ -19,10 +19,11 @@ Implementation, review, tests and merge remain separate workflow steps.
 
 ## Local provider direction
 
-**Update, 2026-12-26:** the owner chose the ExerciseDB one-time pack. Its
-[license](https://exercisedb.io/terms) allows storing names, steps and GIFs inside
-the app, so #87 will import the pack. The pack's files never go into Git. The
-rules below still apply to the live API.
+**Update, 2026-12-27:** the owner chose the free Open Exercises Dataset, not
+ExerciseDB. #87 will import it once through a small converter, so a later vendor
+needs only a new converter. See the
+[frontend guide](../frontend/README.md#exercise-pictures-planned-87). The rules
+below still apply to the live ExerciseDB API.
 
 The owner confirms on-demand ExerciseDB search and selection using the existing
 replaceable adapter. Synthetic or explicitly permitted data may be selected and

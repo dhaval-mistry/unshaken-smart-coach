@@ -131,7 +131,7 @@ Send `{"template_id":"..."}` or `{"name":"My workout"}`, not both.
 - The template's exercises and sets are copied. Later template edits do not
   change the workout.
 - Only one active workout: a second start returns `409 active_workout_exists`.
-- Exercises and sets can be added only to a workout started without a template.
+- Exercises and sets can be added to any active workout. The template stays as it is.
   Send `client_operation_id` when adding sets so a retry adds them once.
 
 ## Complete a set once

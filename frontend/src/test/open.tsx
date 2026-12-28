@@ -8,7 +8,12 @@ export const NO: Reply = { status: 401, body: { error: { code: 'unauthorized', r
 export const SESSION: Reply = { status: 200, body: { display_name: 'Jamie', preferred_weight_unit: 'lb', csrf_token: 'session-proof' } }
 export const SIGNED_IN: Record<string, Reply[]> = { 'GET /auth/onboarding': [NO], 'GET /auth/session': [SESSION] }
 
-const ALWAYS: Record<string, Reply[]> = { 'GET /workout-templates?limit=100': [{ status: 200, body: { items: [], next_cursor: null } }] }
+export const NO_WORKOUT: Reply = { status: 404, body: { error: { code: 'not_found', request_id: 'r2' } } }
+
+const ALWAYS: Record<string, Reply[]> = {
+  'GET /workout-sessions/active': [NO_WORKOUT],
+  'GET /workout-templates?limit=100': [{ status: 200, body: { items: [], next_cursor: null } }],
+}
 
 /** Opens the app. Answers each "METHOD /path" from its list, repeating the last answer. */
 export function open(path: string, given: Record<string, Reply[]>) {

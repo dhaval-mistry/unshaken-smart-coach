@@ -1,29 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../api/client'
-import { readTemplate, type Exercise, type Template } from '../api/templates'
+import { readTemplate, type Template } from '../api/templates'
 import { Ask } from '../components/Ask'
 import { Icon } from '../components/icons'
 import { Status } from '../components/Status'
 import { saveProblem, useLoad, useSession } from '../session'
 import { EntryEditor } from '../templates/EntryEditor'
-import { ExercisePicker } from '../templates/ExercisePicker'
-import { NewExercise } from '../templates/NewExercise'
 import { isChanged, newEntry, PlanProblem, toDraft, toPlan, type EntryDraft } from '../templates/plan'
+import { useAdding } from '../templates/useAdding'
 
 export function EditTemplate() {
   const { id } = useParams()
-  return <div className="app editor">{id ? <Existing key={id} id={id} /> : <Editor key="new" />}</div>
+  return <div className="app editor"><main>{id ? <Existing key={id} id={id} /> : <Editor key="new" />}</main></div>
 }
 
 function Existing({ id }: { id: string }) {
   const { data, problem, reload } = useLoad(useCallback(() => readTemplate(id), [id]))
   if (data?.template_type === 'personal') return <Editor template={data} onReload={reload} />
   return (
-    <main>
+    <div className="page">
       <div className="bar"><Link to="/" className="text-button"><Icon name="back" />Workouts</Link></div>
       <Status problem={data ? 'missing' : problem} reload={reload} missing="This template can't be edited." />
-    </main>
+    </div>
   )
 }
 
@@ -31,12 +30,10 @@ function Editor({ template, onReload }: { template?: Template; onReload?: () => 
   const { session, send } = useSession()
   const unit = session.preferred_weight_unit
   const navigate = useNavigate()
-  const { state } = useLocation() as { state: { from?: string; picker?: boolean } | null }
-  const [params, setParams] = useSearchParams()
+  const { state } = useLocation() as { state: { from?: string } | null }
   const [start] = useState(() => toDraft(template?.name ?? '', template?.exercises ?? [], unit))
   const [draft, setDraft] = useState(start)
   const [open, setOpen] = useState<number>()
-  const [picked, setPicked] = useState<Exercise[]>([])
   const [problem, setProblem] = useState('')
   const [stale, setStale] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -114,35 +111,14 @@ function Editor({ template, onReload }: { template?: Template; onReload?: () => 
     return { ...old, entries }
   })
 
-  // These two screens keep their own address, so the phone's Back button closes them.
-  const show = (step?: string) => {
-    if (!step && state?.picker) void navigate(-1)
-    else setParams(step ? { add: step } : {}, { replace: params.has('add'), state: params.has('add') ? state : { picker: true } })
-  }
-  const step = params.get('add')
-  if (step === 'new') {
-    return <NewExercise onCancel={() => show('list')} onCreated={(exercise) => { setPicked((old) => [...old, exercise]); show('list') }} />
-  }
-  if (step) {
-    return (
-      <ExercisePicker
-        picked={picked}
-        onPick={setPicked}
-        onCancel={() => { setPicked([]); show() }}
-        onNew={() => show('new')}
-        onDone={() => {
-          const added = picked.map((exercise) => newEntry(exercise, unit))
-          setDraft((old) => ({ ...old, entries: [...old.entries, ...added] }))
-          setOpen(added[0]?.key)
-          setPicked([])
-          show()
-        }}
-      />
-    )
-  }
-
+  const { adding, add } = useAdding((picked) => {
+    const added = picked.map((exercise) => newEntry(exercise, unit))
+    setDraft((old) => ({ ...old, entries: [...old.entries, ...added] }))
+    setOpen(added[0]?.key)
+  })
+  if (adding) return adding
   return (
-    <main>
+    <div className="page">
       {/* A change made while saving would be lost, so wait for the answer. */}
       <div className="stack" inert={busy}>
         <div className="bar">
@@ -170,7 +146,7 @@ function Editor({ template, onReload }: { template?: Template; onReload?: () => 
             ))}
           </ul>
         )}
-        <button className="button" onClick={() => show('list')}>Add exercises</button>
+        <button className="button" onClick={add}>Add exercises</button>
         {template && <button className="text-button danger" onClick={() => { setProblem(''); setDeleting(true) }}>Delete template</button>}
       </div>
 
@@ -185,6 +161,6 @@ function Editor({ template, onReload }: { template?: Template; onReload?: () => 
       {blocker.state === 'blocked' && (
         <Ask title="Leave without saving?" yes="Leave" no="Keep editing" onYes={() => blocker.proceed()} onNo={() => blocker.reset()} />
       )}
-    </main>
+    </div>
   )
 }

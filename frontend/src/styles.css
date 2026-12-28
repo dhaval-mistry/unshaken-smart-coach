@@ -116,6 +116,57 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 }
 .mark.on { background: var(--blue); color: #fff; }
 
+/* Do a workout */
+.pill {
+  flex: none; display: flex; align-items: center; height: 44px; padding: 0 20px; border: 0; border-radius: 22px;
+  background: var(--blue-soft); color: var(--blue); font-size: 16px; font-weight: 600;
+}
+.pill.primary { background: var(--blue); color: #fff; }
+.pill:disabled { opacity: 0.6; cursor: default; }
+.startable { display: flex; align-items: center; gap: 12px; }
+.choices { display: flex; flex: none; gap: 12px; }
+.active-workout {
+  display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px 16px;
+  border-radius: 14px; background: var(--ink); color: #fff;
+}
+.start { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; padding: 12px 0; background: #fff; }
+.note { padding: 16px; border-radius: 14px; background: var(--blue-soft); }
+.workout { gap: 14px; }
+.adding { max-width: 640px; }
+.workout h1 { font-size: 22px; line-height: 28px; }
+.workout.finish { gap: 24px; max-width: 480px; }
+.workout.finish h1, .adding h1 { font-size: 30px; line-height: 36px; }
+.workout-top { position: sticky; top: 0; z-index: 1; display: flex; flex-direction: column; gap: 14px; padding: 16px 0 10px; background: #fff; font-variant-numeric: tabular-nums; }
+.workout-top .heading { align-items: center; }
+.progress { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.progress div { height: 100%; border-radius: 2px; background: var(--blue); }
+.finished { display: flex; color: var(--blue); }
+.doing { padding: 16px 0 6px; }
+.doing-title { display: flex; align-items: center; gap: 16px; padding-bottom: 8px; overflow-wrap: anywhere; }
+.doing-title .tile { width: 72px; height: 72px; border-radius: 16px; }
+.doing h2 { font-size: 21px; line-height: 26px; }
+.sets form { display: flex; flex: 1; align-items: center; gap: inherit; }
+.result { flex: 1; font-size: 20px; }
+.log {
+  flex: none; display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; margin-left: auto; padding: 0;
+  border: 2px solid var(--blue); border-radius: 50%; background: #fff; color: var(--blue);
+}
+.log.done { background: var(--blue); color: #fff; }
+.log.drop { border-color: var(--border); color: var(--ink); }
+.quiet { color: var(--muted); font-size: 15px; font-weight: 500; }
+.end { margin-left: auto; }
+.resting { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 0 18px; border-radius: 18px; background: var(--ink); color: #fff; }
+.resting .clock { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.resting button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: #fff; font-weight: 600; }
+.resting :focus-visible { outline-color: #fff; }
+.numbers { display: flex; gap: 28px; }
+.numbers p { display: flex; flex-direction: column; color: var(--muted); font-size: 15px; }
+.numbers strong { color: var(--ink); font-size: 40px; line-height: 44px; }
+.choice { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 0; border: solid var(--line); border-width: 1px 0; }
+.choice input { width: 26px; height: 26px; margin: 0; accent-color: var(--blue); }
+.last { gap: 6px; }
+.last .danger { align-self: center; }
+
 /* Sign-in, first visit and connection messages */
 .gate {
   display: flex; flex-direction: column; justify-content: space-between; gap: 40px;
@@ -125,7 +176,7 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 
 /* Signed-in screens: phone first */
 .app { max-width: 1120px; margin: 0 auto; padding: 0 20px calc(96px + env(safe-area-inset-bottom)); }
-.app main { display: flex; flex-direction: column; gap: 20px; padding-top: 4px; }
+.app main, .page { display: flex; flex-direction: column; gap: 20px; padding-top: 4px; }
 .top { display: flex; align-items: center; justify-content: space-between; height: 64px; }
 .home-link { display: flex; align-items: center; min-height: 44px; }
 .avatar {
@@ -148,12 +199,22 @@ dialog h2 { font-size: 22px; line-height: 28px; }
   /* One template has its own bar, so the logo row would only take space. */
   .app:has(.detail .bar) .home-link, .app:has(.detail .bar) .avatar { display: none; }
   .app:has(.detail .bar) .top { height: 0; }
+  /* A workout uses the whole screen. */
+  .app:has(.workout) .top { display: none; }
+  .app:has(.workout) { padding-bottom: 20px; }
+  .workout.page { min-height: calc(100dvh - 24px); }
+  .workout > .footer, .last { margin-top: auto; }
 }
 @media (min-width: 900px) {
   .split { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 64px; align-items: start; }
   .split > :first-child li { border: 0; }
   .split > :first-child .row { padding: 8px 16px; border-radius: 14px; }
   .split [aria-current] { background: var(--blue-soft); }
+  .workout .split { padding-top: 14px; }
+  .workout .split .doing { padding-top: 0; }
+  .doing h2 { font-size: 26px; line-height: 32px; }
+  .doing-title .tile { width: 112px; height: 112px; }
+  .sets, .resting { max-width: 520px; }
 }
 
 @media (min-width: 768px) {

@@ -3,7 +3,7 @@ import type { WeightUnit } from '../api/session'
 import type { Entry, Exercise, Kind, NewPlan, Target } from '../api/templates'
 
 /** The API accepts up to 10 minutes. Older plans can hold more. */
-const MAX_REST = 600
+export const MAX_REST = 600
 const METERS = { lb: 1609.344, kg: 1000 }
 export const distanceUnit = (unit: WeightUnit) => (unit === 'lb' ? 'mi' : 'km')
 
@@ -33,7 +33,7 @@ let lastKey = 0
 const nextKey = () => ++lastKey
 
 const plain = (value: string | number) => String(Number(value))
-const showDistance = (meters: string, unit: WeightUnit) => String(Math.round((Number(meters) / METERS[unit]) * 100) / 100)
+export const showDistance = (meters: string, unit: WeightUnit) => String(Math.round((Number(meters) / METERS[unit]) * 100) / 100)
 
 export const emptySet = (unit: WeightUnit): SetDraft =>
   ({ key: nextKey(), weight: '', weightUnit: unit, reps: '', minutes: '', seconds: '', distance: '' })
@@ -50,6 +50,17 @@ export const newEntry = (exercise: Exercise, unit: WeightUnit): EntryDraft => ({
 /** The next set usually matches the last one. */
 export const copySet = (set: SetDraft): SetDraft => ({ ...set, key: nextKey() })
 
+export const setDraft = (set: Target, unit: WeightUnit): SetDraft => ({
+  key: nextKey(),
+  weight: set.suggested_weight === null ? '' : plain(set.suggested_weight),
+  weightUnit: set.weight_unit ?? unit,
+  reps: set.target_reps === null ? '' : String(set.target_reps),
+  minutes: set.target_duration_seconds === null ? '' : String(Math.floor(set.target_duration_seconds / 60)),
+  seconds: set.target_duration_seconds === null ? '' : String(set.target_duration_seconds % 60).padStart(2, '0'),
+  distance: set.target_distance_meters === null ? '' : showDistance(set.target_distance_meters, unit),
+  saved: set,
+})
+
 export function toDraft(name: string, exercises: Entry[], unit: WeightUnit): Draft {
   return {
     name,
@@ -59,16 +70,7 @@ export function toDraft(name: string, exercises: Entry[], unit: WeightUnit): Dra
       name: entry.name,
       kind: entry.measurement_kind,
       rest: entry.sets.every((set) => set.rest_seconds === entry.sets[0]!.rest_seconds) ? Math.min(entry.sets[0]!.rest_seconds, MAX_REST) : null,
-      sets: entry.sets.map((set) => ({
-        key: nextKey(),
-        weight: set.suggested_weight === null ? '' : plain(set.suggested_weight),
-        weightUnit: set.weight_unit ?? unit,
-        reps: set.target_reps === null ? '' : String(set.target_reps),
-        minutes: set.target_duration_seconds === null ? '' : String(Math.floor(set.target_duration_seconds / 60)),
-        seconds: set.target_duration_seconds === null ? '' : String(set.target_duration_seconds % 60).padStart(2, '0'),
-        distance: set.target_distance_meters === null ? '' : showDistance(set.target_distance_meters, unit),
-        saved: set,
-      })),
+      sets: entry.sets.map((set) => setDraft(set, unit)),
     })),
   }
 }
@@ -85,6 +87,50 @@ const decimal = (text: string) => text.trim().replace(/,(?=\d{1,2}$)/, '.')
 const isDecimal = (text: string) => /^(\d{1,7}(\.\d{0,3})?|\.\d{1,3})$/.test(text)
 const isWhole = (text: string) => /^\d{1,9}$/.test(text.trim())
 
+/** Reads one typed set. `fail` gets plain words when something is missing. */
+export function readSet(kind: Kind, set: SetDraft, number: number, unit: WeightUnit, fail: (words: string) => never): Target {
+  const target: Target = {
+    set_number: number,
+    target_reps: null,
+    target_duration_seconds: null,
+    target_distance_meters: null,
+    suggested_weight: null,
+    weight_unit: null,
+    rest_seconds: Math.min(set.saved?.rest_seconds ?? 120, MAX_REST),
+  }
+  if (kind === 'reps') {
+    if (!isWhole(set.reps) || Number(set.reps) === 0) fail(`add reps to set ${number}.`)
+    target.target_reps = Number(set.reps)
+    const weight = decimal(set.weight)
+    if (weight) {
+      if (!isDecimal(weight)) fail(`check the weight in set ${number}.`)
+      target.suggested_weight = plain(weight)
+      target.weight_unit = set.weightUnit
+    }
+    return target
+  }
+  const minutes = set.minutes.trim() || '0'
+  const seconds = set.seconds.trim() || '0'
+  const time = isWhole(minutes) && isWhole(seconds) ? Number(minutes) * 60 + Number(seconds) : 0
+  if (!time) fail(`add a time to set ${number}.`)
+  target.target_duration_seconds = time
+  if (set.saved?.suggested_weight != null) {
+    target.suggested_weight = set.saved.suggested_weight
+    target.weight_unit = set.saved.weight_unit
+  }
+  if (kind === 'duration_distance') {
+    const distance = decimal(set.distance)
+    const saved = set.saved?.target_distance_meters
+    if (saved != null && distance === showDistance(saved, unit)) target.target_distance_meters = saved
+    else {
+      const meters = isDecimal(distance) ? Math.round(Number(distance) * METERS[unit] * 1000) / 1000 : 0
+      if (!meters) fail(`add a distance to set ${number}.`)
+      target.target_distance_meters = String(meters)
+    }
+  }
+  return target
+}
+
 /** Checks what was typed. Throws a PlanProblem in plain words when something is missing. */
 export function toPlan(draft: Draft, unit: WeightUnit): NewPlan {
   const name = draft.name.trim()
@@ -99,47 +145,8 @@ export function toPlan(draft: Draft, unit: WeightUnit): NewPlan {
         exercise_id: entry.exerciseId,
         position: index + 1,
         sets: entry.sets.map((set, at) => {
-          const number = at + 1
-          const target: Target = {
-            set_number: number,
-            target_reps: null,
-            target_duration_seconds: null,
-            target_distance_meters: null,
-            suggested_weight: null,
-            weight_unit: null,
-            rest_seconds: Math.min(entry.rest ?? set.saved?.rest_seconds ?? 120, MAX_REST),
-          }
-          if (entry.kind === 'reps') {
-            if (!isWhole(set.reps) || Number(set.reps) === 0) fail(`add reps to set ${number}.`)
-            target.target_reps = Number(set.reps)
-            const weight = decimal(set.weight)
-            if (weight) {
-              if (!isDecimal(weight)) fail(`check the weight in set ${number}.`)
-              target.suggested_weight = plain(weight)
-              target.weight_unit = set.weightUnit
-            }
-            return target
-          }
-          const minutes = set.minutes.trim() || '0'
-          const seconds = set.seconds.trim() || '0'
-          const time = isWhole(minutes) && isWhole(seconds) ? Number(minutes) * 60 + Number(seconds) : 0
-          if (!time) fail(`add a time to set ${number}.`)
-          target.target_duration_seconds = time
-          if (set.saved?.suggested_weight != null) {
-            target.suggested_weight = set.saved.suggested_weight
-            target.weight_unit = set.saved.weight_unit
-          }
-          if (entry.kind === 'duration_distance') {
-            const distance = decimal(set.distance)
-            const saved = set.saved?.target_distance_meters
-            if (saved != null && distance === showDistance(saved, unit)) target.target_distance_meters = saved
-            else {
-              const meters = isDecimal(distance) ? Math.round(Number(distance) * METERS[unit] * 1000) / 1000 : 0
-              if (!meters) fail(`add a distance to set ${number}.`)
-              target.target_distance_meters = String(meters)
-            }
-          }
-          return target
+          const target = readSet(entry.kind, set, at + 1, unit, fail)
+          return entry.rest === null ? target : { ...target, rest_seconds: Math.min(entry.rest, MAX_REST) }
         }),
       }
     }),

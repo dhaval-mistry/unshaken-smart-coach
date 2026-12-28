@@ -39,12 +39,12 @@ export function useSession() {
 }
 
 /** Plain words for a save that failed. The typed text stays on the screen. */
-export function saveProblem(error: unknown) {
+export function saveProblem(error: unknown, other = "That didn't save. Please try again.") {
   if (error instanceof ApiError) {
     if (error.status === 0) return "Can't connect. Check your internet, then try again."
     if (error.status === 401) return "You're signed out. Sign in from a new tab, then save here again."
   }
-  return "That didn't save. Please try again."
+  return other
 }
 
 export type Loaded<T> = { data?: T; problem?: 'missing' | 'offline' | 'failed' | 'signed-out'; reload: () => void }

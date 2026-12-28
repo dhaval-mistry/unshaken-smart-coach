@@ -315,7 +315,7 @@ async def start(request: Request, values: StartWorkout):
 @router.post('/{session_id}/exercises', status_code=201, responses={**ERROR_RESPONSES, 201: {'model': ExerciseAdded}})
 @instrument_workout('workout.exercise.add')
 async def add_exercise(request: Request, session_id: UUID, values: AppendExercise):
-    """Append an exercise to the caller's ad-hoc workout."""
+    """Append an exercise to the caller's active workout."""
     from app.db.workout_sessions import append_exercise
     return await _write(request, lambda c, user: append_exercise(
         c, user, session_id, values.exercise_id, values.position, values.set_count))

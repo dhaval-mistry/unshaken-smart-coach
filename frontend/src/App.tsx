@@ -3,8 +3,10 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ApiError } from './api/client'
 import { readSignInState, type SignInState } from './api/session'
 import { Layout } from './components/Layout'
+import { DoWorkout } from './pages/DoWorkout'
 import { EditTemplate } from './pages/EditTemplate'
 import { Empty } from './pages/Empty'
+import { FinishWorkout } from './pages/FinishWorkout'
 import { Profile } from './pages/Profile'
 import { SignIn } from './pages/SignIn'
 import { Welcome } from './pages/Welcome'
@@ -65,6 +67,8 @@ export function App() {
         <Route element={<Layout name={state.session.display_name} />}>
           <Route index element={<Workouts />} />
           <Route path="templates/:id" element={<Workouts />} />
+          <Route path="workout" element={<DoWorkout />} />
+          <Route path="workout/finish" element={<FinishWorkout />} />
           <Route path="exercises" element={<Empty title="Exercises" note="Your exercises will show here." />} />
           <Route path="history" element={<Empty title="History" note="Your past workouts will show here." />} />
           <Route path="profile" element={<Profile session={state.session} onSignedOut={signedOut} onStale={load} />} />
