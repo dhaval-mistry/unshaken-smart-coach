@@ -89,8 +89,9 @@ The second plan should report `0010_exercise_equipment` with no pending
 migrations. A migration is an explicit operation; startup does not migrate.
 If a plan shows an unexpected target or revision, stop and investigate.
 
-Now [load the exercises](../design/exercise-library.md#set-it-up), while the
-address still uses the administrator.
+Now load the exercises, while the address still uses the administrator. Do only
+steps 1, 2 and 4 of [the exercise library setup](../design/exercise-library.md#set-it-up),
+set `USC_EXERCISE_PICTURES` in `.env`, then come back here.
 
 ## 4. Create the app login
 
