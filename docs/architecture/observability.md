@@ -47,7 +47,7 @@ To set it up, find logs, or switch back, see [Grafana Cloud setup](../setup/graf
 - Alloy keeps only known values from the React app. From the API it removes only a few secret fields, so the API code must never send private data.
 - If Alloy or Grafana is off, the app still works. Those records may be lost.
 - Only our own app and API send logs. We do not collect Docker or PostgreSQL logs.
-- The Grafana Cloud token stays in the private `.env` file. Only Alloy reads it.
+- The Grafana Cloud token stays in the private `.env` file. Only Alloy uses it.
 - The local stores have no backup. They are for development only.
 
 Alerts and Docker or PostgreSQL logs need a new decision.

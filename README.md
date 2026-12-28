@@ -7,7 +7,7 @@ A collaborative learning project building a fitness coaching application. Contri
 - **Local backend:** FastAPI in Docker, PostgreSQL, Google sign-in, private sessions and CSRF protection.
 - **Workout APIs:** exercise search and custom exercises; workout templates, sessions, completed and partial workouts, history and previous performance.
 - **Local testing:** HTTPS through Caddy, Swagger and a Postman workout collection.
-- **Observability:** application logs, metrics and traces, with an optional local Grafana stack.
+- **Observability:** application logs, metrics and traces, shown in Grafana Cloud or a local Grafana.
 
 - **Exercise library:** 1,142 free exercises with steps, pictures and equipment. See [how it works](docs/design/exercise-library.md).
 - **App screens:** sign-in, templates, workouts and exercises. History and profile come next; see the [frontend guide](docs/frontend/README.md).
@@ -23,7 +23,7 @@ flowchart LR
     API --> DB[(PostgreSQL)]
     API -->|Sign-in| Google[Google OAuth]
     Caddy -->|App screens and exercise pictures| Files[Our own files]
-    API -.->|Logs, metrics, traces| Telemetry[Optional Grafana stack]
+    API -.->|Logs, metrics, traces| Telemetry[Grafana Cloud or local Grafana]
 ```
 
 The API checks the signed-in user and owns database access. Sign-in secrets stay on the backend. The [architecture overview](docs/architecture/README.md) links to security rules, API contracts and database design.

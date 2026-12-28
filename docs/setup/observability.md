@@ -32,6 +32,8 @@ in your private `.env`. Other service and diagnostic ports remain internal.
 
 ## Start and check
 
+> Using Grafana Cloud? Start Alloy as shown in [Grafana Cloud setup](grafana-cloud.md). The command below sends data to local Grafana.
+
 From the repository root, start only the five observability services:
 
 ```powershell
