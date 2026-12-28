@@ -116,6 +116,12 @@ class ComposeConfigurationTests(unittest.TestCase):
         self.assertEqual(backend["build"]["args"]["SOURCE_COMMIT"], "test-commit")
         self.assertEqual(backend["image"], "unshaken-backend:test-commit")
 
+    def test_backend_image_runs_the_copied_folders(self):
+        """A copy inside the venv breaks `unshaken-db` and can keep old library code."""
+        dockerfile = (ROOT / "backend" / "Dockerfile").read_text()
+        self.assertNotIn("--no-editable", dockerfile)
+        self.assertIn("COPY --from=builder --chown=10001:10001 /libs /libs", dockerfile)
+
     def test_backend_context_is_deny_by_default(self):
         """Only reviewed source/resource extensions are explicitly admitted."""
         rules = (ROOT / "backend" / ".dockerignore").read_text().splitlines()
