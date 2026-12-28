@@ -11,6 +11,8 @@
   --blue-soft: light-dark(#dfe8fd, #22315a);
   /* Dark keeps a light tile, because the pictures are drawn on white. */
   --tile: light-dark(#fff, #e9effa);
+  /* Every second card. Stronger than the waves, so it never fades into them. */
+  --shade: light-dark(#cddafb, #26376a);
   --line: light-dark(#d5deef, #26324d);
   --border: light-dark(#bcc7dc, #44537a);
   --danger: light-dark(#b42318, #ffa198);
@@ -192,6 +194,11 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .did { display: flex; flex-direction: column; padding-top: 2px; color: var(--muted); font-size: 16px; font-variant-numeric: tabular-nums; }
 .row:has(.did) { align-items: flex-start; }
 .turn { display: inline-block; min-width: 20px; }
+/* Two shades take turns, so each workout is easy to tell apart. */
+.cards { display: flex; flex-direction: column; gap: 10px; }
+.cards > li { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.cards > .shaded { background: var(--shade); }
+.cards .row { padding: 12px 14px; }
 .month { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .best { display: flex; flex-direction: column; padding: 4px 0; color: var(--muted); font-size: 15px; line-height: 22px; font-variant-numeric: tabular-nums; }
 .best > span { display: flex; justify-content: space-between; gap: 16px; }
@@ -277,6 +284,10 @@ dialog h2 { font-size: 22px; line-height: 28px; }
   .split > :first-child li { border: 0; }
   .split > :first-child .row { padding: 8px 16px; border-radius: 14px; }
   .split [aria-current] { background: var(--blue-soft); }
+  .split > :first-child .cards > li { border: 1px solid var(--border); }
+  .split > :first-child .cards > li:has([aria-current]) { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+  .split > :first-child .cards .row { padding: 12px 14px; }
+  .split .cards [aria-current] { background: none; }
   .workout .split { padding-top: 14px; }
   .workout .split .doing { padding-top: 0; }
   .doing h2 { font-size: 26px; line-height: 32px; }
