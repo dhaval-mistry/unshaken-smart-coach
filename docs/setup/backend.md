@@ -83,6 +83,7 @@ The first three migrations in a fresh database plan are:
 
 `0009_simple_workouts` removes the heavy rules and duplicate data added above;
 `0010_exercise_equipment` adds equipment, the Neck body part and five exercise types.
+`0011_simple_types` hides the types and body parts nobody needs and reorders the rest.
 The setup steps are in the [fresh-machine guide](fresh-machine.md).
 
 Alembic also owns its separate `alembic_version` tracking table. That is not

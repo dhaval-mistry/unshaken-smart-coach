@@ -22,7 +22,7 @@ approval for that exact target, run:
 docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target TOKEN_FROM_PLAN
 ```
 
-Run the plan again and confirm it reports `0010_exercise_equipment`
+Run the plan again and confirm it reports `0011_simple_types`
 and no pending revisions.
 
 ## After upgrading an older database

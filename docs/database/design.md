@@ -38,7 +38,8 @@ Saves by the same person take turns. Different people never wait for each other.
 ## Rules the owner approved
 
 - Weight is optional. Zero is a real value; empty means not entered.
-- Cardio needs time and distance. Duration needs time. Bodyweight can use reps or time.
+- The type decides what you log. Duration needs seconds. Every other type needs reps.
+- Old types and body parts are hidden with `is_active`, never deleted.
 - Every template exercise needs at least one set. Rest is 120 seconds unless changed.
 - Deleting a template hides it (`archived_at`). Past workouts keep their link.
 - Completed workouts have no edit or delete feature yet.
@@ -88,7 +89,7 @@ Sign-in tables are described in [authentication](../architecture/authentication.
 | id | SMALLINT | Stable seed identifier. |
 | name | VARCHAR(50) | Required; unique. |
 | sort_order | SMALLINT | Required; unique within this table. |
-| measurement_kind | VARCHAR(20) | Required; reps, duration, or duration_distance. Usual kind for exercises in this category; the approved Bodyweight exception is chosen on the exercise. |
+| measurement_kind | VARCHAR(20) | Required; reps, duration, or duration_distance. Kind for exercises in this category. |
 | is_active | BOOLEAN | Required; default true. |
 
 ### body_parts
@@ -108,7 +109,7 @@ Sign-in tables are described in [authentication](../architecture/authentication.
 | name | VARCHAR(200) | Required; trimmed, nonblank; duplicates allowed. |
 | category_id | SMALLINT | Required FK exercise_categories. |
 | body_part_id | SMALLINT | Required FK body_parts. |
-| measurement_kind | VARCHAR(20) | Required; reps, duration or duration_distance. Custom exercises follow their category, and Bodyweight may be reps or duration. Shared exercises keep their own kind, such as a timed band stretch. |
+| measurement_kind | VARCHAR(20) | Required; reps, duration or duration_distance. Follows the category for new exercises. Older ones, and any a template uses, keep their own kind. |
 | source_type | VARCHAR(20) | Required; provider or custom. |
 | description | TEXT | Nullable. |
 | is_active | BOOLEAN | Required; default true. |

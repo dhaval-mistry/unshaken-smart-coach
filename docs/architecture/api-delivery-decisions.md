@@ -14,7 +14,7 @@ Implementation, review, tests and merge remain separate workflow steps.
   applicable name/ID retention and snapshot rights are confirmed. Live terms
   cannot block synthetic/local APIs or the rest of the workout lifecycle.
 - #22 creates private custom exercises atomically using session ownership,
-  active classification choices, explicit None, and Bodyweight reps/duration.
+  active classification choices. The category decides reps or seconds.
   Names are 1–200 trimmed characters and need not be unique.
 
 ## Local provider direction

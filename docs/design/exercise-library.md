@@ -27,19 +27,40 @@ erDiagram
 |---|---|---|---|
 | Barbell Bench Press | Chest | Barbell | Barbell, Bench |
 | Leg Press | Legs | Machine | Leg Press Machine |
-| Running | Cardio | Cardio | Nothing |
+| Running | Cardio | Duration | Nothing |
+| Ab Wheel Rollout | Core | Reps Only | Ab Wheel |
 
 - Every exercise has our own ID. Templates and workouts use that ID, never the vendor's.
 - An exercise fits you only if you have **everything** it needs. The AI coach will use this later. The app will do this check itself, not the AI. "My equipment" is not built yet.
 - The list is as good as the dataset. For example, Barbell Back Squat lists a barbell but no rack. We must fix this before the AI coach uses it.
 - The dataset only says "machine". The converter names the real one from the exercise name.
 
+## What you log
+
+```mermaid
+flowchart LR
+    T{Type} -- Duration --> A[Seconds]
+    T -- "Any other type" --> B["Reps, and weight if you like"]
+```
+
+Types: Barbell, Dumbbell, Kettlebell, Cable, Machine, Bodyweight, Resistance Band, Duration, Reps Only, Other.
+
+Body parts: Arms, Back, Cardio, Chest, Core, Full Body, Legs, Other, Shoulders, Neck.
+
+Older choices (Assisted Bodyweight, Cardio type, Small Equipment, None, Olympic) are hidden, not deleted. An exercise that already uses one keeps it.
+
+## Basic templates
+
+Everyone sees three: **Full Body**, **Upper Body** and **At Home, No Equipment**. The import adds them. You can start one or copy it, but not change it. They have no weights.
+
 ## Rules the owner approved
 
 - Nothing goes under "Other" by itself. If the import finds an unknown body part or type, it stops and says which one.
 - Neck exercises go under Neck.
+- Small things such as sandbags, balls and rollers go under Reps Only or Duration, checked one by one.
+- **A bench never counts** when the AI coach checks what you have. You can use the floor instead. The bench still shows on "how to do it".
 - Importing again updates names, steps and pictures. It never changes templates, workouts or your own exercises.
-- How an exercise is counted (reps or time) never changes after the first import.
+- How an exercise is counted (reps or time) can change on a new import, but not while a template uses it. The import lists those.
 - An exercise missing from a newer file stays. Someone may be using it.
 - 15 exercises are left out, because we can't log weight with distance or time yet.
 
@@ -71,7 +92,7 @@ $pictures = "$env:USERPROFILE\.unshaken\exercise-pictures"
 uv run --no-project --with pillow python backend/scripts/convert_open_exercises.py C:\dataset\data\en.json $pictures --media C:\dataset\media
 ```
 
-**3. Update the database** to `0010_exercise_equipment`. Take a backup first; this step can't be undone. See [local setup](../setup/fresh-machine.md#3-start-postgresql-and-migrate). On an older database, also let the app read the new tables:
+**3. Update the database** to `0011_simple_types`. Take a backup first; `0010` can't be undone. See [local setup](../setup/fresh-machine.md#3-start-postgresql-and-migrate). On an older database, also let the app read the new tables:
 
 ```sql
 GRANT SELECT ON public.equipment, public.exercise_equipment TO usc_runtime;

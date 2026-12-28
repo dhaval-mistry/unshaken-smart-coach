@@ -129,7 +129,7 @@
                      "name": "Filter stored exercises",
                      "request": {
                          "method": "GET",
-                         "url": "{{base_url}}/api/v1/exercises?category_id=6&body_part_id=1&source_type=custom"
+                         "url": "{{base_url}}/api/v1/exercises?category_id=6&body_part_id=2&source_type=custom"
                      }
                  },
                  {
@@ -156,7 +156,7 @@
                  {
                      "request":  {
                                      "body":  {
-                                                  "raw":  "{\"name\":\"Manual test exercise\",\"category_id\":6,\"body_part_id\":1}",
+                                                  "raw":  "{\"name\":\"Manual test exercise\",\"category_id\":6,\"body_part_id\":2}",
                                                   "options":  {
                                                                   "raw":  {
                                                                               "language":  "json"

@@ -83,7 +83,7 @@ issue status. All acceptance criteria must be verified in the implementation PR.
   Issues #23, #24, #25 and #30 now record that approved rule; do not reopen it
   during implementation.
 - Required targets follow effective kind: positive reps, positive duration, or
-  positive duration plus distance. Timed Bodyweight needs no dummy reps.
+  positive duration plus distance (older exercises only).
 - Weight stays optional; zero with kg/lb is explicit, not missing. New sets use
   the existing 120-second rest default; completion starts rest only once.
 - Only one workout per user is active. Snapshot and completed performance survive

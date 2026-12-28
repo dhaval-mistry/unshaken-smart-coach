@@ -48,6 +48,27 @@ test('the menu opens each screen', async () => {
   }
 })
 
+test('I can change my name and unit', async () => {
+  const fetch = open('/profile', {
+    'GET /auth/onboarding': [NO], 'GET /auth/session': [SESSION],
+    'PATCH /profile': ['offline', { status: 200, body: { display_name: 'Sam', preferred_weight_unit: 'kg' } }],
+  })
+  const name = await screen.findByLabelText('Your name')
+  await userEvent.clear(name)
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(screen.getByRole('alert').textContent).toBe('Please enter your name.')
+  await userEvent.type(name, ' Sam ')
+  await userEvent.click(screen.getByLabelText('Kilograms (kg)'))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect((await screen.findByRole('alert')).textContent).toContain("Can't connect")
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect((await screen.findByRole('status')).textContent).toBe('Saved.')
+  expect(screen.getByRole('link', { name: 'Your profile' }).textContent).toBe('S')
+  const patch = sent(fetch, '/profile', 'PATCH')[1]!
+  expect(JSON.parse(patch.body as string)).toEqual({ display_name: 'Sam', preferred_weight_unit: 'kg' })
+  expect(patch.headers).toMatchObject({ 'X-CSRF-Token': 'session-proof' })
+})
+
 test('sign out returns to the first screen, and a failure keeps me signed in', async () => {
   const fetch = open('/profile', {
     'GET /auth/onboarding': [NO], 'GET /auth/session': [SESSION],

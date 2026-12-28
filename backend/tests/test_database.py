@@ -156,14 +156,14 @@ def test_schema_and_seed_contract(engine):
             assert {i.name for i in table.indexes}<=actual_indexes
             assert {i.name for i in table.constraints if isinstance(i,sa.CheckConstraint) and i.name is not None} <= {
                 i["name"] for i in inspector.get_check_constraints(table.name)}
-        assert MigrationContext.configure(c).get_current_revision()=="0010_exercise_equipment"
+        assert MigrationContext.configure(c).get_current_revision()=="0011_simple_types"
         cats=c.execute(sa.select(s.exercise_categories).order_by(s.exercise_categories.c.sort_order)).mappings().all()
-        assert [x["name"] for x in cats]==["Barbell","Dumbbell","Machine/Other","Bodyweight","Assisted Bodyweight","Reps Only","Cardio","Duration","Kettlebell","Resistance Band","Cable","Machine","Small Equipment"]
-        assert [x["id"] for x in cats]==list(range(1,14))
-        assert [x["measurement_kind"] for x in cats]==["reps"]*6+["duration_distance","duration"]+["reps"]*5
+        assert [x["name"] for x in cats]==["Barbell","Dumbbell","Kettlebell","Cable","Machine","Bodyweight","Resistance Band","Duration","Reps Only","Other","Assisted Bodyweight","Cardio","Small Equipment"]
+        assert [x["id"] for x in cats]==[1,2,9,11,12,4,10,8,6,3,5,7,13]
+        assert {x["name"]:x["measurement_kind"] for x in cats if x["measurement_kind"]!="reps"}=={"Duration":"duration","Cardio":"duration_distance"}
         parts=c.execute(sa.select(s.body_parts).order_by(s.body_parts.c.sort_order)).mappings().all()
         assert [x["name"] for x in parts]==["None","Arms","Back","Cardio","Chest","Core","Full Body","Legs","Olympic","Other","Shoulders","Neck"]
-        assert all(x["is_active"] for x in [*cats,*parts])
+        assert [x["name"] for x in [*cats,*parts] if not x["is_active"]]==["Assisted Bodyweight","Cardio","Small Equipment","None","Olympic"]
 
 
 @pytest.mark.parametrize("weight,unit",[(None,"kg"),(1,None),(1,"oz"),(-1,"kg"),("NaN","kg")])
@@ -216,7 +216,7 @@ def test_plan_and_repeat_upgrade_are_read_only_at_head(engine):
     """No migration/seed recreation at head and stale approval tokens fail."""
     with engine.connect() as c:
         details,token=migration_plan(c,database_url())
-        assert details["current_revision"]=="0010_exercise_equipment" and details["planned_migrations"]==[]
+        assert details["current_revision"]=="0011_simple_types" and details["planned_migrations"]==[]
         count=c.execute(sa.select(sa.func.count()).select_from(s.exercise_categories)).scalar_one()
     config=alembic_config()
     config.attributes["disposable_test"]=True
@@ -246,7 +246,7 @@ def test_fresh_downgrade_upgrade_and_seed_conflict(engine,monkeypatch):
         with pytest.raises(RuntimeError,match="cannot be undone"):
             command.downgrade(cfg,"base")
         with database_engine(url).connect() as c:
-            assert MigrationContext.configure(c).get_current_revision()=="0010_exercise_equipment"
+            assert MigrationContext.configure(c).get_current_revision()=="0011_simple_types"
     url=new_disposable_database(engine,"older_rollback")
     with monkeypatch.context() as patch:
         patch.setenv("DATABASE_URL",url.render_as_string(hide_password=False))
@@ -964,13 +964,12 @@ def test_profile_patch_documents_openapi_and_safe_telemetry():
 
 
 def test_exercise_creation_and_search_ownership(engine, exercise_api):
-    """Create both Bodyweight kinds and keep another person's custom rows private."""
+    """The type decides reps or time, and another person's custom rows stay private."""
     browser, other, headers, _ = exercise_api
     name = "Private " + str(uuid4())
-    for kind in ["reps", "duration"]:
+    for category, kind in ((6, "reps"), (8, "duration")):
         response = browser.post("/api/v1/exercises", headers=headers, json={
-            "name": "  " + name + "  ", "category_id": 4,
-            "body_part_id": 1, "measurement_kind": kind,
+            "name": "  " + name + "  ", "category_id": category, "body_part_id": 2,
         })
         assert response.status_code == 201, response.text
         assert response.json()["measurement_kind"] == kind
@@ -1015,7 +1014,7 @@ def test_exercise_library_paginates_after_filtering_and_keeps_rows_private(engin
         return response.json()['id']
 
     owned = [create_custom(browser, headers) for _ in range(2)]
-    mismatched = {create_custom(browser, headers, category=2), create_custom(browser, headers, body=1)}
+    mismatched = {create_custom(browser, headers, category=2), create_custom(browser, headers, body=3)}
     foreign = create_custom(other, other_headers)
     inactive = create_custom(browser, headers)
     with engine.begin() as c:
@@ -1048,7 +1047,7 @@ def test_exercise_library_paginates_after_filtering_and_keeps_rows_private(engin
     assert [item['id'] for item in items] == sorted(owned)
     assert all(item['source_type'] == 'custom' and item['source'] == 'stored' for item in items)
     assert all(item['category_id'] == 1 and item['body_part_id'] == 2 for item in items)
-    for different in ({'q': 'different'}, {'category_id': 2}, {'body_part_id': 1}, {'source_type': 'provider'}):
+    for different in ({'q': 'different'}, {'category_id': 2}, {'body_part_id': 3}, {'source_type': 'provider'}):
         assert browser.get(path, params={**criteria, **different, 'cursor': cursor}).status_code == 422
     alternate = other.get(path, params=criteria).json()
     assert [item['id'] for item in alternate['items']] == [foreign]
@@ -1091,7 +1090,7 @@ def test_template_create_replace_ownership_and_version(engine, exercise_api):
     browser, other, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
         'name': 'Synthetic template exercise', 'category_id': 4,
-        'body_part_id': 1, 'measurement_kind': 'reps',
+        'body_part_id': 2, 'measurement_kind': 'reps',
     })
     assert exercise.status_code == 201
     plan = {'name': 'Synthetic plan', 'exercises': [{'exercise_id': exercise.json()['id'],
@@ -1115,8 +1114,8 @@ def test_template_invalid_replacement_preserves_original(engine, exercise_api):
     """A failed whole-plan edit leaves its prior version and children intact."""
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Synthetic invalid-edit exercise', 'category_id': 4,
-        'body_part_id': 1, 'measurement_kind': 'duration',
+        'name': 'Synthetic invalid-edit exercise', 'category_id': 8,
+        'body_part_id': 2, 'measurement_kind': 'duration',
     }).json()
     entry = {'exercise_id': exercise['id'], 'position': 1,
              'sets': [{'set_number': 1, 'target_duration_seconds': 30}]}
@@ -1146,18 +1145,24 @@ def test_template_saves_kind_targets_weights_order_and_default_rest(engine, exer
         (8, None, {'target_duration_seconds': 45}),
         (7, None, {'target_duration_seconds': 60, 'target_distance_meters': '25.500',
                    'suggested_weight': '2.500', 'weight_unit': 'lb'}),
-        (4, 'duration', {'target_duration_seconds': 30}),
+        (8, 'duration', {'target_duration_seconds': 30}),
     ]
     entries = []
     exercise_ids = []
     for position, (category, kind, target) in enumerate(exercise_specs, start=1):
-        body = {'name': f'Synthetic kind {position}', 'category_id': category, 'body_part_id': 1}
+        body = {'name': f'Synthetic kind {position}', 'category_id': category, 'body_part_id': 2}
         if kind is not None:
             body['measurement_kind'] = kind
-        response = browser.post('/api/v1/exercises', headers=headers, json=body)
-        assert response.status_code == 201, response.text
-        exercise_ids.append(UUID(response.json()['id']))
-        entries.append({'exercise_id': response.json()['id'], 'position': position,
+        if category == 7:
+            # Cardio is no longer offered, but older exercises can still hold a distance.
+            with engine.begin() as connection:
+                made = str(exercise(connection, category=7))
+        else:
+            response = browser.post('/api/v1/exercises', headers=headers, json=body)
+            assert response.status_code == 201, response.text
+            made = response.json()['id']
+        exercise_ids.append(UUID(made))
+        entries.append({'exercise_id': made, 'position': position,
                         'sets': [{'set_number': 1, **target}]})
 
     entries[0]['sets'] = [
@@ -1202,7 +1207,7 @@ def test_template_keeps_repeated_exercise_entries_distinct_and_ordered(engine, e
     """Repeated exercise IDs remain separate entries in their explicit position order."""
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Synthetic repeated exercise', 'category_id': 1, 'body_part_id': 1,
+        'name': 'Synthetic repeated exercise', 'category_id': 1, 'body_part_id': 2,
     }).json()
     created = browser.post('/api/v1/workout-templates', headers=headers, json={
         'name': 'Repeated exercise plan',
@@ -1231,7 +1236,7 @@ def test_incomplete_template_has_specific_error_and_writes_nothing(engine, exerc
     """Absent required plan content maps to incomplete_template before any write."""
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Synthetic incomplete exercise', 'category_id': 1, 'body_part_id': 1,
+        'name': 'Synthetic incomplete exercise', 'category_id': 1, 'body_part_id': 2,
     }).json()
     entry = {'exercise_id': exercise['id'], 'position': 1, 'sets': [{'set_number': 1}]}
     plan = {'name': 'Incomplete plan', 'exercises': [entry]}
@@ -1258,7 +1263,7 @@ def test_template_rejects_malformed_fields_and_invalid_planned_rest(engine, exer
     """Malformed targets, order, owner fields, and client timer controls fail safely."""
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Synthetic malformed exercise', 'category_id': 1, 'body_part_id': 1,
+        'name': 'Synthetic malformed exercise', 'category_id': 1, 'body_part_id': 2,
     }).json()
     valid_entry = {'exercise_id': exercise['id'], 'position': 1,
                    'sets': [{'set_number': 1, 'target_reps': 8}]}
@@ -1301,7 +1306,7 @@ def test_template_foreign_private_exercise_is_not_disclosed(engine, exercise_api
     """Shared exercises are accessible while foreign/private IDs use safe not-found."""
     browser, other, headers, _ = exercise_api
     private_exercise = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Synthetic private template exercise', 'category_id': 1, 'body_part_id': 1,
+        'name': 'Synthetic private template exercise', 'category_id': 1, 'body_part_id': 2,
     }).json()
     with engine.begin() as connection:
         shared_id = exercise(connection)
@@ -1341,7 +1346,7 @@ def test_template_failure_after_replacement_rolls_back_everything(engine, exerci
     """An exception after child replacement preserves the previous plan and version."""
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Synthetic rollback exercise', 'category_id': 1, 'body_part_id': 1,
+        'name': 'Synthetic rollback exercise', 'category_id': 1, 'body_part_id': 2,
     }).json()
     entry = {'exercise_id': exercise['id'], 'position': 1,
              'sets': [{'set_number': 1, 'target_reps': 8}]}
@@ -1379,7 +1384,7 @@ def test_template_edit_does_not_rewrite_history_snapshot_or_actuals(engine, exer
     """Replacing a template leaves retained snapshots and completed actuals unchanged."""
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Synthetic snapshot exercise', 'category_id': 1, 'body_part_id': 1,
+        'name': 'Synthetic snapshot exercise', 'category_id': 1, 'body_part_id': 2,
     }).json()
     entry = {'exercise_id': exercise['id'], 'position': 1,
              'sets': [{'set_number': 1, 'target_reps': 8}]}
@@ -1434,7 +1439,7 @@ def test_template_concurrent_edits_reject_stale_version(engine, exercise_api):
 
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Synthetic concurrent exercise', 'category_id': 1, 'body_part_id': 1,
+        'name': 'Synthetic concurrent exercise', 'category_id': 1, 'body_part_id': 2,
     }).json()
     entry = {'exercise_id': exercise['id'], 'position': 1,
              'sets': [{'set_number': 1, 'target_reps': 8}]}
@@ -1473,7 +1478,7 @@ def test_template_list_pages_owned_and_shared_templates(engine, exercise_api):
     browser, other, headers, _ = exercise_api
     path = '/api/v1/workout-templates'
     created_exercise = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Template read fixture', 'category_id': 1, 'body_part_id': 1,
+        'name': 'Template read fixture', 'category_id': 1, 'body_part_id': 2,
     })
     assert created_exercise.status_code == 201, created_exercise.text
     # Each character takes six JSON bytes, so these pages exceed the former
@@ -1534,7 +1539,7 @@ def test_template_detail_is_ordered_and_version_consistent(engine, exercise_api)
     browser, other, headers, _ = exercise_api
     path = '/api/v1/workout-templates'
     ex = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Template details fixture', 'category_id': 1, 'body_part_id': 1,
+        'name': 'Template details fixture', 'category_id': 1, 'body_part_id': 2,
     })
     assert ex.status_code == 201, ex.text
     exercise_id = ex.json()['id']
@@ -1603,7 +1608,7 @@ def test_template_rest_bounds_readback_and_immutable_capture(exercise_api):
     browser, _, headers, _ = exercise_api
     path = '/api/v1/workout-templates'
     ex = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': 'Planned rest fixture', 'category_id': 1, 'body_part_id': 1,
+        'name': 'Planned rest fixture', 'category_id': 1, 'body_part_id': 2,
     }).json()['id']
     sets = [{'set_number': 1, 'target_reps': 8, 'rest_seconds': 0},
             {'set_number': 2, 'target_reps': 8, 'rest_seconds': 600},
@@ -1789,7 +1794,7 @@ def test_start_template_and_adhoc_capture(engine, exercise_api):
     browser, other, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
         'name': 'Synthetic captured exercise', 'category_id': 4,
-        'body_part_id': 1, 'measurement_kind': 'reps',
+        'body_part_id': 2, 'measurement_kind': 'reps',
     }).json()
     plan = {'name': 'Captured plan', 'exercises': [{'exercise_id': exercise['id'],
             'position': 1, 'sets': [{'set_number': 1, 'target_reps': 8}]}]}
@@ -1829,7 +1834,7 @@ def test_start_template_and_adhoc_capture(engine, exercise_api):
     assert adhoc.status_code == 201, adhoc.text
     other_exercise = other.post('/api/v1/exercises', headers=other_headers, json={
         'name': 'Synthetic other exercise', 'category_id': 4,
-        'body_part_id': 1, 'measurement_kind': 'reps',
+        'body_part_id': 2, 'measurement_kind': 'reps',
     }).json()
     session_id = adhoc.json()['id']
     appended = other.post(f'/api/v1/workout-sessions/{session_id}/exercises', headers=other_headers,
@@ -1902,7 +1907,7 @@ def test_workout_routes_enforce_ownership_and_terminal_conflicts(engine, exercis
     assert wrong_origin.status_code == 403
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
         'name': 'Synthetic lifecycle ownership', 'category_id': 4,
-        'body_part_id': 1, 'measurement_kind': 'reps',
+        'body_part_id': 2, 'measurement_kind': 'reps',
     }).json()
     entry = {'exercise_id': exercise['id'], 'position': 1,
              'sets': [{'set_number': 1, 'target_reps': 8}]}
@@ -2012,7 +2017,7 @@ def test_template_partial_save_never_updates_the_template(engine, exercise_api):
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
         'name': 'Partial source exercise', 'category_id': 4,
-        'body_part_id': 1, 'measurement_kind': 'reps',
+        'body_part_id': 2, 'measurement_kind': 'reps',
     }).json()
     entry = {'exercise_id': exercise['id'], 'position': 1,
              'sets': [{'set_number': 1, 'target_reps': 8}, {'set_number': 2, 'target_reps': 8}]}
@@ -2041,7 +2046,7 @@ def test_finish_target_foreign_and_unknown_exercises_are_not_found(engine, exerc
         other.cookies.get('__Host-unshaken_session'))}
     def create(client, auth, name):
         return client.post('/api/v1/exercises', headers=auth, json={
-            'name': name, 'category_id': 4, 'body_part_id': 1, 'measurement_kind': 'reps',
+            'name': name, 'category_id': 4, 'body_part_id': 2, 'measurement_kind': 'reps',
         }).json()['id']
     owned = create(browser, headers, 'Owned synthetic')
     foreign = create(other, other_headers, 'Foreign synthetic')
@@ -2070,7 +2075,7 @@ def test_adhoc_append_failure_rolls_back_parent_and_children(engine, exercise_ap
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
         'name': 'Synthetic append rollback', 'category_id': 4,
-        'body_part_id': 1, 'measurement_kind': 'reps',
+        'body_part_id': 2, 'measurement_kind': 'reps',
     }).json()
     started = browser.post('/api/v1/workout-sessions', headers=headers,
                            json={'name': 'Synthetic rollback draft'})
@@ -2098,7 +2103,7 @@ def test_stale_template_update_keeps_finished_workout_history(engine, exercise_a
     browser, _, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
         'name': 'Synthetic stale update source', 'category_id': 4,
-        'body_part_id': 1, 'measurement_kind': 'reps',
+        'body_part_id': 2, 'measurement_kind': 'reps',
     }).json()
     initial_entry = {'exercise_id': exercise['id'], 'position': 1,
                      'sets': [{'set_number': 1, 'target_reps': 8}]}
@@ -2196,13 +2201,14 @@ def test_workout_openapi_documents_safe_error_envelopes():
 @pytest.mark.parametrize("values", [
     {"name": " "}, {"name": "x" * 201}, {"created_by_user_id": "forged"},
     {"category_id": 32000}, {"body_part_id": 32000}, {"body_part_id": None},
-    {"measurement_kind": "duration"}, {"category_id": 4},
+    {"measurement_kind": "duration"}, {"category_id": 4, "measurement_kind": "duration"},
+    {"category_id": 5}, {"category_id": 7}, {"category_id": 13}, {"body_part_id": 1}, {"body_part_id": 9},
 ])
 def test_custom_exercise_rejects_invalid_fields(exercise_api, values):
     """Reject invalid classifications and owner forgery without partial writes."""
     browser, _, headers, _ = exercise_api
     response = browser.post("/api/v1/exercises", headers=headers, json={
-        "name": "Synthetic input", "category_id": 1, "body_part_id": 1, **values,
+        "name": "Synthetic input", "category_id": 1, "body_part_id": 2, **values,
     })
     assert response.status_code == 422, response.text
 
@@ -2214,7 +2220,7 @@ def test_exercise_auth_csrf_and_strict_search(exercise_api):
     browser, _, _, _ = exercise_api
     assert TestClient(app).get("/api/v1/exercises/search?q=test&live=false").status_code == 401
     assert browser.post("/api/v1/exercises", json={
-        "name": "Synthetic", "category_id": 1, "body_part_id": 1,
+        "name": "Synthetic", "category_id": 1, "body_part_id": 2,
     }).status_code == 403
     for query in ["q=&live=false", "q=a", "q=a&live=maybe", "q=a&live=false&limit=51",
                   "q=a&live=false&owner=forged", "q=a&live=false&cursor=bad",
@@ -2236,7 +2242,7 @@ def test_custom_subtype_failure_rolls_back(engine, exercise_api, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr(Connection, "execute", fail_subtype)
         response = browser.post("/api/v1/exercises", headers=headers, json={
-            "name": name, "category_id": 1, "body_part_id": 1,
+            "name": name, "category_id": 1, "body_part_id": 2,
         })
     assert response.status_code == 500
     with engine.connect() as c:
@@ -2342,7 +2348,7 @@ def test_api_sdk_signals_correlate_and_preserve_privacy(
     try:
         with caplog.at_level(logging.INFO, logger="unshaken.telemetry"):
             created = browser.post("/api/v1/exercises", json={
-                "name": sentinel, "category_id": 1, "body_part_id": 1,
+                "name": sentinel, "category_id": 1, "body_part_id": 2,
             }, headers={**headers, "X-Request-ID": "private-client-id"})
             found = browser.get("/api/v1/exercises/search", params={
                 "q": sentinel, "live": "true",
@@ -2351,7 +2357,7 @@ def test_api_sdk_signals_correlate_and_preserve_privacy(
             monkeypatch.setitem(app.state._state, 'exercise_provider', synthetic_exercise_provider)
             selected = browser.post('/api/v1/provider-exercises', headers=headers, json={
                 'provider': 'synthetic', 'provider_id': provider_identifier,
-                'category_id': 1, 'body_part_id': 1,
+                'category_id': 1, 'body_part_id': 2,
             })
             invalid = browser.get("/api/v1/exercises/search?q=&live=false")
             missing_workout = browser.post(
@@ -2487,7 +2493,7 @@ def test_provider_deadline_releases_call_and_keeps_stored_matches(exercise_api, 
     browser, _, headers, _ = exercise_api
     name = "Deadline " + str(uuid4())
     assert browser.post("/api/v1/exercises", headers=headers, json={
-        "name": name, "category_id": 1, "body_part_id": 1,
+        "name": name, "category_id": 1, "body_part_id": 2,
     }).status_code == 201
     closed = []
     class SlowStream(httpx.AsyncByteStream):
@@ -2540,7 +2546,7 @@ def test_inactive_category_and_stored_only_skip_vendor(engine, exercise_api, mon
     monkeypatch.setattr(routes.httpx, "AsyncClient", unexpected_client)
     browser, _, headers, _ = exercise_api
     assert browser.post("/api/v1/exercises", headers=headers, json={
-        "name": "Invalid category", "category_id": 31000, "body_part_id": 1,
+        "name": "Invalid category", "category_id": 31000, "body_part_id": 2,
     }).status_code == 422
     response = browser.get("/api/v1/exercises/search", params={"q": "synthetic", "live": "false"})
     assert response.status_code == 200
@@ -2633,7 +2639,7 @@ def test_provider_selection_minimal_reuse_and_offline_search(
     browser, other, headers, _ = exercise_api
     adapter = synthetic_exercise_provider
     body = {"provider": adapter.name, "provider_id": adapter.reference.provider_id,
-            "category_id": 4, "body_part_id": 1, "measurement_kind": "duration"}
+            "category_id": 8, "body_part_id": 2, "measurement_kind": "duration"}
     preview = browser.get("/api/v1/exercises/search", params={"q": "synthetic", "live": "true"})
     assert preview.status_code == 200, preview.text
     assert preview.json()["items"][-1] == {
@@ -2672,7 +2678,7 @@ def test_provider_selection_minimal_reuse_and_offline_search(
         assert response.json()["provider"]["status"] == "unavailable"
         assert response.json()["items"][0]["id"] == first.json()["id"]
     conflict = browser.post("/api/v1/provider-exercises", headers=headers, json={
-        **body, "measurement_kind": "reps",
+        **body, "category_id": 6, "measurement_kind": "reps",
     })
     assert conflict.status_code == 409
     assert conflict.json()["error"]["code"] == "conflict"
@@ -2689,7 +2695,7 @@ def test_provider_selection_denies_exercisedb_before_lookup(exercise_api, monkey
     monkeypatch.setenv("EXERCISE_DB_API_KEY", "synthetic-present-key")
     response = browser.post("/api/v1/provider-exercises", headers=headers, json={
         "provider": "exercisedb", "provider_id": "synthetic-restricted-id",
-        "category_id": 1, "body_part_id": 1,
+        "category_id": 1, "body_part_id": 2,
     })
     assert response.status_code == 409, response.text
     assert response.json()["error"]["code"] == "provider_retention_not_permitted"
@@ -2703,7 +2709,7 @@ def test_provider_selection_requires_auth_csrf_and_valid_reference(
     browser, _, headers, _ = exercise_api
     adapter = synthetic_exercise_provider
     body = {"provider": adapter.name, "provider_id": adapter.reference.provider_id,
-            "category_id": 1, "body_part_id": 1}
+            "category_id": 1, "body_part_id": 2}
     assert TestClient(app).post("/api/v1/provider-exercises", json=body).status_code == 401
     assert browser.post("/api/v1/provider-exercises", json=body).status_code == 403
     for invalid in [{"name": "forged"}, {"provider": "unknown"}, {"category_id": 32000},
@@ -2728,7 +2734,7 @@ def test_provider_selection_concurrent_reuse(engine, exercise_api, synthetic_exe
     other_headers = {"Origin": headers["Origin"], "X-CSRF-Token": csrf_token(
         other.cookies.get("__Host-unshaken_session"))}
     body = {"provider": adapter.name, "provider_id": adapter.reference.provider_id,
-            "category_id": 1, "body_part_id": 1}
+            "category_id": 1, "body_part_id": 2}
     with ThreadPoolExecutor(max_workers=2) as pool:
         pending = [pool.submit(client.post, "/api/v1/provider-exercises", headers=csrf, json=body)
                    for client, csrf in [(browser, headers), (other, other_headers)]]
@@ -2759,7 +2765,7 @@ def test_provider_selection_failure_rolls_back(engine, exercise_api, synthetic_e
     adapter = synthetic_exercise_provider
     response = browser.post("/api/v1/provider-exercises", headers=headers, json={
         "provider": adapter.name, "provider_id": adapter.reference.provider_id,
-        "category_id": 1, "body_part_id": 1,
+        "category_id": 1, "body_part_id": 2,
     })
     assert response.status_code == 500
     with engine.connect() as c:
@@ -2780,7 +2786,7 @@ def test_provider_resolution_rechecks_revoked_session(
     monkeypatch.setattr(adapter, "resolve", resolve_then_revoke)
     response = browser.post("/api/v1/provider-exercises", headers=headers, json={
         "provider": adapter.name, "provider_id": adapter.reference.provider_id,
-        "category_id": 1, "body_part_id": 1,
+        "category_id": 1, "body_part_id": 2,
     })
     assert response.status_code == 401
     with engine.connect() as c:
@@ -2800,7 +2806,7 @@ def test_provider_resolution_rejects_mismatched_identity(
     monkeypatch.setattr(adapter, "resolve", wrong_identity)
     response = browser.post("/api/v1/provider-exercises", headers=headers, json={
         "provider": adapter.name, "provider_id": adapter.reference.provider_id,
-        "category_id": 1, "body_part_id": 1,
+        "category_id": 1, "body_part_id": 2,
     })
     assert response.status_code == 503
     with engine.connect() as c:
@@ -2813,7 +2819,7 @@ def test_history_reads_actual_completed_and_partial_lifecycle(engine, exercise_a
     browser, other, headers, _ = exercise_api
     exercise = browser.post('/api/v1/exercises', headers=headers, json={
         'name': 'Synthetic history source', 'category_id': 4,
-        'body_part_id': 1, 'measurement_kind': 'reps',
+        'body_part_id': 2, 'measurement_kind': 'reps',
     }).json()
     template = browser.post('/api/v1/workout-templates', headers=headers, json={
         'name': 'History plan', 'exercises': [{

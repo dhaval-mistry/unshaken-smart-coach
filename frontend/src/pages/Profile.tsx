@@ -1,18 +1,43 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
-import { signOut, type Session } from '../api/session'
+import { signOut, type Preferences, type Session } from '../api/session'
+import { UnitChoice } from '../components/UnitChoice'
+import { saveProblem, useSession } from '../session'
 
-export function Profile({ session, onSignedOut, onStale }: {
+export function Profile({ session, onSaved, onSignedOut, onStale }: {
   session: Session
+  onSaved: (saved: Preferences) => void
   onSignedOut: () => void
   onStale: () => void
 }) {
+  const { send } = useSession()
+  const [name, setName] = useState(session.display_name)
+  const [unit, setUnit] = useState(session.preferred_weight_unit)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
+  const [saved, setSaved] = useState(false)
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    setSaved(false)
+    if (!name.trim()) return setProblem('Please enter your name.')
+    setBusy(true)
+    setProblem('')
+    try {
+      const now = await send<Preferences>('/profile', { method: 'PATCH', body: { display_name: name.trim(), preferred_weight_unit: unit } })
+      setName(now.display_name)
+      setSaved(true)
+      onSaved(now)
+    } catch (error) {
+      setProblem(saveProblem(error))
+    }
+    setBusy(false)
+  }
 
   async function leave() {
     setBusy(true)
     setProblem('')
+    setSaved(false)
     try {
       await signOut(session.csrf_token)
       onSignedOut()
@@ -28,9 +53,16 @@ export function Profile({ session, onSignedOut, onStale }: {
   return (
     <div className="stack narrow">
       <h1>Profile</h1>
-      <p>{session.display_name}</p>
-      <p className="muted">Weight in {session.preferred_weight_unit === 'lb' ? 'pounds (lb)' : 'kilograms (kg)'}</p>
-      {problem && <p role="alert">{problem}</p>}
+      <form className="stack" onSubmit={save} noValidate>
+        <label className="field">Your name
+          <input value={name} maxLength={150} autoComplete="given-name" onChange={(e) => { setName(e.target.value); setSaved(false) }} />
+        </label>
+        <UnitChoice unit={unit} onChange={(next) => { setUnit(next); setSaved(false) }} />
+        <p className="muted small">Weights you already saved keep their unit.</p>
+        {problem && <p role="alert">{problem}</p>}
+        {saved && <p role="status" className="note">Saved.</p>}
+        <button className="button primary" disabled={busy}>Save</button>
+      </form>
       <button className="button" disabled={busy} onClick={leave}>Sign out</button>
     </div>
   )

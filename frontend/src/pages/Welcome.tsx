@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { finishSignUp, type WeightUnit } from '../api/session'
 import { Logo } from '../components/icons'
+import { UnitChoice } from '../components/UnitChoice'
 
 /** Shown once, after the first Google sign-in. */
 export function Welcome({ csrfToken, onDone, onExpired }: {
@@ -37,11 +38,7 @@ export function Welcome({ csrfToken, onDone, onExpired }: {
         <label className="field">Your name
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={150} autoComplete="given-name" />
         </label>
-        <fieldset>
-          <legend>Weight in</legend>
-          <label><input type="radio" name="unit" checked={unit === 'lb'} onChange={() => setUnit('lb')} />Pounds (lb)</label>
-          <label><input type="radio" name="unit" checked={unit === 'kg'} onChange={() => setUnit('kg')} />Kilograms (kg)</label>
-        </fieldset>
+        <UnitChoice unit={unit} onChange={setUnit} />
         {problem && <p role="alert">{problem}</p>}
         <button className="button primary" disabled={saving}>{saving ? 'Saving…' : 'Continue'}</button>
       </form>

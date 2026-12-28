@@ -155,15 +155,10 @@ def _classification(connection, values):
     ), {'category': values.category_id, 'body': values.body_part_id}).mappings().one_or_none()
     if category is None:
         raise InvalidExerciseInput()
-    kind = values.measurement_kind
-    if category['category_name'] == 'Bodyweight':
-        if kind not in {'reps', 'duration'}:
-            raise InvalidExerciseInput()
-    else:
-        if kind is not None and kind != category['category_kind']:
-            raise InvalidExerciseInput()
-        kind = category['category_kind']
-    return category['selected_body_id'], kind
+    # The type alone decides: Duration is timed, everything else counts reps.
+    if values.measurement_kind not in (None, category['category_kind']):
+        raise InvalidExerciseInput()
+    return category['selected_body_id'], category['category_kind']
 
 
 def create_custom(connection, user_id, values):

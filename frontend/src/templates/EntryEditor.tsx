@@ -53,7 +53,7 @@ export function EntryEditor({ entry, unit, open, onToggle, onChange, onRemove, o
                   {entry.kind === 'reps' ? (
                     <>{number('weight', `weight in ${set.weightUnit}`, set.weightUnit)}{number('reps', 'reps', 'reps')}</>
                   ) : (
-                    <>{number('minutes', 'minutes', 'min')}{number('seconds', 'seconds', 'sec')}</>
+                    <>{entry.kind === 'duration_distance' && number('minutes', 'minutes', 'min')}{number('seconds', 'seconds', 'sec')}</>
                   )}
                   {entry.kind === 'duration_distance' && number('distance', `distance in ${distanceUnit(unit)}`, distanceUnit(unit))}
                   {entry.sets.length > 1 && (

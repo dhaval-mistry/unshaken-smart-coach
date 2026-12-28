@@ -85,7 +85,7 @@ docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target T
 docker compose run --rm --no-deps backend unshaken-db plan
 ```
 
-The second plan should report `0010_exercise_equipment` with no pending
+The second plan should report `0011_simple_types` with no pending
 migrations. A migration is an explicit operation; startup does not migrate.
 If a plan shows an unexpected target or revision, stop and investigate.
 

@@ -1,6 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { listTemplates, readTemplate } from '../api/templates'
+import { listTemplates, readTemplate, type TemplateSummary } from '../api/templates'
 import { readWorkout } from '../api/workouts'
 import { Icon } from '../components/icons'
 import { Status } from '../components/Status'
@@ -24,12 +24,47 @@ const SAVED = {
   'not-template': "Workout saved. Your template changed somewhere else, so it wasn't updated.",
 }
 
+const BASIC = 'unshaken-basic-templates'
+/** Open until the person closes it. This device remembers. */
+function basicShown() {
+  try {
+    return localStorage.getItem(BASIC) !== 'closed'
+  } catch {
+    return true
+  }
+}
+function keepBasicShown(shown: boolean) {
+  try {
+    localStorage.setItem(BASIC, shown ? 'open' : 'closed')
+  } catch {
+    // Private windows can refuse. Then it opens again next time.
+  }
+}
+
 function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
   const { data, problem, reload } = useLoad(listTemplates)
   const active = useLoad(readWorkout).data
   const { start, busy, notice } = useStart()
   const { state } = useLocation() as { state: { saved?: keyof typeof SAVED } | null }
-  const shown = wide ? id ?? data?.[0]?.id : undefined
+  const own = data?.filter((one) => one.template_type === 'personal') ?? []
+  const basic = data?.filter((one) => one.template_type === 'sample') ?? []
+  const [showBasic, setShowBasic] = useState(basicShown)
+  const shown = wide ? id ?? (own[0] ?? basic[0])?.id : undefined
+  const rows = (templates: TemplateSummary[]) => (
+    <ul className="rows">
+      {templates.map((template) => (
+        <li key={template.id} className="startable">
+          <Link to={`/templates/${template.id}`} className="row" aria-current={template.id === shown ? 'true' : undefined}>
+            <span className="words">
+              <strong className="big">{template.name}</strong>
+              <span className="muted small">{count(template.exercise_count, 'exercise')}</span>
+            </span>
+          </Link>
+          {!wide && <button className="pill" aria-label={`Start ${template.name}`} onClick={() => start(template.id)} disabled={busy}>Start</button>}
+        </li>
+      ))}
+    </ul>
+  )
   return (
     <div className="split">
       <section className="stack">
@@ -42,23 +77,23 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
           </Link>
         )}
         {!data && <Status problem={problem} reload={reload} />}
-        {data?.length === 0 && <p className="muted">No templates yet. Make your first one.</p>}
-        {!!data?.length && (
-          <ul className="rows">
-            {data.map((template) => (
-              <li key={template.id} className="startable">
-                <Link to={`/templates/${template.id}`} className="row" aria-current={template.id === shown ? 'true' : undefined}>
-                  <span className="words">
-                    <strong className="big">{template.name}</strong>
-                    <span className="muted small">{count(template.exercise_count, 'exercise')}</span>
-                  </span>
-                </Link>
-                {!wide && <button className="pill" aria-label={`Start ${template.name}`} onClick={() => start(template.id)} disabled={busy}>Start</button>}
-              </li>
-            ))}
-          </ul>
+        {data && (
+          <section>
+            <h2 className="group">My templates</h2>
+            {own.length ? rows(own) : <p className="muted">{basic.length ? 'None yet. Make one, or copy a basic one.' : 'None yet. Make your first one.'}</p>}
+            <Link to="/templates/new" state={{ from: '/' }} className="text-button"><Icon name="add" />New template</Link>
+          </section>
         )}
-        {data && <Link to="/templates/new" state={{ from: '/' }} className="text-button"><Icon name="add" />New template</Link>}
+        {basic.length > 0 && (
+          <section>
+            <h2 className="group">
+              <button className="group-button" aria-expanded={showBasic} onClick={() => { keepBasicShown(!showBasic); setShowBasic(!showBasic) }}>
+                Basic templates<Icon name="open" />
+              </button>
+            </h2>
+            {showBasic && rows(basic)}
+          </section>
+        )}
         {notice}
         {data && <button className="button" onClick={() => start()} disabled={busy}>Start empty workout</button>}
       </section>
@@ -87,6 +122,7 @@ function TemplateDetail({ id, back }: { id: string; back?: boolean }) {
             </div>
             <div className="choices">
               {data.template_type === 'personal' && <Link to={`/templates/${id}/edit`} state={{ from: pathname }} className="button">Edit</Link>}
+              {data.template_type === 'sample' && <Link to={`/templates/${id}/copy`} state={{ from: pathname }} className="button">Copy</Link>}
               {!back && <button className="button primary" onClick={() => start(id)} disabled={busy}>Start workout</button>}
             </div>
           </div>

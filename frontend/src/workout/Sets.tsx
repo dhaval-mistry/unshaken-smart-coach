@@ -85,7 +85,7 @@ export function Sets({ entry, unit, typed, editing, busy, onType, onLog, onAddSe
                   <span className="set-number" aria-hidden="true">{number}</span>
                   {kind === 'reps'
                     ? <>{box('weight', `weight in ${draft.weightUnit}`, draft.weightUnit)}{box('reps', 'reps', 'reps')}</>
-                    : <>{box('minutes', 'minutes', 'min')}{box('seconds', 'seconds', 'sec')}</>}
+                    : <>{kind === 'duration_distance' && box('minutes', 'minutes', 'min')}{box('seconds', 'seconds', 'sec')}</>}
                   {kind === 'duration_distance' && box('distance', `distance in ${distanceUnit(unit)}`, distanceUnit(unit))}
                   {editing
                     ? <button type="button" key="remove" className="log drop" aria-label={`Remove set ${number}`} onClick={() => onRemoveSet(set)}><Icon name="remove" /></button>

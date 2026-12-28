@@ -16,13 +16,16 @@ from pathlib import Path
 VENDOR = 'open-exercises'
 # We have no way to log these yet.
 LEFT_OUT = (['weight', 'distance'], ['weight', 'duration'])
+# We log running and other cardio in seconds only.
 KINDS = {('weight', 'reps'): 'reps', ('reps',): 'reps', ('duration',): 'duration',
-         ('distance', 'duration'): 'duration_distance'}
+         ('distance', 'duration'): 'duration'}
+# The dataset times these, but you move in circles or repeats, so we count reps.
+COUNT_REPS = {'band-shoulder-pass-through', 'kettlebell-halo', 'plate-halo'}
 # The first match gives the exercise its type.
 TYPES = (('kettlebell', 'Kettlebell'), ('resistance-band', 'Resistance Band'), ('barbell', 'Barbell'),
          ('ez-bar', 'Barbell'), ('trap-bar', 'Barbell'), ('dumbbell', 'Dumbbell'), ('cable-machine', 'Cable'),
          ('smith-machine', 'Machine'), ('machine', 'Machine'))
-SMALL = {'ab-wheel', 'battle-rope', 'bosu-ball', 'foam-roller', 'medicine-ball', 'sandbag', 'sledgehammer',
+SMALL = {'ab-wheel', 'battle-rope', 'bosu-ball', 'foam-roller', 'jump-rope', 'medicine-ball', 'sandbag', 'sledgehammer',
          'stability-ball', 'suspension-trainer', 'tire', 'weight-plate'}
 LABELS = (('tips', 'tips'), ('goal', 'category'), ('movement', 'pattern'), ('joints', 'mechanic'),
           ('sides', 'laterality'))
@@ -61,21 +64,24 @@ def gear_name(gear, exercise_name):
     return NAMES.get(gear) or gear.replace('-', ' ').title()
 
 
+def kind_of(item):
+    """Is it counted in reps or in seconds?"""
+    return 'reps' if item['id'] in COUNT_REPS else KINDS[tuple(item['metrics'])]
+
+
 def type_of(item):
     """Choose one type for browsing. The full list of equipment is kept beside it."""
+    if kind_of(item) == 'duration':
+        return 'Duration'
     gear = set(item['equipment'])
-    if item['category'] == 'cardio':
-        return 'Cardio'
-    if item['id'].startswith('assisted-'):
-        return 'Assisted Bodyweight'
     for name, kind in TYPES:
         if name in gear:
             return kind
     if gear & SMALL:
-        return 'Small Equipment'
+        return 'Reps Only'
     if gear - SUPPORTS:
         raise ValueError(f'No type for "{item["name"]}": {", ".join(sorted(gear - SUPPORTS))}')
-    return 'Duration' if item['metrics'] == ['duration'] else 'Bodyweight'
+    return 'Bodyweight'
 
 
 def words(label):
@@ -89,7 +95,7 @@ def convert(item):
     return {
         'id': item['id'], 'name': item['name'], 'other_names': item['aliases'],
         'body_part': 'Cardio' if item['category'] == 'cardio' else item['regions'][0].title(),
-        'type': type_of(item), 'kind': KINDS[tuple(item['metrics'])],
+        'type': type_of(item), 'kind': kind_of(item),
         'equipment': sorted({gear_name(gear, item['name']) for gear in item['equipment']}),
         'muscles': [words(name) for name in muscles['primary']],
         'helper_muscles': [words(name) for name in muscles['secondary']],

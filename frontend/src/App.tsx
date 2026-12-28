@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ApiError } from './api/client'
-import { readSignInState, type SignInState } from './api/session'
+import { readSignInState, type Preferences, type SignInState } from './api/session'
 import { Layout } from './components/Layout'
 import { DoWorkout, InWorkout } from './pages/DoWorkout'
 import { EditTemplate } from './pages/EditTemplate'
@@ -56,6 +56,7 @@ export function App() {
     )
   }
 
+  const saved = (changes: Preferences) => setState({ ...state, session: { ...state.session, ...changes } })
   const signedOut = () => {
     setFailed(false)
     setState({ step: 'signed-out' })
@@ -66,6 +67,7 @@ export function App() {
       <Routes>
         <Route path="templates/new" element={<EditTemplate />} />
         <Route path="templates/:id/edit" element={<EditTemplate />} />
+        <Route path="templates/:id/copy" element={<EditTemplate copy />} />
         <Route element={<Layout name={state.session.display_name} />}>
           <Route index element={<Workouts />} />
           <Route path="templates/:id" element={<Workouts />} />
@@ -78,7 +80,7 @@ export function App() {
           <Route path="exercises/new" element={<MakeExercise />} />
           <Route path="exercises/:id" element={<HowTo home="/exercises" />} />
           <Route path="history" element={<Empty title="History" note="Your past workouts will show here." />} />
-          <Route path="profile" element={<Profile session={state.session} onSignedOut={signedOut} onStale={load} />} />
+          <Route path="profile" element={<Profile session={state.session} onSaved={saved} onSignedOut={signedOut} onStale={load} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
