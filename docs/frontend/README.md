@@ -35,7 +35,7 @@ flowchart LR
 | [#85](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/85) | Workout templates | Built |
 | [#86](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/86) | Do a workout | Built |
 | [#87](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/87) | Exercise list, pictures and how to do it | Built |
-| [#88](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/88) | History and profile | Planned |
+| [#88](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/88) | History and profile | Built |
 
 ## Where things are
 
@@ -72,6 +72,12 @@ flowchart LR
 - "Update my template" changes only the sets done today. Everything else in the template stays.
 - If the template was edited during the workout, the update is not offered.
 - Changes are sent one after another. If the workout changed somewhere else, the screen loads the newest.
+
+## History
+
+- Newest first. It shows only the sets you did, and never says "Skipped".
+- Each weight keeps the unit you logged it in.
+- Tap an exercise to see how to do it and your last times.
 
 ## Run it
 

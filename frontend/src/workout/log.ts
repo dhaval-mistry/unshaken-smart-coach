@@ -114,4 +114,18 @@ export function runningRest(workout: Workout): RestTime | undefined {
 export function partOfDay(hour: number) {
   return `${hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening'} workout`
 }
-export const minutesSince = (start: string) => Math.max(0, Math.floor((Date.now() - Date.parse(start)) / 60000))
+export const minutesSince = (start: string, end = Date.now()) => Math.max(0, Math.floor((end - Date.parse(start)) / 60000))
+
+/** For example "Today, 48 min" or "Thu, Dec 24, 1 h 5 min". */
+export function when({ started_at, finished_at }: { started_at: string; finished_at: string }) {
+  const start = new Date(started_at)
+  const now = new Date()
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  const day = start.toDateString() === now.toDateString() ? 'Today'
+    : start.toDateString() === yesterday.toDateString() ? 'Yesterday'
+      : start.toLocaleDateString('en-US', {
+        weekday: 'short', month: 'short', day: 'numeric', year: start.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+      })
+  const minutes = minutesSince(started_at, Date.parse(finished_at))
+  return `${day}, ${minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`}`
+}

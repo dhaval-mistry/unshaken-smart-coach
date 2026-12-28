@@ -1,6 +1,6 @@
 import { api, ApiError } from './client'
 import type { WeightUnit } from './session'
-import type { Kind } from './templates'
+import type { Kind, Page } from './templates'
 
 /** What was done in one set. Weight and distance can arrive as text or as a number. */
 export type Did = {
@@ -49,6 +49,14 @@ export async function readWorkout() {
     throw error
   }
 }
+
+export type PastSummary = Pick<Workout, 'id' | 'name_snapshot' | 'started_at'> & { finished_at: string }
+export type PastWorkout = Workout & PastSummary
+
+/** Finished workouts, newest first. */
+export const listPast = (cursor?: string | null) =>
+  api<Page<PastSummary>>(`/workout-history?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
+export const readPast = (id: string) => api<PastWorkout>(`/workout-history/${id}`)
 
 /** The last set done of this exercise in an earlier workout. */
 export const readLast = async (exerciseId: string) =>

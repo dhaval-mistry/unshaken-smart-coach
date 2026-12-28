@@ -33,7 +33,7 @@ export type Exercise = {
   picture?: string | null
 }
 export type Choice = { id: number; name: string }
-type Page<T> = { items: T[]; next_cursor: string | null }
+export type Page<T> = { items: T[]; next_cursor: string | null }
 
 export async function listTemplates() {
   const all: TemplateSummary[] = []

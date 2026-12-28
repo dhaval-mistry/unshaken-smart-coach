@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { ApiError } from '../api/client'
 import { findExercises, listBodyParts, type Choice, type Exercise } from '../api/templates'
 import { Icon } from '../components/icons'
 import { Status } from '../components/Status'
 import { Tile } from '../components/Tile'
+import { usePages } from '../components/usePages'
 import { useLoad } from '../session'
 
 type Show = {
@@ -38,29 +38,9 @@ export function ExerciseSearch({ start = '', onSearch, ...show }: Show & { start
 }
 
 function Results({ search, parts, row, first: shownFirst = [] }: Show & { search: string; parts?: Choice[] }) {
-  const first = useLoad(useCallback(() => findExercises(search), [search]), { stay: true })
-  const [more, setMore] = useState<{ items: Exercise[]; next_cursor: string | null }>()
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
-
-  if (!first.data) return <Status problem={first.problem} reload={first.reload} />
-  const found = [...first.data.items, ...(more?.items ?? [])]
+  const { items: found, more, problem, reload } = usePages(useCallback((cursor) => findExercises(search, cursor), [search]), { stay: true })
+  if (!found) return <Status problem={problem} reload={reload} />
   const items = search ? found : [...shownFirst.filter((one) => !found.some(({ id }) => id === one.id)), ...found]
-  const next = more ? more.next_cursor : first.data.next_cursor
-
-  async function showMore() {
-    setBusy(true)
-    setProblem('')
-    try {
-      const page = await findExercises(search, next)
-      setMore((old) => ({ items: [...(old?.items ?? []), ...page.items], next_cursor: page.next_cursor }))
-    } catch (error) {
-      const offline = error instanceof ApiError && error.status === 0
-      setProblem(offline ? "Can't connect. Check your internet, then try again." : "That didn't load. Please try again.")
-    }
-    setBusy(false)
-  }
-
   if (!items.length) {
     return <p className="muted">{search ? `Nothing found for "${search}".` : 'No exercises yet. Make your first one.'}</p>
   }
@@ -82,8 +62,7 @@ function Results({ search, parts, row, first: shownFirst = [] }: Show & { search
           )
         })}
       </ul>
-      {problem && <p role="alert">{problem}</p>}
-      {next && <button className="button" onClick={showMore} disabled={busy}>{busy ? 'Loading…' : 'Show more'}</button>}
+      {more}
     </>
   )
 }

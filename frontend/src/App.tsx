@@ -5,9 +5,9 @@ import { readSignInState, type Preferences, type SignInState } from './api/sessi
 import { Layout } from './components/Layout'
 import { DoWorkout, InWorkout } from './pages/DoWorkout'
 import { EditTemplate } from './pages/EditTemplate'
-import { Empty } from './pages/Empty'
 import { Exercises, MakeExercise } from './pages/Exercises'
 import { FinishWorkout } from './pages/FinishWorkout'
+import { History } from './pages/History'
 import { HowTo } from './pages/HowTo'
 import { Profile } from './pages/Profile'
 import { SignIn } from './pages/SignIn'
@@ -79,7 +79,8 @@ export function App() {
           <Route path="exercises" element={<Exercises />} />
           <Route path="exercises/new" element={<MakeExercise />} />
           <Route path="exercises/:id" element={<HowTo home="/exercises" />} />
-          <Route path="history" element={<Empty title="History" note="Your past workouts will show here." />} />
+          <Route path="history" element={<History />} />
+          <Route path="history/:id" element={<History />} />
           <Route path="profile" element={<Profile session={state.session} onSaved={saved} onSignedOut={signedOut} onStale={load} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

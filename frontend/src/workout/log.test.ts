@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Did } from '../api/workouts'
-import { partOfDay, result, toDid } from './log'
+import { partOfDay, result, toDid, when } from './log'
 
 const none: Did = { actual_reps: null, actual_duration_seconds: null, actual_distance_meters: null, actual_weight: null, weight_unit: null }
 
@@ -16,6 +16,14 @@ test('results read like people say them', () => {
 test('a hidden weight on a timed set is not saved as done', () => {
   const typed = { set_number: 1, target_reps: null, target_duration_seconds: 60, target_distance_meters: null, suggested_weight: '10', weight_unit: 'kg' as const, rest_seconds: 60 }
   expect(toDid('duration', typed)).toEqual({ ...none, actual_duration_seconds: 60 })
+})
+
+test('past workouts say the day and how long', () => {
+  const now = new Date()
+  const at = (days: number, minutes = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 0, minutes).toISOString()
+  expect(when({ started_at: at(0), finished_at: at(0, 48) })).toBe('Today, 48 min')
+  expect(when({ started_at: at(1), finished_at: at(1, 65) })).toBe('Yesterday, 1 h 5 min')
+  expect(when({ started_at: '2020-12-24T12:00:00Z', finished_at: '2020-12-24T12:41:59Z' })).toBe('Thu, Dec 24, 2020, 41 min')
 })
 
 test('an empty workout is named after the time of day', () => {
