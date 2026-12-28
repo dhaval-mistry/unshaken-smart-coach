@@ -30,7 +30,7 @@ The other actions below show the next design steps, not approved API contracts.
 | Check whether the backend is running | Answer without depending on PostgreSQL | Detailed below |
 | Check whether the backend can read the application database | Check the database and required reference tables | Detailed below; needs migrated tables |
 | Open the New exercise form | Load active categories and body parts | Detailed below; needs approved seeds |
-| Browse or search exercises | Return provider exercises and only this user's private exercises | Later; needs verified identity, provider mapping, and search rules |
+| Browse or search exercises | Return shared exercises and only this user's private exercises | Built; see [exercises.md](exercises.md) |
 | Save a custom exercise | Save name, category, body part, and creator together | Later; needs verified identity and approved database enforcement |
 | Create or change a workout template | Save an ordered plan with at least one exercise and at least one valid set per included exercise | Approved completeness; proposed API in workouts.md |
 | Start a workout from a template or without one | Capture a complete starting plan without changing the source | Later; one active workout is approved; ad hoc request details remain open |
@@ -280,11 +280,12 @@ must define the actual stable mapping; do not infer it from these examples.
 The approved initial values, in order, are:
 
 - Categories: Barbell, Dumbbell, Machine/Other, Bodyweight, Assisted Bodyweight,
-  Reps Only, Cardio, Duration.
+  Reps Only, Cardio, Duration, Kettlebell, Resistance Band, Cable, Machine,
+  Small Equipment.
 - Body parts: None, Arms, Back, Cardio, Chest, Core, Full Body, Legs, Olympic,
-  Other, Shoulders.
+  Other, Shoulders, Neck.
 
-On the initial seed state, verify eight categories and eleven body parts.
+On the initial seed state, verify thirteen categories and twelve body parts.
 `None` is a real body-part record, not JSON `null`, an empty string, or an
 unselected field. The future form requires deliberate selection; it must not
 silently choose None. Category does not make weight mandatory. Cardio and
@@ -374,7 +375,7 @@ These are future checks, not results from this documentation task:
 
 | Check | Expected evidence |
 |---|---|
-| Healthy process and seeded disposable database | Both health paths return `200`; lookup responses contain the approved eight and eleven records in order |
+| Healthy process and seeded disposable database | Both health paths return `200`; lookup responses contain the approved thirteen and twelve records in order |
 | Database stopped or connection pool exhausted | Liveness remains `200`; dependent routes return safe `503` within the database deadline, with no leaked connections |
 | Missing lookup table or no active choices | Readiness returns `503`; the affected list returns `503 reference_data_unavailable` |
 | Inactive record | Excluded from that list; stored record and existing references remain intact |

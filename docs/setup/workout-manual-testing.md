@@ -22,18 +22,21 @@ approval for that exact target, run:
 docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target TOKEN_FROM_PLAN
 ```
 
-Run the plan again and confirm it reports `0009_simple_workouts`
+Run the plan again and confirm it reports `0010_exercise_equipment`
 and no pending revisions.
 
 ## After upgrading an older database
 
-`0009` can't be undone, so take a backup first. Stop the app before upgrading.
+`0009` and `0010` can't be undone, so take a backup first. Stop the app before upgrading.
 A template update still waiting from an old Finish is dropped; its workout is kept.
-Then let the normal app login delete a discarded workout:
+Then let the normal app login delete a discarded workout and read the equipment list:
 
 ```sql
 GRANT DELETE ON public.workout_sessions, public.session_exercises, public.session_sets TO usc_runtime;
+GRANT SELECT ON public.equipment, public.exercise_equipment TO usc_runtime;
 ```
+
+To get the exercises and pictures, see [the exercise library](../design/exercise-library.md#set-it-up).
 
 `DATABASE_DISCARD_URL` and the `usc_discard_executor` login are no longer used.
 
@@ -71,6 +74,4 @@ To try rest and delete: create a template with `"rest_seconds":90`, read it
 back, then run **Delete template**. **Read deleted template** returns `404`,
 and your workout history stays the same.
 
-Real ExerciseDB preview is on-demand. Selection currently returns
-`409 provider_retention_not_permitted` unless a provider adapter has verified
-retention rights. Synthetic adapter selection is covered by automated tests.
+The old live ExerciseDB search is not used by the app.

@@ -205,6 +205,13 @@
                                ]
                  },
                  {
+                     "name": "Read how to do an exercise",
+                     "request": {
+                         "method": "GET",
+                         "url": "{{base_url}}/api/v1/exercises/{{exercise_id}}"
+                     }
+                 },
+                 {
                      "request":  {
                                      "body":  {
                                                   "raw":  "{\"name\":\"Manual plan\",\"exercises\":[{\"exercise_id\":\"{{exercise_id}}\",\"position\":1,\"sets\":[{\"set_number\":1,\"target_reps\":8,\"rest_seconds\":90}]}]}",

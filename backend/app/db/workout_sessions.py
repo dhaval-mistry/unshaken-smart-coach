@@ -3,8 +3,9 @@
 import sqlalchemy as sa
 from uuid import uuid5
 
+from app.db.exercises import picture
 from app.db.schema import (body_parts, custom_exercises, exercise_categories, exercises,
-                           session_exercises, session_sets, template_exercises,
+                           provider_exercises, session_exercises, session_sets, template_exercises,
                            template_sets, users, workout_sessions, workout_templates)
 
 
@@ -50,8 +51,9 @@ def active_workout(connection, user_id):
     )).mappings().one_or_none()
     if workout is None:
         raise WorkoutNotFound()
-    entries = connection.execute(sa.select(session_exercises).where(
-        session_exercises.c.session_id == workout['id']).order_by(session_exercises.c.position)).mappings().all()
+    entries = connection.execute(sa.select(session_exercises, picture()).outerjoin(
+        provider_exercises, provider_exercises.c.exercise_id == session_exercises.c.exercise_id,
+    ).where(session_exercises.c.session_id == workout['id']).order_by(session_exercises.c.position)).mappings().all()
     result = dict(workout)
     result['exercises'] = []
     for entry in entries:

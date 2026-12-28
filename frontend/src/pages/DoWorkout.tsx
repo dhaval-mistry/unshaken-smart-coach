@@ -18,9 +18,10 @@ import { Sets } from '../workout/Sets'
 const FIRST_SETS = 3
 
 type Typed = Record<string, SetDraft>
-/** Keeps typed numbers while the person looks at the Finish screen and comes back. */
+type Kept = { typed: Typed; openId?: string }
+/** Keeps typed numbers and the open exercise while the person looks at another workout screen. */
 export function InWorkout() {
-  return <Outlet context={useState<Typed>({})} />
+  return <Outlet context={useState<Kept>({ typed: {} })} />
 }
 
 export function DoWorkout() {
@@ -44,8 +45,10 @@ function Live({ start }: { start: Workout }) {
   // Work that waited its turn must start from the newest workout, not the one it was tapped on.
   const latest = useRef(start)
   const setWorkout = (next: Workout) => { latest.current = next; setShown(next) }
-  const [typed, setTyped] = useOutletContext<[Typed, Dispatch<SetStateAction<Typed>>]>()
-  const [openId, setOpenId] = useState(() => firstUndone(start)?.id)
+  const [{ typed, openId: chosen }, setKept] = useOutletContext<[Kept, Dispatch<SetStateAction<Kept>>]>()
+  const setOpenId = (openId?: string) => setKept((old) => ({ ...old, openId }))
+  const [firstId] = useState(() => firstUndone(start)?.id)
+  const openId = chosen ?? firstId
   const [editing, setEditing] = useState(false)
   const [rest, setRest] = useState(() => runningRest(start))
   const [problem, setProblem] = useState('')
@@ -150,7 +153,8 @@ function Live({ start }: { start: Workout }) {
       unit={unit}
       typed={typed}
       editing={editing}
-      onType={(set, draft) => setTyped((old) => ({ ...old, [set.id]: draft }))}
+      busy={waiting > 0}
+      onType={(set, draft) => setKept((old) => ({ ...old, typed: { ...old.typed, [set.id]: draft } }))}
       onLog={(set, draft) => log(open, set, draft)}
       onAddSet={() => addSet(open)}
       onRemoveSet={(set) => remove(`sets/${set.id}`, () => !find(set.id))}
@@ -187,7 +191,7 @@ function Live({ start }: { start: Workout }) {
               return (
                 <li key={entry.id}>
                   <button className="row" aria-current={here ? 'true' : undefined} onClick={() => { setOpenId(entry.id); setEditing(false) }}>
-                    <Tile name={entry.name_snapshot} />
+                    <Tile name={entry.name_snapshot} picture={entry.picture} />
                     <strong className="words">{entry.name_snapshot}</strong>
                     {finished === entry.sets.length
                       ? <span className="finished" role="img" aria-label="Done"><Icon name="check" /></span>

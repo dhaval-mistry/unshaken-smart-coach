@@ -17,16 +17,16 @@ original units.
 
 | Screen | Essential API work for review |
 |---|---|
-| Exercise Library | [Browse stored exercises and filter by classification and source](exercises.md#epic-1-stored-library-proposal). Reuse browse fields for the current detail needs. |
+| Exercise Library | [Browse stored exercises and filter by classification and source](exercises.md#epic-1-stored-library-proposal). [How to do one](exercises.md) shows steps, equipment and a picture. |
 | Workout Templates | [List and open templates](workouts.md#epic-1-template-reads-proposal), [delete an owned template or set planned rest](workouts.md#epic-1-template-changes-proposal). Duplicate using detail and create. |
 | Profile and Settings | [Edit display name and preferred unit](../architecture/authentication.md#epic-1-profile-edit-proposal). Reuse the current session for reading them. |
 
 The approved backlog reuses existing tables. Deleting a template
 only hides it. Defer advanced dashboard statistics,
 calories, streaks, notifications and advanced performance calculations. Rep ranges, persistent
-timer controls, history filters, exercise management or media, and additional
-profile settings remain outside this backlog. Real provider persistence remains subject to the
-[approved retention rules](../architecture/api-delivery-decisions.md#local-provider-direction).
+timer controls, history filters, exercise management, and additional
+profile settings remain outside this backlog. Exercise pictures and steps came with #87:
+see [how the exercise library works](../design/exercise-library.md).
 
 ## Canonical design homes
 
@@ -34,7 +34,7 @@ profile settings remain outside this backlog. Real provider persistence remains 
 |---|---|
 | [Foundation](foundation.md) | Common HTTP/access rules, readiness, lookup reads, deadline/connection ownership and safe telemetry |
 | [Authentication](../architecture/authentication.md) | Approved Google login, browser sessions and private-route identity prerequisite (D8) |
-| [Exercises](exercises.md) | Stored/live search, provider selection and retention gates, private custom creation |
+| [Exercises](exercises.md) | Browse and search, how to do one, private custom creation, and the old live search |
 | [Workouts](workouts.md) | Template Save, start, completion, Finish choice, cancellation, history and previous performance |
 | [Database design](../database/design.md) | Tables, links and basic rules |
 | [Observability](../architecture/observability.md) | Approved SDK → Alloy → Loki/Mimir/Tempo route, privacy, retention and delivery evidence |

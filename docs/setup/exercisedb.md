@@ -1,5 +1,8 @@
 # Get ExerciseDB API access
 
+> **Not needed any more.** The app uses [our own free exercise library](../design/exercise-library.md).
+> This page is only for the old live search.
+
 Each backend contributor must use their own ExerciseDB API key. ExerciseDB is
 available through RapidAPI and requires RapidAPI authentication headers for
 requests.

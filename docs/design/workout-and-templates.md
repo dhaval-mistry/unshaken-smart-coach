@@ -41,4 +41,4 @@ flowchart LR
 
 Remove any exercise or set you haven't done, then finish. History shows only what you did, and never "Skipped".
 
-Approved by the owner on 2026-12-26.
+Approved by the owner on 2026-12-26. For exercises and pictures, see [how the exercise library works](exercise-library.md).

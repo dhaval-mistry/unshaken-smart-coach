@@ -44,6 +44,7 @@ async def request_context(request: Request, call_next):
     for pattern, canonical in (
         (r'/api/v1/workout-history/[0-9a-fA-F-]{36}', '/api/v1/workout-history/{session_id}'),
         (r'/api/v1/exercises/[0-9a-fA-F-]{36}/performances', '/api/v1/exercises/{original_exercise_id}/performances'),
+        (r'/api/v1/exercises/[0-9a-fA-F-]{36}', '/api/v1/exercises/{exercise_id}'),
         (r'/api/v1/workout-sessions/[0-9a-fA-F-]{36}/exercises', '/api/v1/workout-sessions/{session_id}/exercises'),
         (r'/api/v1/workout-sessions/[0-9a-fA-F-]{36}/exercises/[0-9a-fA-F-]{36}/sets', '/api/v1/workout-sessions/{session_id}/exercises/{entry_id}/sets'),
         (r'/api/v1/workout-sessions/[0-9a-fA-F-]{36}/sets/[0-9a-fA-F-]{36}/complete', '/api/v1/workout-sessions/{session_id}/sets/{set_id}/complete'),

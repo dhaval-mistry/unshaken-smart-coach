@@ -28,7 +28,15 @@ https://localhost:8443 {
 			root /srv
 		}
 	}
+	# Exercise pictures rarely change. Keep them for a week.
+	@pictures {
+		path /pictures/*
+		file {
+			root /exercise
+		}
+	}
 	header @fresh Cache-Control "no-store"
+	header @pictures >Cache-Control "public, max-age=604800"
 	header @built Cache-Control "public, max-age=31536000, immutable"
 	@notSwagger not path /docs
 	header @notSwagger Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
@@ -75,6 +83,10 @@ https://localhost:8443 {
 
 	handle /assets/* {
 		root * /srv
+		file_server
+	}
+	handle /pictures/* {
+		root * /exercise
 		file_server
 	}
 

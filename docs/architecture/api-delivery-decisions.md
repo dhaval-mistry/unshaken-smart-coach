@@ -19,11 +19,12 @@ Implementation, review, tests and merge remain separate workflow steps.
 
 ## Local provider direction
 
-**Update, 2026-12-27:** the owner chose the free Open Exercises Dataset, not
-ExerciseDB. #87 will import it once through a small converter, so a later vendor
-needs only a new converter. See the
-[frontend guide](../frontend/README.md#exercise-pictures-planned-87). The rules
-below still apply to the live ExerciseDB API.
+**Now, since 2026-12-27:** the owner chose the free Open Exercises Dataset, not
+ExerciseDB. We import it once, with steps and pictures. Its license allows this.
+See [how the exercise library works](../design/exercise-library.md).
+
+**Older decision:** the rules below are only for the live ExerciseDB API, which
+the app no longer uses.
 
 The owner confirms on-demand ExerciseDB search and selection using the existing
 replaceable adapter. Synthetic or explicitly permitted data may be selected and

@@ -22,6 +22,7 @@ export type EntryDraft = {
   key: number
   exerciseId: string
   name: string
+  picture?: string | null
   kind: Kind
   /** Seconds, or null while saved sets have different rests. */
   rest: number | null
@@ -42,6 +43,7 @@ export const newEntry = (exercise: Exercise, unit: WeightUnit): EntryDraft => ({
   key: nextKey(),
   exerciseId: exercise.id,
   name: exercise.name,
+  picture: exercise.picture,
   kind: exercise.measurement_kind,
   rest: 120,
   sets: [emptySet(unit)],
@@ -68,6 +70,7 @@ export function toDraft(name: string, exercises: Entry[], unit: WeightUnit): Dra
       key: nextKey(),
       exerciseId: entry.exercise_id,
       name: entry.name,
+      picture: entry.picture,
       kind: entry.measurement_kind,
       rest: entry.sets.every((set) => set.rest_seconds === entry.sets[0]!.rest_seconds) ? Math.min(entry.sets[0]!.rest_seconds, MAX_REST) : null,
       sets: entry.sets.map((set) => setDraft(set, unit)),

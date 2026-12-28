@@ -51,7 +51,8 @@ or share connection strings. For a **new** empty volume choose your own values:
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Database initialization | Database name, administrator login and private password. Defaults for name/login are in `.env.example`; password must be set. |
 | `BACKEND_CONTAINER_DATABASE_URL` | Backend and migration commands | `postgresql://USER:ENCODED_PASSWORD@postgres:5432/DATABASE`. Initially use the administrator; switch to the runtime user in step 4. |
 | `USC_LOCAL_AUTH_FILE` | Google login | Path to the private JSON file in step 5; set in your shell. |
-| `EXERCISE_DB_API_KEY` | Optional live exercise preview | Leave blank when not using ExerciseDB. Stored search and custom exercises do not require it. |
+| `USC_EXERCISE_PICTURES` | Exercise pictures | Folder from the [exercise library](../design/exercise-library.md#set-it-up). Without it the app shows letters. |
+| `EXERCISE_DB_API_KEY` | Nothing in the app | Leave blank. Only the old live search uses it. |
 | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Optional Grafana | Choose private credentials before first start. |
 | `BACKEND_CONTAINER_OTEL_SDK_DISABLED` | Optional telemetry | Defaults to `true`; set `false` only when using the optional observability stack. |
 | `POSTGRES_PORT`, `GRAFANA_PORT`, `ALLOY_OTLP_PORT` | Optional port overrides | Change only if needed before initial startup. |
@@ -84,13 +85,17 @@ docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target T
 docker compose run --rm --no-deps backend unshaken-db plan
 ```
 
-The second plan should report `0009_simple_workouts` with no pending
+The second plan should report `0010_exercise_equipment` with no pending
 migrations. A migration is an explicit operation; startup does not migrate.
 If a plan shows an unexpected target or revision, stop and investigate.
 
+Now load the exercises, while the address still uses the administrator. Do only
+steps 1, 2 and 4 of [the exercise library setup](../design/exercise-library.md#set-it-up),
+set `USC_EXERCISE_PICTURES` in `.env`, then come back here.
+
 ## 4. Create the app login
 
-These steps need migration `0009`.
+These steps need migration `0010`.
 
 Only on the new database initialized above, open an interactive administrator
 session. The quoted command uses the container's private initialization
@@ -222,8 +227,7 @@ to Postman's cookie manager for localhost. Run **Get session**, then the
 requests in order. The collection supplies Origin and CSRF on writes. See the
 [manual workout guide](workout-manual-testing.md#https-swagger-and-postman)
 for template creation, updating, finish, history, partial save and Discard.
-Use custom exercises until your ExerciseDB subscription's retention rights are
-confirmed; live provider preview does not grant permission to save references.
+Use the exercises you imported, or make your own.
 
 ## 7. Optional observability and normal stopping
 

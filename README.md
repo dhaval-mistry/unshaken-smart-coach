@@ -9,9 +9,8 @@ A collaborative learning project building a fitness coaching application. Contri
 - **Local testing:** HTTPS through Caddy, Swagger and a Postman workout collection.
 - **Observability:** application logs, metrics and traces, with an optional local Grafana stack.
 
-ExerciseDB search is on demand. Storing real provider references remains disabled until the subscription permits the required retention; custom exercises and synthetic provider data support local testing. See the [approved provider direction](docs/architecture/api-delivery-decisions.md#local-provider-direction).
-
-- **App screens:** sign-in and menu. Other screens are being built; see the [frontend guide](docs/frontend/README.md).
+- **Exercise library:** 1,142 free exercises with steps, pictures and equipment. See [how it works](docs/design/exercise-library.md).
+- **App screens:** sign-in, templates, workouts and exercises. History and profile come next; see the [frontend guide](docs/frontend/README.md).
 
 **Future work:** AI workout coaching, nutrition features, Apple sign-in and cloud deployment. The backend APIs are available for local development; this does not mean those future features are complete.
 
@@ -23,11 +22,11 @@ flowchart LR
     Caddy --> API[FastAPI]
     API --> DB[(PostgreSQL)]
     API -->|Sign-in| Google[Google OAuth]
-    API -->|Optional on-demand search| Provider[Exercise provider]
+    Caddy -->|App screens and exercise pictures| Files[Our own files]
     API -.->|Logs, metrics, traces| Telemetry[Optional Grafana stack]
 ```
 
-The API checks the signed-in user and owns database access. Provider credentials stay on the backend. The [architecture overview](docs/architecture/README.md) links to security rules, API contracts and database design.
+The API checks the signed-in user and owns database access. Sign-in secrets stay on the backend. The [architecture overview](docs/architecture/README.md) links to security rules, API contracts and database design.
 
 ## Get started
 

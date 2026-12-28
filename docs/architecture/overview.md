@@ -21,7 +21,8 @@ The owner requested this documentation layout and shared-code guidance.
 The repository contains backend APIs, PostgreSQL migrations, shared telemetry,
 tests and setup documentation. Compose runs FastAPI and PostgreSQL with an
 optional observability stack; Caddy supplies local HTTPS for Google sign-in.
-React remains future work. See the approved
+It also serves the [React app](../frontend/README.md) and the exercise
+pictures. See the approved
 [local backend container design](backend-container.md) and
 [architecture overview](README.md) for current components.
 
@@ -32,7 +33,7 @@ flowchart LR
     UI["React frontend: screens and forms"] -->|"HTTP requests"| API["FastAPI: validate access and requests"]
     API --> Service["Application services: workout rules"]
     Service --> DB["Database access: PostgreSQL"]
-    Service --> Provider["External providers: backend credentials only"]
+    Import["Exercise import: run by hand"] --> DB
     API --> Telemetry["Shared Python telemetry"]
     Service --> Telemetry
     Script["Python database scripts"] --> Telemetry
@@ -118,10 +119,8 @@ The [observability design](observability.md#shared-python-package) describes
 package files and responsibilities. The [setup guide](../setup/observability.md)
 will contain verified startup commands after implementation.
 
-React needs a separate TypeScript/browser integration later; it cannot import
-Python code. Future frontend telemetry can share safe field names and trace
-context conventions. It is deferred, not included in the current observability
-stories. Never put backend provider credentials in the browser.
+The React app has its own small telemetry code, described in the
+[frontend guide](../frontend/README.md#logs-metrics-and-traces). Never put backend provider credentials in the browser.
 
 Database calls made by Python can be instrumented through the shared package.
 Monitoring PostgreSQL server health, such as active connections or disk use,

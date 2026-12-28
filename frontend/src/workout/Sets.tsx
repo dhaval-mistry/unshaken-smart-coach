@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import type { WeightUnit } from '../api/session'
 import { readLast, type WorkoutEntry, type WorkoutSet } from '../api/workouts'
 import { Icon } from '../components/icons'
@@ -10,11 +11,12 @@ import { isDone, result, suggest } from './log'
 type Field = 'weight' | 'reps' | 'minutes' | 'seconds' | 'distance'
 
 /** The open exercise: log its sets, or take away what won't be done today. */
-export function Sets({ entry, unit, typed, editing, onType, onLog, onAddSet, onRemoveSet, onRemove, onEdit }: {
+export function Sets({ entry, unit, typed, editing, busy, onType, onLog, onAddSet, onRemoveSet, onRemove, onEdit }: {
   entry: WorkoutEntry
   unit: WeightUnit
   typed: Record<string, SetDraft>
   editing: boolean
+  busy: boolean
   onType: (set: WorkoutSet, draft: SetDraft) => void
   onLog: (set: WorkoutSet, draft: SetDraft) => void
   onAddSet: () => void
@@ -38,7 +40,11 @@ export function Sets({ entry, unit, typed, editing, onType, onLog, onAddSet, onR
   return (
     <section ref={panel} className="doing" aria-label={entry.name_snapshot}>
       <div className="doing-title">
-        <Tile name={entry.name_snapshot} />
+        {entry.exercise_id ? (
+          <Link to={`/workout/how/${entry.exercise_id}`} aria-label={`How to do ${entry.name_snapshot}`} aria-disabled={busy}
+            // Wait for the last save, so coming back shows it.
+            onClick={(event) => { if (busy) event.preventDefault() }}><Tile name={entry.name_snapshot} picture={entry.picture} /></Link>
+        ) : <Tile name={entry.name_snapshot} picture={entry.picture} />}
         <div>
           <h2 tabIndex={-1}>{entry.name_snapshot}</h2>
           {entry.exercise_id && <LastTime key={entry.exercise_id} id={entry.exercise_id} unit={unit} />}

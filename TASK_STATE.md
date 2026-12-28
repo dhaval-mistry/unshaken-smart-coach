@@ -488,3 +488,8 @@
   also be added to a workout started from a template. No database change.
 - 2026-12-27: `unshaken_development` was backed up and moved to 0009 with owner approval. The runtime login may
   delete undone sets, exercises and workouts. Host scripts must use 127.0.0.1, because `localhost` hangs.
+- #87 adds the exercise library: migration `0010_exercise_equipment` (equipment tables, Neck, five types), a converter,
+  an import, `GET /exercises/{id}`, pictures served by Caddy, and the Exercises and How-to screens. The design is
+  `docs/design/exercise-library.md`. Not yet done on `unshaken_development`: backup, 0010, grants, import.
+- Still open from #87: the old live ExerciseDB endpoints, key and settings are unused and can be removed.
+- Next: #88 (history and profile).

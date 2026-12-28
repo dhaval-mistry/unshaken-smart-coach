@@ -112,6 +112,21 @@ provider_exercises = sa.Table(
     sa.UniqueConstraint("provider_name", "provider_exercise_id", name="uq_provider_exercises_provider_name_provider_exercise_id"),
 )
 
+equipment = sa.Table(
+    "equipment", metadata,
+    sa.Column("id", sa.SmallInteger, sa.Identity(), primary_key=True),
+    sa.Column("name", sa.String(50), nullable=False),
+    sa.CheckConstraint("name = btrim(name) AND name <> ''", name="ck_equipment_1"),
+    sa.UniqueConstraint("name", name="uq_equipment_name"),
+)
+
+exercise_equipment = sa.Table(
+    "exercise_equipment", metadata,
+    sa.Column("exercise_id", UUID(as_uuid=True), sa.ForeignKey("exercises.id", ondelete="CASCADE", onupdate="RESTRICT"), primary_key=True),
+    sa.Column("equipment_id", sa.SmallInteger, sa.ForeignKey("equipment.id", ondelete="RESTRICT", onupdate="RESTRICT"), primary_key=True),
+    sa.Index("ix_exercise_equipment_equipment_id", "equipment_id"),
+)
+
 custom_exercises = sa.Table(
     "custom_exercises", metadata,
     sa.Column("exercise_id", UUID(as_uuid=True), sa.ForeignKey("exercises.id", ondelete="CASCADE", onupdate="RESTRICT"), primary_key=True),

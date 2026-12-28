@@ -96,6 +96,35 @@ class LibraryExercise(StoredExercise):
     """Visible stored exercise with its persisted source type."""
 
     source_type: Literal['custom', 'provider']
+    picture: str | None = Field(description='Address of a small still picture.')
+
+
+class Credit(BaseModel):
+    """Who made the shared exercise. Their license asks us to show it."""
+
+    name: str
+    author: str
+    url: str
+    license: str
+    license_url: str
+
+
+class ExerciseDetail(BaseModel):
+    """How to do one exercise."""
+
+    id: UUID
+    name: str
+    type: str
+    body_part: str
+    measurement_kind: Literal['reps', 'duration', 'duration_distance']
+    source_type: Literal['custom', 'provider']
+    picture: str | None
+    moving_picture: str | None
+    steps: list[str]
+    muscles: list[str]
+    helper_muscles: list[str]
+    equipment: list[str] = Field(description='Everything it needs. Not known for custom exercises.')
+    credit: Credit | None
 
 
 class LibraryPage(BaseModel):
@@ -302,6 +331,35 @@ async def browse(request: Request, q: str | None = None,
             return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
         finally:
             record_operation('exercise.browse', outcome, time.monotonic() - started)
+
+
+@router.get('/{exercise_id}', response_model=ExerciseDetail,
+            responses={code: ERROR_RESPONSES[code] for code in (401, 404, 422, 500, 503)})
+async def read_one(request: Request, exercise_id: UUID):
+    """Show how to do one exercise that this user can use."""
+    from app.db.exercises import ExerciseNotFound, exercise_detail
+    from app.db.readiness import DatabaseWorkUnavailable
+
+    if request.query_params:
+        _bad_input()
+    token = _opaque_cookie(request, SESSION_COOKIE)
+    await _reject_search_body(request)
+    started = time.monotonic()
+    outcome = 'error'
+    with operation_span('exercise.read') as span:
+        try:
+            result = await _get_database_resources(request.app).execute(
+                lambda connection: exercise_detail(connection, _profile(connection, token)['id'], exercise_id),
+                write=True)
+            outcome = 'success'
+            return result
+        except ExerciseNotFound:
+            raise HTTPException(404) from None
+        except DatabaseWorkUnavailable:
+            mark_error(span)
+            return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
+        finally:
+            record_operation('exercise.read', outcome, time.monotonic() - started)
 
 
 @router.post('', status_code=201, response_model=ExerciseResult, responses=ERROR_RESPONSES)

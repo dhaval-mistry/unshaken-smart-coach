@@ -112,7 +112,7 @@ def test_upgrade_from_0007_preserves_existing_rows(engine, monkeypatch):
         command.upgrade(cfg, 'head')
         command.upgrade(cfg, 'head')
         with db.begin() as c:
-            assert c.exec_driver_sql('SELECT row_to_json(c) FROM public.exercise_categories c ORDER BY id').all() == before
+            assert c.exec_driver_sql('SELECT row_to_json(c) FROM public.exercise_categories c WHERE id < 9 ORDER BY id').all() == before
             assert not c.exec_driver_sql("SELECT has_function_privilege('public', 'public.usc_lock_classifications(integer,integer)', 'EXECUTE')").scalar_one()
     finally:
         db.dispose()
