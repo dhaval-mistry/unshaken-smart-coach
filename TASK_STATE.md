@@ -498,4 +498,5 @@
 - #88: the History list and past workout screens. No API or database change. This is the last planned screen.
 - #99: History by month with best sets and totals, and "Do it again". Small API additions, no database change.
 - #101: Light and dark look with waves, centered sign-in. The choice stays on the device. No API or database change.
+- #103: History cards take turns between two shades. Styles only.
 - Next: try the app on a real phone; then Grafana Cloud (on hold) and the AI coach.

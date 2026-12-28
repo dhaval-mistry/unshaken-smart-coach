@@ -38,6 +38,7 @@ flowchart LR
 | [#88](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/88) | History and profile | Built |
 | [#99](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/99) | History at a glance, do it again | Built |
 | [#101](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/101) | Light and dark look | Built |
+| [#103](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/103) | Tell past workouts apart | Built |
 
 ## Where things are
 
@@ -79,6 +80,7 @@ flowchart LR
 ## History
 
 - Newest first, by month. A month shows its number once all of it is loaded.
+- Cards take turns between two shades. The shade has no other meaning.
 - It shows only the sets you did, and never says "Skipped".
 - Best set: the heaviest weight, then the most reps. Without weight: the most reps or the longest time.
 - Total: weight × reps for every set. Pounds and kilograms are added up apart.

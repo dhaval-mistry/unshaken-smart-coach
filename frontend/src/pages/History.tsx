@@ -37,7 +37,7 @@ function PastList({ id, wide }: { id?: string; wide: boolean }) {
               {/* The oldest month can have more to load, so its number would be wrong. */}
               {(whole || index < months.length - 1) && <span className="muted small">{count(month.workouts.length, 'workout')}</span>}
             </div>
-            <ul className="rows">
+            <ul className="rows cards">
               {month.workouts.map((workout) => (
                 <li key={workout.id}>
                   <Link to={`/history/${workout.id}`} className="row" aria-current={workout.id === shown ? 'true' : undefined}>
