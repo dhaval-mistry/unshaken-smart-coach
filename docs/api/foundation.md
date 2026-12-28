@@ -280,11 +280,12 @@ must define the actual stable mapping; do not infer it from these examples.
 The approved initial values, in order, are:
 
 - Categories: Barbell, Dumbbell, Machine/Other, Bodyweight, Assisted Bodyweight,
-  Reps Only, Cardio, Duration.
+  Reps Only, Cardio, Duration, Kettlebell, Resistance Band, Cable, Machine,
+  Small Equipment.
 - Body parts: None, Arms, Back, Cardio, Chest, Core, Full Body, Legs, Olympic,
-  Other, Shoulders.
+  Other, Shoulders, Neck.
 
-On the initial seed state, verify eight categories and eleven body parts.
+On the initial seed state, verify thirteen categories and twelve body parts.
 `None` is a real body-part record, not JSON `null`, an empty string, or an
 unselected field. The future form requires deliberate selection; it must not
 silently choose None. Category does not make weight mandatory. Cardio and
@@ -374,7 +375,7 @@ These are future checks, not results from this documentation task:
 
 | Check | Expected evidence |
 |---|---|
-| Healthy process and seeded disposable database | Both health paths return `200`; lookup responses contain the approved eight and eleven records in order |
+| Healthy process and seeded disposable database | Both health paths return `200`; lookup responses contain the approved thirteen and twelve records in order |
 | Database stopped or connection pool exhausted | Liveness remains `200`; dependent routes return safe `503` within the database deadline, with no leaked connections |
 | Missing lookup table or no active choices | Readiness returns `503`; the affected list returns `503 reference_data_unavailable` |
 | Inactive record | Excluded from that list; stored record and existing references remain intact |

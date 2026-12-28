@@ -126,7 +126,7 @@ search all user data when a query is absent.
 Filter custom ownership in the database query before serialization, not after
 fetching a mixed-user result. Use bound parameters and app-controlled matching;
 a search string is data, never SQL, telemetry text or an authorization scope.
-Use case-insensitive substring matching ordered by normalized name then UUID for stored matches. Return next_cursor plus separate stored_truncated and live_truncated flags. Bind the cursor to the normalized search and ordering. Do not imply results are exhaustive.
+Every word must be in the name or another name, ignoring capitals. Results are ordered by normalized name then UUID for stored matches. Return next_cursor plus separate stored_truncated and live_truncated flags. Bind the cursor to the normalized search and ordering. Do not imply results are exhaustive.
 
 Response shape (synthetic example):
 

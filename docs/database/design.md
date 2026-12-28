@@ -43,7 +43,7 @@ Saves by the same person take turns. Different people never wait for each other.
 - Deleting a template hides it (`archived_at`). Past workouts keep their link.
 - Completed workouts have no edit or delete feature yet.
 - Custom exercises are private to their creator. Shared templates can't use them.
-- Every shared exercise lists all the equipment it needs.
+- Every shared exercise lists the equipment it needs, as the free set names it.
 - Nothing is put under "Other" without the owner's approval.
 
 ## Still open

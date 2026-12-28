@@ -126,20 +126,26 @@ def test_import_command_saves_only_when_told(engine, tmp_path, monkeypatch, caps
     assert engine.url.password not in printed
 
 
-def test_api_shows_pictures_steps_and_equipment(engine, exercise_api):  # noqa: F811
+def test_api_shows_pictures_steps_and_equipment(engine, exercise_api, monkeypatch):  # noqa: F811
     """List, search, detail, template and workout all carry the picture from our own address."""
     browser, other, headers, _ = exercise_api
     vendor, tag = vendor_name(), 'Zq' + uuid4().hex[:8]
     with engine.begin() as c:
         import_exercises(c, ours(vendor, f'{tag} Barbell Back Squat', other_names=[f'{tag} Knee Bend']))
     path = '/api/v1/exercises'
-    for text in (f'{tag} barbell squat', f'{tag} knee', f'squat {tag}'):
+    for text in (f'{tag} barbell squat', f'{tag} knee', f'squat, {tag}'):
         found = browser.get(path, params={'q': text}).json()['items']
         assert [item['picture'] for item in found] == ['/pictures/a/small/x.webp'], text
-    assert browser.get(path, params={'q': f'{tag} plank'}).json()['items'] == []
+    # Only names are searched, not the marks around them in the database.
+    for text in (f'{tag} plank', f'{tag} "', f'{tag} []'):
+        assert browser.get(path, params={'q': text}).json()['items'] == [], text
+    assert browser.get(path, params={'q': ','}).json()['items'] == []
     exercise_id = found[0]['id']
 
+    logged = []
+    monkeypatch.setattr('app.api.middleware.log_http_request', lambda *values, **named: logged.append((values, named)))
     detail = browser.get(f'{path}/{exercise_id}')
+    assert len(logged) == 1 and '/api/v1/exercises/{exercise_id}' in str(logged[0]) and exercise_id not in str(logged[0])
     assert detail.status_code == 200 and detail.headers['cache-control'] == 'no-store'
     assert detail.json() == {
         'id': exercise_id, 'name': f'{tag} Barbell Back Squat', 'type': 'Kettlebell', 'body_part': 'Neck',
@@ -156,6 +162,12 @@ def test_api_shows_pictures_steps_and_equipment(engine, exercise_api):  # noqa: 
     assert browser.post('/api/v1/workout-sessions', headers=headers, json={'template_id': template_id}).status_code == 201
     active = browser.get('/api/v1/workout-sessions/active').json()
     assert active['exercises'][0]['picture'] == '/pictures/a/small/x.webp'
+    home = f"/api/v1/workout-sessions/{active['id']}"
+    done = browser.post(f"{home}/sets/{active['exercises'][0]['sets'][0]['id']}/complete", headers=headers, json={'actual_reps': 8})
+    assert done.status_code == 200, done.text
+    assert browser.post(f'{home}/finish', headers=headers, json={'update_template': False}).status_code == 200
+    past = browser.get(f"/api/v1/workout-history/{active['id']}").json()
+    assert past['exercises'][0]['picture'] == '/pictures/a/small/x.webp'
 
 
 def test_exercise_detail_is_private_and_strict(engine, exercise_api):  # noqa: F811

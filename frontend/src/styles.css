@@ -219,9 +219,9 @@ dialog h2 { font-size: 22px; line-height: 28px; }
   /* These screens have their own bar, so the logo row would only take space. */
   .app:has(.detail .bar, .how-to, .library .bar) :is(.home-link, .avatar) { display: none; }
   .app:has(.detail .bar, .how-to, .library .bar) .top { height: 0; }
-  /* A workout uses the whole screen. */
-  .app:has(.workout) .top { display: none; }
-  .app:has(.workout) { padding-bottom: 20px; }
+  /* A workout uses the whole screen. During one, a tap on the menu would lose typed numbers. */
+  .app:has(.workout, .during) .top { display: none; }
+  .app:has(.workout, .during) { padding-bottom: 20px; }
   .workout.page { min-height: calc(100dvh - 24px); }
   .workout > .footer, .last { margin-top: auto; }
 }

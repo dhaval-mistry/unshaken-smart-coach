@@ -31,6 +31,7 @@ erDiagram
 
 - Every exercise has our own ID. Templates and workouts use that ID, never the vendor's.
 - An exercise fits you only if you have **everything** it needs. The AI coach will use this later. The app will do this check itself, not the AI. "My equipment" is not built yet.
+- The list is as good as the dataset. For example, Barbell Back Squat lists a barbell but no rack. We must fix this before the AI coach uses it.
 - The dataset only says "machine". The converter names the real one from the exercise name.
 
 ## Rules the owner approved
@@ -59,6 +60,8 @@ C:\Users\you\.unshaken\exercise-pictures\
 
 ## Set it up
 
+These commands are for Windows PowerShell. You also need [uv](https://docs.astral.sh/uv/getting-started/installation/).
+
 **1. Download** the [dataset](https://github.com/laurentwu/open-exercises-dataset/releases) and unzip it. You need `data/en.json` and the `media` folder.
 
 **2. Convert.** Run this in the project folder:
@@ -80,8 +83,16 @@ GRANT SELECT ON public.equipment, public.exercise_equipment TO usc_runtime;
 docker compose run --rm --no-deps -v "${pictures}:/pictures:ro" backend python -m app.exercise_import /pictures/open-exercises.json
 ```
 
-**5. Show the pictures.** Put the folder in your private `.env`, then rebuild Caddy:
+**5. Go back to the app login.** If you put the administrator address in `.env`, change it back to `usc_runtime` now.
+
+**6. Show the pictures.** Put the folder in your private `.env`:
 
 ```text
 USC_EXERCISE_PICTURES=C:/Users/you/.unshaken/exercise-pictures
+```
+
+Then rebuild the app. Add your own `-f` file if you normally use one:
+
+```powershell
+docker compose -f compose.yaml -f compose.auth.yaml up -d --build backend caddy
 ```

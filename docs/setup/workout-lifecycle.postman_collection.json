@@ -185,13 +185,6 @@
                                                         "key":  "X-CSRF-Token",
                                                         "value":  "{{csrf_token}}"
                                                     },
-                 {
-                     "name": "Read how to do an exercise",
-                     "request": {
-                         "method": "GET",
-                         "url": "{{base_url}}/api/v1/exercises/{{exercise_id}}"
-                     }
-                 },
                                                     {
                                                         "key":  "Content-Type",
                                                         "value":  "application/json"
@@ -210,6 +203,13 @@
                                        "listen":  "test"
                                    }
                                ]
+                 },
+                 {
+                     "name": "Read how to do an exercise",
+                     "request": {
+                         "method": "GET",
+                         "url": "{{base_url}}/api/v1/exercises/{{exercise_id}}"
+                     }
                  },
                  {
                      "request":  {

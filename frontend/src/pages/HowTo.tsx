@@ -13,7 +13,7 @@ export function HowTo({ home }: { home: string }) {
   const navigate = useNavigate()
   const { data, problem, reload } = useLoad(useCallback(() => readExercise(id), [id]))
   return (
-    <section className="page how-to">
+    <section className={home === '/workout' ? 'page how-to during' : 'page how-to'}>
       <div className="bar">
         <button className="text-button" onClick={() => { if (key === 'default') void navigate(home); else void navigate(-1) }}>
           <Icon name="back" />Back

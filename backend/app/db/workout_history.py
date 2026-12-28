@@ -8,7 +8,8 @@ from uuid import UUID
 
 import sqlalchemy as sa
 
-from app.db.schema import session_exercises, session_sets, workout_sessions
+from app.db.exercises import picture
+from app.db.schema import provider_exercises, session_exercises, session_sets, workout_sessions
 
 _TERMINAL = ('completed', 'cancelled')
 
@@ -59,7 +60,7 @@ def list_history(connection, user_id, limit, cursor):
 
 
 def history_detail(connection, user_id, session_id):
-    """Read the captured plan and ordered sets without depending on live catalog rows."""
+    """Read the captured plan and ordered sets. Only the picture comes from the live exercise."""
     workout = connection.execute(sa.select(workout_sessions).where(
         workout_sessions.c.user_id == user_id, workout_sessions.c.id == session_id,
         workout_sessions.c.status.in_(_TERMINAL))).mappings().one_or_none()
@@ -67,8 +68,9 @@ def history_detail(connection, user_id, session_id):
         return None
     result = dict(workout)
     result.pop('user_id')
-    entries = connection.execute(sa.select(session_exercises).where(
-        session_exercises.c.session_id == session_id).order_by(session_exercises.c.position)).mappings().all()
+    entries = connection.execute(sa.select(session_exercises, picture()).outerjoin(
+        provider_exercises, provider_exercises.c.exercise_id == session_exercises.c.exercise_id,
+    ).where(session_exercises.c.session_id == session_id).order_by(session_exercises.c.position)).mappings().all()
     result['exercises'] = []
     for entry in entries:
         item = dict(entry)

@@ -116,10 +116,13 @@ def _stored_page(connection, user_id, query, limit, cursor, *, scope,
     )
     if query is not None:
         # "barbell squat" also finds "Barbell Back Squat". Other names count too.
-        other_names = sa.func.lower(provider_exercises.c.raw_payload['other_names'].astext)
-        for word in query.split():
-            statement = statement.where(sa.or_(normalized.contains(word, autoescape=True),
-                                               other_names.contains(word, autoescape=True)))
+        for word in query.replace(',', ' ').split() or [query]:
+            other_name = sa.func.jsonb_array_elements_text(
+                provider_exercises.c.raw_payload['other_names']).column_valued('other_name')
+            statement = statement.where(sa.or_(
+                normalized.contains(word, autoescape=True),
+                sa.exists(sa.select(other_name).where(
+                    sa.func.lower(other_name).contains(word, autoescape=True)).correlate(provider_exercises))))
     for column, value in ((table.category_id, category_id), (table.body_part_id, body_part_id),
                           (table.source_type, source_type)):
         if value is not None:
