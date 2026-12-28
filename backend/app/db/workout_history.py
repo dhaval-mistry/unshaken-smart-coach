@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 import sqlalchemy as sa
@@ -12,6 +13,7 @@ from app.db.exercises import picture
 from app.db.schema import provider_exercises, session_exercises, session_sets, workout_sessions
 
 _TERMINAL = ('completed', 'cancelled')
+_LB_PER_KG = Decimal('2.20462')
 
 
 def decode_cursor(value):
@@ -48,15 +50,47 @@ def _page(connection, query, timestamp, identifier, limit, cursor):
     return {'items': [dict(row) for row in rows[:limit]], 'next_cursor': next_cursor}
 
 
+def _strength(done):
+    """Rank a set: the heaviest weight, then the most reps, then the longest time."""
+    weight = (done['actual_weight'] or 0) * (_LB_PER_KG if done['weight_unit'] == 'kg' else 1)
+    return weight, done['actual_reps'] or 0, done['actual_duration_seconds'] or 0
+
+
+def _total_weight(sets):
+    """Add up weight times reps. Pounds and kilograms stay apart."""
+    totals = {}
+    for done in sets:
+        if done['actual_weight'] and done['actual_reps']:
+            unit = done['weight_unit']
+            totals[unit] = totals.get(unit, 0) + done['actual_weight'] * done['actual_reps']
+    return [{'weight': totals[unit], 'unit': unit} for unit in sorted(totals, reverse=True)]
+
+
 def list_history(connection, user_id, limit, cursor):
-    """List only this user's retained sessions in stable terminal-time order."""
+    """List only this user's retained sessions in stable terminal-time order, with what was done."""
     columns = [workout_sessions.c.id, workout_sessions.c.name_snapshot, workout_sessions.c.status,
                workout_sessions.c.started_at, workout_sessions.c.finished_at,
                workout_sessions.c.source_template_id,
                workout_sessions.c.source_template_version]
     query = sa.select(*columns).where(workout_sessions.c.user_id == user_id,
                                      workout_sessions.c.status.in_(_TERMINAL))
-    return _page(connection, query, workout_sessions.c.finished_at, workout_sessions.c.id, limit, cursor)
+    page = _page(connection, query, workout_sessions.c.finished_at, workout_sessions.c.id, limit, cursor)
+    done = connection.execute(sa.select(
+        session_exercises.c.session_id, session_exercises.c.id.label('entry_id'), session_exercises.c.name_snapshot,
+        session_sets.c.actual_reps, session_sets.c.actual_duration_seconds, session_sets.c.actual_distance_meters,
+        session_sets.c.actual_weight, session_sets.c.weight_unit,
+    ).select_from(session_exercises.join(session_sets)).where(
+        session_exercises.c.session_id.in_([item['id'] for item in page['items']]), session_sets.c.status == 'completed',
+    ).order_by(session_exercises.c.position, session_sets.c.set_number)).mappings().all()
+    for item in page['items']:
+        entries = {}
+        for row in done:
+            if row['session_id'] == item['id']:
+                entries.setdefault(row['entry_id'], []).append(row)
+        item['exercises'] = [{'name_snapshot': sets[0]['name_snapshot'], 'set_count': len(sets),
+                              'best_set': dict(max(sets, key=_strength))} for sets in entries.values()]
+        item['total_weight'] = _total_weight([one for sets in entries.values() for one in sets])
+    return page
 
 
 def history_detail(connection, user_id, session_id):
@@ -77,6 +111,7 @@ def history_detail(connection, user_id, session_id):
         item['sets'] = [dict(row) for row in connection.execute(sa.select(session_sets).where(
             session_sets.c.session_exercise_id == entry['id']).order_by(session_sets.c.set_number)).mappings()]
         result['exercises'].append(item)
+    result['total_weight'] = _total_weight([one for item in result['exercises'] for one in item['sets']])
     return result
 
 

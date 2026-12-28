@@ -60,7 +60,7 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
               <span className="muted small">{count(template.exercise_count, 'exercise')}</span>
             </span>
           </Link>
-          {!wide && <button className="pill" aria-label={`Start ${template.name}`} onClick={() => start(template.id)} disabled={busy}>Start</button>}
+          {!wide && <button className="pill" aria-label={`Start ${template.name}`} onClick={() => start({ template_id: template.id })} disabled={busy}>Start</button>}
         </li>
       ))}
     </ul>
@@ -123,7 +123,7 @@ function TemplateDetail({ id, back }: { id: string; back?: boolean }) {
             <div className="choices">
               {data.template_type === 'personal' && <Link to={`/templates/${id}/edit`} state={{ from: pathname }} className="button">Edit</Link>}
               {data.template_type === 'sample' && <Link to={`/templates/${id}/copy`} state={{ from: pathname }} className="button">Copy</Link>}
-              {!back && <button className="button primary" onClick={() => start(id)} disabled={busy}>Start workout</button>}
+              {!back && <button className="button primary" onClick={() => start({ template_id: id })} disabled={busy}>Start workout</button>}
             </div>
           </div>
           {!back && notice}
@@ -143,7 +143,7 @@ function TemplateDetail({ id, back }: { id: string; back?: boolean }) {
           {back && (
             <div className="start">
               {notice}
-              <button className="button primary" onClick={() => start(id)} disabled={busy}>Start workout</button>
+              <button className="button primary" onClick={() => start({ template_id: id })} disabled={busy}>Start workout</button>
             </div>
           )}
         </>

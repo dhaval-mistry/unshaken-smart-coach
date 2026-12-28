@@ -8,13 +8,15 @@ export function usePages<T>(load: (cursor?: string | null) => Promise<Page<T>>, 
   items?: T[]
   /** The "Show more" button and its problem, or nothing at the end. */
   more: ReactNode
+  /** True when nothing is left to load. */
+  whole: boolean
 } & Pick<Loaded<T>, 'problem' | 'reload'> {
   const { onSignedOut } = useSession()
   const { data, problem, reload } = useLoad(load, options)
   const [rest, setRest] = useState<Page<T>>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState('')
-  if (!data) return { more: null, problem, reload }
+  if (!data) return { more: null, whole: false, problem, reload }
   const next = rest ? rest.next_cursor : data.next_cursor
 
   async function showMore() {
@@ -41,6 +43,7 @@ export function usePages<T>(load: (cursor?: string | null) => Promise<Page<T>>, 
         {next && <button className="button" onClick={showMore} disabled={busy}>{busy ? 'Loading…' : 'Show more'}</button>}
       </>
     ),
+    whole: !next,
     reload,
   }
 }

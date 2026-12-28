@@ -36,6 +36,7 @@ flowchart LR
 | [#86](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/86) | Do a workout | Built |
 | [#87](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/87) | Exercise list, pictures and how to do it | Built |
 | [#88](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/88) | History and profile | Built |
+| [#99](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/99) | History at a glance, do it again | Built |
 
 ## Where things are
 
@@ -75,7 +76,11 @@ flowchart LR
 
 ## History
 
-- Newest first. It shows only the sets you did, and never says "Skipped".
+- Newest first, by month. A month shows its number once all of it is loaded.
+- It shows only the sets you did, and never says "Skipped".
+- Best set: the heaviest weight, then the most reps. Without weight: the most reps or the longest time.
+- Total: weight × reps for every set. Pounds and kilograms are added up apart.
+- "Do it again" starts a new workout with the sets you did. Exercises that are gone are left out. It is not linked to a template.
 - Each weight keeps the unit you logged it in.
 - Tap an exercise to see how to do it and your last times.
 

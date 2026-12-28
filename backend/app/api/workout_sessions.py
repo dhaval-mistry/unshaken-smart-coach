@@ -37,9 +37,10 @@ READ_ERROR_RESPONSES = {
 
 
 class StartWorkout(BaseModel):
-    """Select exactly one template or ad-hoc start mode."""
+    """Start from a template, from a past workout, or empty with a name."""
     model_config = ConfigDict(extra='forbid')
     template_id: UUID | None = None
+    past_workout_id: UUID | None = None
     name: str | None = Field(default=None, min_length=1, max_length=150)
 
     @field_validator('name', mode='before')
@@ -51,7 +52,7 @@ class StartWorkout(BaseModel):
     @model_validator(mode='after')
     def exactly_one_mode(self):
         """Reject ambiguous or missing workout source."""
-        if (self.template_id is None) == (self.name is None):
+        if [self.template_id, self.past_workout_id, self.name].count(None) != 2:
             raise ValueError('One workout start mode is required')
         return self
 
@@ -298,7 +299,7 @@ async def start(request: Request, values: StartWorkout):
             """Derive ownership inside the transaction that captures the plan."""
             with operation_span('workout.database'):
                 user = _profile(connection, token)
-                return start_workout(connection, user['id'], values.template_id, values.name)
+                return start_workout(connection, user['id'], values.template_id, values.name, values.past_workout_id)
         return await _get_database_resources(request.app).execute(write, write=True)
     except WorkoutNotFound:
         return error_response(request, 404, 'not_found', 'The requested resource was not found.')

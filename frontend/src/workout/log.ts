@@ -1,7 +1,7 @@
 /** The small rules behind a workout: what to show, what to send. */
 import type { WeightUnit } from '../api/session'
 import type { Kind, NewPlan, Target, Template } from '../api/templates'
-import type { Did, Workout, WorkoutEntry, WorkoutSet } from '../api/workouts'
+import type { Did, TotalWeight, Workout, WorkoutEntry, WorkoutSet } from '../api/workouts'
 import { clock, distanceUnit, emptySet, MAX_REST, setDraft, showDistance, type SetDraft } from '../templates/plan'
 
 const text = (value: string | number | null) => (value === null ? null : String(value))
@@ -116,9 +116,9 @@ export function partOfDay(hour: number) {
 }
 export const minutesSince = (start: string, end = Date.now()) => Math.max(0, Math.floor((end - Date.parse(start)) / 60000))
 
-/** For example "Today, 48 min" or "Thu, Dec 24, 1 h 5 min". */
-export function when({ started_at, finished_at }: { started_at: string; finished_at: string }) {
-  const start = new Date(started_at)
+/** For example "Today, 8:35 AM" or "Fri, Dec 25, 8:35 AM". */
+export function when(time: string) {
+  const start = new Date(time)
   const now = new Date()
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
   const day = start.toDateString() === now.toDateString() ? 'Today'
@@ -126,6 +126,29 @@ export function when({ started_at, finished_at }: { started_at: string; finished
       : start.toLocaleDateString('en-US', {
         weekday: 'short', month: 'short', day: 'numeric', year: start.getFullYear() === now.getFullYear() ? undefined : 'numeric',
       })
+  return `${day}, ${start.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
+}
+
+/** For example "48 min" or "1 h 5 min". */
+export function lasted({ started_at, finished_at }: { started_at: string; finished_at: string }) {
   const minutes = minutesSince(started_at, Date.parse(finished_at))
-  return `${day}, ${minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`}`
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+}
+
+/** For example ", 1,840 lb total". Nothing for a workout without weights. */
+export const totalWords = (total: TotalWeight) => (total.length
+  ? `, ${total.map(({ weight, unit }) => `${Number(weight).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${unit}`).join(' + ')} total` : '')
+
+/** Splits a newest-first list into months, for example "December" or "December 2025". */
+export function byMonth<T extends { started_at: string }>(workouts: T[]) {
+  const months: { name: string; workouts: T[] }[] = []
+  for (const workout of workouts) {
+    const start = new Date(workout.started_at)
+    const name = start.toLocaleDateString('en-US', {
+      month: 'long', year: start.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    })
+    if (months.at(-1)?.name === name) months.at(-1)!.workouts.push(workout)
+    else months.push({ name, workouts: [workout] })
+  }
+  return months
 }

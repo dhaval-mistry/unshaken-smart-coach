@@ -50,8 +50,13 @@ export async function readWorkout() {
   }
 }
 
-export type PastSummary = Pick<Workout, 'id' | 'name_snapshot' | 'started_at'> & { finished_at: string }
-export type PastWorkout = Workout & PastSummary
+/** Pounds and kilograms are added up apart. */
+export type TotalWeight = { weight: string | number; unit: WeightUnit }[]
+type Finished = { finished_at: string; total_weight: TotalWeight }
+export type PastSummary = Pick<Workout, 'id' | 'name_snapshot' | 'started_at'> & Finished & {
+  exercises: { name_snapshot: string; set_count: number; best_set: Did }[]
+}
+export type PastWorkout = Workout & Finished
 
 /** Finished workouts, newest first. */
 export const listPast = (cursor?: string | null) =>

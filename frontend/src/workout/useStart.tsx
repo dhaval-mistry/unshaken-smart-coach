@@ -5,7 +5,10 @@ import { Ask } from '../components/Ask'
 import { saveProblem, useSession } from '../session'
 import { partOfDay } from './log'
 
-/** Starts a workout from a template, or empty. Show `notice` on the screen. */
+/** What to copy: a template, the sets done in a past workout, or nothing. */
+type From = { template_id: string } | { past_workout_id: string }
+
+/** Starts a workout. Show `notice` on the screen. */
 export function useStart() {
   const { send } = useSession()
   const navigate = useNavigate()
@@ -14,7 +17,7 @@ export function useStart() {
   const [problem, setProblem] = useState('')
   const [another, setAnother] = useState(false)
 
-  async function start(templateId?: string) {
+  async function start(from?: From) {
     if (working.current) return
     working.current = true
     setBusy(true)
@@ -22,12 +25,14 @@ export function useStart() {
     try {
       await send('/workout-sessions', {
         method: 'POST',
-        body: templateId ? { template_id: templateId } : { name: partOfDay(new Date().getHours()) },
+        body: from ?? { name: partOfDay(new Date().getHours()) },
       })
       void navigate('/workout')
     } catch (error) {
       if (error instanceof ApiError && error.code === 'active_workout_exists') setAnother(true)
-      else if (error instanceof ApiError && error.status === 404) setProblem("This template isn't here any more.")
+      else if (error instanceof ApiError && error.status === 404) {
+        setProblem(from && 'past_workout_id' in from ? "These exercises aren't here any more." : "This template isn't here any more.")
+      }
       else setProblem(saveProblem(error, "That didn't start. Please try again."))
     }
     working.current = false
