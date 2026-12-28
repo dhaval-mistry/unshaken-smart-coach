@@ -39,7 +39,8 @@ function PastList({ id, wide }: { id?: string; wide: boolean }) {
             </div>
             <ul className="rows cards">
               {month.workouts.map((workout) => (
-                <li key={workout.id}>
+                // Counted over the whole list, so the turns go on into the next month.
+                <li key={workout.id} className={items!.indexOf(workout) % 2 ? undefined : 'shaded'}>
                   <Link to={`/history/${workout.id}`} className="row" aria-current={workout.id === shown ? 'true' : undefined}>
                     <span className="words">
                       <strong>{workout.name_snapshot}</strong>

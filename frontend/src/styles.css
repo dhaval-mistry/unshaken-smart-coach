@@ -197,7 +197,7 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 /* Two shades take turns, so each workout is easy to tell apart. */
 .cards { display: flex; flex-direction: column; gap: 10px; }
 .cards > li { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
-.cards > li:nth-child(odd) { background: var(--shade); }
+.cards > .shaded { background: var(--shade); }
 .cards .row { padding: 12px 14px; }
 .month { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .best { display: flex; flex-direction: column; padding: 4px 0; color: var(--muted); font-size: 15px; line-height: 22px; font-variant-numeric: tabular-nums; }
@@ -286,6 +286,7 @@ dialog h2 { font-size: 22px; line-height: 28px; }
   .split [aria-current] { background: var(--blue-soft); }
   .split > :first-child .cards > li { border: 1px solid var(--border); }
   .split > :first-child .cards > li:has([aria-current]) { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+  .split > :first-child .cards .row { padding: 12px 14px; }
   .split .cards [aria-current] { background: none; }
   .workout .split { padding-top: 14px; }
   .workout .split .doing { padding-top: 0; }

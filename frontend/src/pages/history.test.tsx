@@ -60,6 +60,13 @@ test('lists past workouts by month, shows more, and opens one with only the sets
   expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy()
 })
 
+test('shades keep taking turns from one month to the next', async () => {
+  open('/history', signedIn({ [LIST]: [ok({ items: [LEGS, NOV], next_cursor: null })] }))
+  const card = (name: RegExp) => screen.getByRole('link', { name }).closest('li')!.className
+  await screen.findByRole('link', { name: /Leg Day/ })
+  expect([card(/Leg Day/), card(/Old Day/)]).toEqual(['shaded', ''])
+})
+
 test('does a past workout again', async () => {
   const fetch = open('/history/w2', signedIn({ 'POST /workout-sessions': [
     { status: 404, body: { error: { code: 'not_found' } } }, { status: 409, body: { error: { code: 'active_workout_exists' } } }, { status: 201, body: { id: 'n' } },
