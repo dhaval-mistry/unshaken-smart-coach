@@ -1,46 +1,82 @@
-﻿# Architecture overview
+# How the app is built
 
-UNShaken Smart Coach exposes authenticated workout APIs through FastAPI. In the
-local setup, Caddy provides HTTPS, PostgreSQL stores sessions and workout data,
-and an optional observability stack collects application telemetry.
+One page with the whole picture. Each part links to its details.
 
 ```mermaid
 flowchart LR
-    Client[Browser or Postman] -->|HTTPS on localhost| Proxy[Caddy]
-    Proxy --> API[FastAPI]
-    API -->|Private sessions and workouts| DB[(PostgreSQL)]
-    API -->|Identity verification| Google[Google sign-in]
-    Proxy -->|App screens| App[React app]
-    Proxy -->|Exercise pictures| Pictures[Pictures folder]
-    API -.->|Logs, metrics, traces| Obs[Alloy and Grafana stack]
+    U[Phone or web browser] -->|HTTPS| C[Caddy]
+    C -->|screens| R[React app]
+    C -->|pictures| P[Pictures folder]
+    C -->|/api/v1| A[FastAPI]
+    A --> D[(PostgreSQL)]
+    A -->|sign-in| G[Google]
+    A -.-> L[Alloy]
+    C -.->|app logs and traces| L
+    L -.-> F[Grafana]
 ```
 
-- **Authentication:** Google sign-in creates an application session. The API
-  checks ownership for private resources and protects state-changing requests
-  with CSRF checks. Apple sign-in and account linking are future work.
-- **Exercise and workouts:** The API supports custom exercises, templates,
-  workout sessions, history and previous performance. Shared exercises come
-  from our own copy of a free set. See the [exercise library](../design/exercise-library.md).
-- **Data:** PostgreSQL stores application data with basic rules.
-  The app checks requests. Database administration has its own login.
-- **Observability:** OpenTelemetry supplies logs, metrics and traces. The local
-  stack is optional; telemetry excludes sensitive user data and credentials.
+Everything runs in Docker on one computer. The dotted lines are logs, metrics and traces.
+The app works without them.
 
-The [React app](../frontend/README.md) is being built screen by screen. AI
-coaching, nutrition features and cloud deployment are future work. This page is a map, not a replacement for the approved contracts below.
+## Screens
 
-## Technical deep dives
+```mermaid
+flowchart LR
+    S[Sign in] --> H[Workouts]
+    H --> T[Template] --> W[Do a workout] --> F[Finish]
+    H --- E[Exercises]
+    H --- Y[History]
+    Y -->|Do it again| W
+    H --- P[Profile]
+```
 
-- [Authentication](authentication.md): identity, sessions and access rules.
-- [Exercise API](../api/exercises.md) and [workout API](../api/workouts.md):
-  approved endpoint behavior and ownership rules.
-- [API delivery decisions](api-delivery-decisions.md): approved scope.
-- [Exercise library](../design/exercise-library.md): exercises, equipment and pictures.
-- [Database design](../database/design.md): picture, rules and tables.
-- [Backend container](backend-container.md): local image and runtime boundaries.
-- [Observability](observability.md): signals and local collection design.
-- [Other architecture notes](overview.md) and [decision records](../decisions/README.md).
+Light and dark look. Made for a phone first. Details: [frontend guide](../frontend/README.md).
 
-Some detailed documents retain historical implementation-status notes. Use the
-current code and [local setup](../setup/README.md) for what can run today, and
-preserve the approved technical rules when updating those notes.
+## API
+
+Every address the app uses starts with `/api/v1`. You only see your own data and the shared exercises and templates.
+
+| Part | What you can do | Address |
+|---|---|---|
+| Sign in | Sign in with Google, first-time welcome, sign out | `/auth/...` |
+| Profile | Change your name or pounds/kilograms | `/profile` |
+| Exercises | List, search, see how to do one, add your own | `/exercises` |
+| Lists | Types and body parts for the forms | `/exercise-categories`, `/body-parts` |
+| Templates | List, open, add, change, hide | `/workout-templates` |
+| Workout | Start, start again from a past one, log a set, add or remove, finish, cancel | `/workout-sessions` |
+| History | Past workouts, and your last times for one exercise | `/workout-history`, `/exercises/{id}/performances` |
+
+Details: [exercises](../api/exercises.md), [workouts](../api/workouts.md),
+[shared rules](../api/foundation.md). Try them at `https://localhost:8443/docs`.
+
+## Database
+
+```mermaid
+flowchart LR
+    U[User] --> T[Template] --> TE[Its exercises] --> TS[Planned sets]
+    U --> W[Workout] --> WE[Its exercises] --> WS[Sets you did]
+    T -.->|copied at start| W
+    X[Exercise] --> TE
+    X --> WE
+    X --- Q[Type, body part, equipment]
+```
+
+- Starting a workout copies the template. Later changes never touch past workouts.
+- Deleting a template only hides it.
+- The app checks the rules. The database keeps basic ones.
+
+Details: [database design](../database/design.md),
+[templates and workouts](../design/workout-and-templates.md),
+[exercise library](../design/exercise-library.md).
+
+## More
+
+| I want to know | Read |
+|---|---|
+| How sign-in stays safe | [Authentication](authentication.md) |
+| How logs, metrics and traces work | [Observability](observability.md) |
+| How the API runs in Docker | [Backend container](backend-container.md) |
+| Where the code is | [Code map](overview.md) |
+| What was approved for the first APIs | [Older decisions](api-delivery-decisions.md) |
+
+**Not built yet:** Grafana Cloud with a real account, the AI coach, nutrition, and hosting.

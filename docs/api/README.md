@@ -37,7 +37,7 @@ see [how the exercise library works](../design/exercise-library.md).
 | [Exercises](exercises.md) | Browse and search, how to do one, private custom creation, and the old live search |
 | [Workouts](workouts.md) | Template Save, start, completion, Finish choice, cancellation, history and previous performance |
 | [Database design](../database/design.md) | Tables, links and basic rules |
-| [Observability](../architecture/observability.md) | Approved SDK → Alloy → Loki/Mimir/Tempo route, privacy, retention and delivery evidence |
+| [Observability](../architecture/observability.md) | Approved SDK → Alloy → Loki/Mimir/Tempo route, privacy and retention |
 
 Designs describe user actions, not a CRUD endpoint for every table. Database
 reads/writes do not by themselves justify new tables or migrations.

@@ -1,5 +1,8 @@
 # Approved exercise and workout API delivery
 
+> **Older record.** It shows what was approved for the first APIs. For how the app
+> works today, see [how the app is built](README.md).
+
 Status: owner-approved on 2026-11-28 for issues #21–#29. This records the
 owner's supplied “Product Owner Approval – Exercise and Workout Management
 APIs (#21–#29)” and supersedes conflicting older proposal/exclusion wording.

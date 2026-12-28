@@ -4,8 +4,8 @@ The optional Docker Compose profile runs Alloy, Mimir, Loki, Tempo and Grafana.
 It is independent of PostgreSQL. See the [architecture and approved decisions](../architecture/observability.md).
 The foundation API implements liveness, readiness, and read-only category and
 body-part lookups (`GET /health/live`, `GET /health/ready`,
-`GET /api/v1/exercise-categories`, and `GET /api/v1/body-parts`). Broader
-exercise and workout APIs remain planned. The shared Python OpenTelemetry
+`GET /api/v1/exercise-categories`, and `GET /api/v1/body-parts`). The
+exercise and workout APIs send the same signals. The shared Python OpenTelemetry
 package and synthetic API/script examples are implemented. Issue #15 adds
 request instrumentation to the real foundation routes; the synthetic examples
 below remain separate and do not substitute for API verification.
