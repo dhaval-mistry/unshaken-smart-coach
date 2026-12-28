@@ -89,10 +89,12 @@ SETTINGS = Settings(
         **dict.fromkeys(TRAINING, "exercise"),
     },
     failure_categories=frozenset({
-        "authentication_failed", "authentication_required", "authentication_unavailable", "conflict",
-        "database_unavailable", "forbidden", "http_error", "invalid_request", "method_not_allowed",
-        "not_found", "provider_retention_not_permitted", "provider_unavailable", "rate_limited",
-        "reference_data_unavailable",
+        "active_workout_exists", "authentication_failed", "authentication_required",
+        "authentication_unavailable", "confirmation_required", "conflict", "database_unavailable",
+        "forbidden", "http_error", "incomplete_template", "invalid_request", "method_not_allowed",
+        "no_completed_sets", "not_found", "provider_retention_not_permitted", "provider_unavailable",
+        "rate_limited", "reference_data_unavailable", "set_already_completed", "unfinished_sets",
+        "version_conflict", "workout_already_finished", "workout_conflict",
     }),
     readiness_states=frozenset({
         "ready", "database_unavailable", "reference_data_unavailable", "internal_error",

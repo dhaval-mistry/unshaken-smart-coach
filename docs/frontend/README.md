@@ -131,7 +131,7 @@ flowchart LR
 
 | You want to know | Where in Grafana |
 |---|---|
-| Is the app healthy? | Dashboard **UNShaken app** |
+| Is the app healthy? | Dashboard **App health**. See [all dashboards](../setup/grafana-dashboards.md) |
 | What broke? | **App problems** in the same dashboard |
 | Why did it break? | Open the log line, then its trace: app, API, database |
 

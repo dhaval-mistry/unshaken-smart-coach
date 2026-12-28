@@ -40,6 +40,11 @@ otelcol.processor.attributes "redact" {
     key = "db.statement"
     action = "delete"
   }
+  // Outside Docker, this path can contain the name of the computer's user.
+  action {
+    key = "code.file.path"
+    action = "delete"
+  }
   output {
     logs = [otelcol.processor.batch.signals.input]
     metrics = [otelcol.processor.batch.signals.input]

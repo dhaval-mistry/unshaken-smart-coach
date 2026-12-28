@@ -40,6 +40,7 @@ We use Grafana Cloud since 2026-12-28. Alloy sends to one place at a time. Only 
 | State | Works, kept as a spare | In use |
 
 To set it up, find logs, or switch back, see [Grafana Cloud setup](../setup/grafana-cloud.md).
+To see if all is well, use the [three dashboards](../setup/grafana-dashboards.md).
 
 ## Rules the owner approved
 
@@ -63,6 +64,7 @@ flowchart LR
 ```
 
 - A new API address or action: add its name in `backend/app/telemetry.py`. A test reminds you about addresses.
+- A new error reason: add it there too, or it shows as "other". A test reminds you.
 - A new app screen or address: add it to the lists in `observability/alloy/config.alloy`.
 - How it works, and how to reuse it: [library guide](../../libs/README.md).
 
