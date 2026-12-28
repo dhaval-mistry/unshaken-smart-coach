@@ -149,7 +149,7 @@ def append_exercise(connection, user_id, session_id, exercise_id, position, set_
         sa.or_(exercises.c.source_type == 'provider', sa.exists(sa.select(1).where(
             custom_exercises.c.exercise_id == exercises.c.id,
             custom_exercises.c.created_by_user_id == user_id))),
-    ).with_for_update(read=True)).mappings().one_or_none()
+    ).with_for_update(read=True, of=exercises)).mappings().one_or_none()
     if item is None:
         raise WorkoutNotFound()
     entry_id = connection.execute(session_exercises.insert().values(

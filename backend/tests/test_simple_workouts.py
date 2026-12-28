@@ -10,7 +10,7 @@ from alembic import command
 from app.db import schema as s
 from app.db.cli import alembic_config
 from app.db.config import database_engine
-from test_database import (_session_owner, auth_test_app, complete_set, engine, exercise_api,  # noqa: F401
+from test_database import (_session_owner, auth_test_app, complete_set, engine, exercise, exercise_api,  # noqa: F401
                            new_disposable_database, session, template, user)
 
 SESSIONS, TEMPLATES = '/api/v1/workout-sessions', '/api/v1/workout-templates'
@@ -330,42 +330,43 @@ def test_start_edit_and_finish_stay_fast_with_300_workouts(engine, exercise_api)
         assert [row for row in c.execute(past).all() if str(row.id) != workout] == before
 
 
-def test_the_documented_app_login_can_do_everything(engine, exercise_api):
-    """Run start, save, discard, finish and delete with only the permissions in the setup guide."""
-    import re
-    from pathlib import Path
-    from app.db.readiness import DatabaseReadiness
-    from app.main import app
+def test_the_app_login_can_do_everything(engine, exercise_api):
+    """Start, add, remove, discard, finish and delete with only the permissions in the setup guide."""
+    browser, _, headers, resources = exercise_api
+    assert resources._engine.url.username.startswith('usc_test_')
 
-    browser, _, headers, usual = exercise_api
-    guide = (Path(__file__).resolve().parents[2] / 'docs/setup/fresh-machine.md').read_text(encoding='utf-8')
-    grants = [g for g in re.findall(r'^GRANT [^;]+ TO usc_runtime;', guide.replace('\r', ''), re.M) if 'CONNECT' not in g]
-    role = 'usc_test_' + uuid4().hex[:12]
+    # An empty workout, then a shared and an own exercise, as the app sends them.
     with engine.begin() as c:
-        c.exec_driver_sql(f"CREATE ROLE {role} LOGIN NOINHERIT PASSWORD 'synthetic-runtime-only'")
-        for grant in grants:
-            c.exec_driver_sql(grant.replace('usc_runtime', role))
-    limited = DatabaseReadiness(engine.url.set(username=role, password='synthetic-runtime-only'))
-    app.state.database_readiness = limited
-    try:
-        template_id, workout, ids, plan = _started(browser, headers, sets=2)
-        _log(browser, headers, workout, ids[0])
-        gone = browser.post(f'{SESSIONS}/{workout}/cancel', headers=headers, json={
-            'action': 'discard', 'confirm_discard_completed_work': True})
-        assert gone.status_code == 200, gone.text
-        workout = browser.post(SESSIONS, headers=headers, json={'template_id': template_id}).json()['id']
-        for row in browser.get(f'{SESSIONS}/active').json()['exercises'][0]['sets']:
-            _log(browser, headers, workout, row['id'])
-        done = browser.post(f'{SESSIONS}/{workout}/finish', headers=headers, json={
-            'update_template': True, 'expected_version': 1, 'target_plan': plan})
-        assert done.json()['template_update'] == 'applied', done.text
-        assert browser.delete(f'{TEMPLATES}/{template_id}', headers=headers).status_code == 204
-    finally:
-        app.state.database_readiness = usual
-        limited.shutdown()
-        with engine.begin() as c:
-            c.exec_driver_sql(f'DROP OWNED BY {role}')
-            c.exec_driver_sql(f'DROP ROLE {role}')
+        shared = str(exercise(c))
+    empty = browser.post(SESSIONS, headers=headers, json={'name': 'Evening workout'})
+    assert empty.status_code == 201, empty.text
+    empty = empty.json()['id']
+    for position, exercise_id in enumerate((shared, _exercise(browser, headers)), 1):
+        added = browser.post(f'{SESSIONS}/{empty}/exercises', headers=headers, json={
+            'exercise_id': exercise_id, 'position': position, 'set_count': 3})
+        assert added.status_code == 201, added.text
+    entries = browser.get(f'{SESSIONS}/active').json()['exercises']
+    assert [len(entry['sets']) for entry in entries] == [3, 3]
+    more = browser.post(f"{SESSIONS}/{empty}/exercises/{entries[0]['id']}/sets", headers=headers, json={
+        'client_operation_id': str(uuid4()), 'set_count': 1})
+    assert more.status_code == 201, more.text
+    _log(browser, headers, empty, entries[0]['sets'][0]['id'])
+    assert browser.delete(f"{SESSIONS}/{empty}/sets/{entries[0]['sets'][1]['id']}", headers=headers).status_code == 204
+    assert browser.delete(f"{SESSIONS}/{empty}/exercises/{entries[1]['id']}", headers=headers).status_code == 204
+    assert browser.post(f'{SESSIONS}/{empty}/finish', headers=headers, json={'mode': 'save_partial'}).status_code == 200
+
+    template_id, workout, ids, plan = _started(browser, headers, sets=2)
+    _log(browser, headers, workout, ids[0])
+    gone = browser.post(f'{SESSIONS}/{workout}/cancel', headers=headers, json={
+        'action': 'discard', 'confirm_discard_completed_work': True})
+    assert gone.status_code == 200, gone.text
+    workout = browser.post(SESSIONS, headers=headers, json={'template_id': template_id}).json()['id']
+    for row in browser.get(f'{SESSIONS}/active').json()['exercises'][0]['sets']:
+        _log(browser, headers, workout, row['id'])
+    done = browser.post(f'{SESSIONS}/{workout}/finish', headers=headers, json={
+        'update_template': True, 'expected_version': 1, 'target_plan': plan})
+    assert done.json()['template_update'] == 'applied', done.text
+    assert browser.delete(f'{TEMPLATES}/{template_id}', headers=headers).status_code == 204
 
 
 def test_upgrade_keeps_every_existing_workout(engine, monkeypatch):

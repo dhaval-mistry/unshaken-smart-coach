@@ -1,6 +1,7 @@
 """Real PostgreSQL integration checks; refuses non-disposable database targets."""
 import os
 import re
+from functools import cache
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -31,6 +32,25 @@ def engine():
             pytest.fail("Unexpected database target.")
     yield result
     result.dispose()
+
+
+@cache
+def app_login(engine):
+    """Create the app's limited login exactly as the setup guide does. The server is thrown away afterwards."""
+    guide = (Path(__file__).resolve().parents[2] / 'docs/setup/fresh-machine.md').read_text(encoding='utf-8')
+    grants = [g for g in re.findall(r'^GRANT [^;]+ TO usc_runtime;', guide.replace('\r', ''), re.M) if 'CONNECT' not in g]
+    role = 'usc_test_' + uuid4().hex[:12]
+    with engine.begin() as c:
+        c.exec_driver_sql(f"CREATE ROLE {role} LOGIN NOINHERIT PASSWORD 'synthetic-runtime-only'")
+        for grant in grants:
+            c.exec_driver_sql(grant.replace('usc_runtime', role))
+    return engine.url.set(username=role, password='synthetic-runtime-only')
+
+
+@cache
+def app_engine(engine):
+    """Connect with the app's limited login."""
+    return database_engine(app_login(engine))
 
 
 def user(c):
@@ -527,7 +547,7 @@ def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path,
     with httpx.Client(transport=httpx.MockTransport(exchange)) as transport:
         providers = Providers(settings, transport)
         monkeypatch.setattr(app.state, "authentication", SimpleNamespace(
-            settings=settings, engine=engine, providers=providers,
+            settings=settings, engine=app_engine(engine), providers=providers,
         ), raising=False)
         browser = TestClient(app, base_url=origin, follow_redirects=False,
                              client=("127.0.0.2" if exporter_outage else "127.0.0.1", 12345))
@@ -717,7 +737,7 @@ def auth_test_app(engine, monkeypatch):
 
     settings = AuthSettings("https://localhost:8443", "test-google", "synthetic-client")
     monkeypatch.setattr(app.state, "authentication", SimpleNamespace(
-        engine=engine, settings=settings,
+        engine=app_engine(engine), settings=settings,
     ), raising=False)
     return app, settings.origin
 
@@ -837,12 +857,12 @@ def test_concurrent_first_onboarding_creates_one_account(engine, auth_test_app):
 
 @pytest.fixture
 def exercise_api(engine, auth_test_app, monkeypatch):
-    """Use the real bounded execution boundary against the disposable database."""
+    """Use the real API with the app's own limited login, so a missing permission fails here first."""
     from fastapi.testclient import TestClient
     from app.db.readiness import DatabaseReadiness
     from app.auth.sessions import csrf_token
     app, origin = auth_test_app
-    resources = DatabaseReadiness(engine.url)
+    resources = DatabaseReadiness(app_login(engine))
     monkeypatch.setattr(app.state, "database_readiness", resources, raising=False)
     with engine.begin() as c:
         first = _google_session_for_test(c, "Exercise owner")
