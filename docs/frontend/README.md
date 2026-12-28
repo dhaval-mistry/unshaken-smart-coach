@@ -37,6 +37,7 @@ flowchart LR
 | [#87](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/87) | Exercise list, pictures and how to do it | Built |
 | [#88](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/88) | History and profile | Built |
 | [#99](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/99) | History at a glance, do it again | Built |
+| [#101](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/101) | Light and dark look | Built |
 
 ## Where things are
 
@@ -49,7 +50,8 @@ flowchart LR
 | `components/` | Shared parts, such as the menu |
 | `session.tsx` | Who is signed in, and the shared way to load and save |
 | `telemetry/` | What we send to Grafana |
-| `styles.css` | All colors and sizes |
+| `styles.css` | All colors and sizes. Each color has a light and a dark value |
+| `look.ts` | Light, dark, or same as the device. This device remembers it |
 
 Tests sit beside the code they check.
 
@@ -110,6 +112,7 @@ docker run --rm -v "${PWD}/frontend:/app" -v unshaken-web-modules:/app/node_modu
 
 - Design for a phone first, then make it fit the web.
 - Buttons and links are at least 44 px tall.
+- Use the named colors in `styles.css`, and try each screen in light and dark.
 - Every screen has a loading, empty and error message in plain words.
 - Never put a secret or an API key in the frontend. Anyone can read it there.
 
