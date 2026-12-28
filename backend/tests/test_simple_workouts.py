@@ -23,7 +23,7 @@ def _other_headers(headers, other):
 
 def _exercise(browser, headers, category=4, kind='reps'):
     created = browser.post('/api/v1/exercises', headers=headers, json={
-        'name': f'Synthetic {uuid4().hex[:8]}', 'category_id': category, 'body_part_id': 1, 'measurement_kind': kind})
+        'name': f'Synthetic {uuid4().hex[:8]}', 'category_id': category, 'body_part_id': 2, 'measurement_kind': kind})
     assert created.status_code == 201, created.text
     return created.json()['id']
 
@@ -62,12 +62,14 @@ def _count(engine, workout):
     (8, 'duration', {'actual_duration_seconds': 30},
      [{'actual_reps': 1, 'actual_duration_seconds': 10}, {'actual_duration_seconds': -1}]),
 ])
-def test_each_exercise_kind_accepts_only_its_own_results(exercise_api, category, kind, good, bad):
+def test_each_exercise_kind_accepts_only_its_own_results(engine, exercise_api, category, kind, good, bad):
     """The app checks results now that the database keeps only basic rules."""
     browser, _, headers, _ = exercise_api
     workout = browser.post(SESSIONS, headers=headers, json={'name': 'Kinds'}).json()['id']
+    with engine.begin() as c:
+        made = str(exercise(c, category=category, kind=kind))
     added = browser.post(f'{SESSIONS}/{workout}/exercises', headers=headers, json={
-        'exercise_id': _exercise(browser, headers, category, kind), 'position': 1, 'set_count': 1}).json()
+        'exercise_id': made, 'position': 1, 'set_count': 1}).json()
     path = f'{SESSIONS}/{workout}/sets/{added["sets"][0]["id"]}/complete'
     for values in bad:
         assert browser.post(path, headers=headers, json=values).status_code == 422, values

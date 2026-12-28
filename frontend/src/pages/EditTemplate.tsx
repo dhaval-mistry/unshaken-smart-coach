@@ -10,35 +10,37 @@ import { EntryEditor } from '../templates/EntryEditor'
 import { isChanged, newEntry, PlanProblem, toDraft, toPlan, type EntryDraft } from '../templates/plan'
 import { useAdding } from '../templates/useAdding'
 
-export function EditTemplate() {
+/** `copy` starts a new template from an old one. The old one stays as it is. */
+export function EditTemplate({ copy }: { copy?: boolean }) {
   const { id } = useParams()
-  return <div className="app editor"><main>{id ? <Existing key={id} id={id} /> : <Editor key="new" />}</main></div>
+  return <div className="app editor"><main>{id ? <Existing key={id} id={id} copy={copy} /> : <Editor key="new" />}</main></div>
 }
 
-function Existing({ id }: { id: string }) {
+function Existing({ id, copy }: { id: string; copy?: boolean }) {
   const { data, problem, reload } = useLoad(useCallback(() => readTemplate(id), [id]))
+  if (data && copy) return <Editor from={data} />
   if (data?.template_type === 'personal') return <Editor template={data} onReload={reload} />
   return (
     <div className="page">
       <div className="bar"><Link to="/" className="text-button"><Icon name="back" />Workouts</Link></div>
-      <Status problem={data ? 'missing' : problem} reload={reload} missing="This template can't be edited." />
+      <Status problem={data ? 'missing' : problem} reload={reload} missing="This template can't be opened." />
     </div>
   )
 }
 
-function Editor({ template, onReload }: { template?: Template; onReload?: () => void }) {
+function Editor({ template, from = template, onReload }: { template?: Template; from?: Template; onReload?: () => void }) {
   const { session, send } = useSession()
   const unit = session.preferred_weight_unit
   const navigate = useNavigate()
   const { state } = useLocation() as { state: { from?: string } | null }
-  const [start] = useState(() => toDraft(template?.name ?? '', template?.exercises ?? [], unit))
+  const [start] = useState(() => toDraft(from?.name ?? '', from?.exercises ?? [], unit))
   const [draft, setDraft] = useState(start)
   const [open, setOpen] = useState<number>()
   const [problem, setProblem] = useState('')
   const [stale, setStale] = useState(false)
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const home = template ? `/templates/${template.id}` : '/'
+  const home = from ? `/templates/${from.id}` : '/'
 
   // Leaving by mistake must not lose typed work.
   const done = useRef(false)

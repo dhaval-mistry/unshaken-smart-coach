@@ -492,4 +492,7 @@
   an import, `GET /exercises/{id}`, pictures served by Caddy, and the Exercises and How-to screens. The design is
   `docs/design/exercise-library.md`. Not yet done on `unshaken_development`: backup, 0010, grants, import.
 - Still open from #87: the old live ExerciseDB endpoints, key and settings are unused and can be removed.
-- Next: #88 (history and profile).
+- 2026-12-27: 0010, the import and the pictures are on `unshaken_development` (PRs #93 and #95).
+- #96: ten types, ten body parts, seconds for Duration, Profile editing and three basic templates. Migration
+  `0011_simple_types` and a second import are not yet done on `unshaken_development`; they need owner approval.
+- Next: the rest of #88 (history).

@@ -45,7 +45,7 @@ and applies the approved product rules. Database constraints add protection for
 stored data. Telemetry describes what happened; it is not the source of truth
 for workout records and must not change an operation's result when export fails.
 
-The owner later approved a timed Bodyweight exercise option, complete targets
+The owner later approved complete targets
 before a template is saved, and a Cancel choice for an active workout. The
 backend validates a complete template before saving it. A
 confirmed **Discard** deletes only the user's in-progress draft, including

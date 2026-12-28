@@ -101,7 +101,7 @@ def test_live_seeded_data_is_ready(engine, disposable_url):
     assert check(disposable_url).state == ReadinessState.READY
 
 
-def test_live_lookup_lists_exact_initial_order_and_none(engine, disposable_url):
+def test_live_lookup_lists_only_offered_choices_in_order(engine, disposable_url):
     resources = DatabaseReadiness(disposable_url)
     try:
         categories = lookup_resource(resources, "exercise_categories")
@@ -109,17 +109,15 @@ def test_live_lookup_lists_exact_initial_order_and_none(engine, disposable_url):
         assert categories.state == ReadinessState.READY
         assert parts.state == ReadinessState.READY
         assert [item["name"] for item in categories.items] == [
-            "Barbell", "Dumbbell", "Machine/Other", "Bodyweight",
-            "Assisted Bodyweight", "Reps Only", "Cardio", "Duration",
-            "Kettlebell", "Resistance Band", "Cable", "Machine", "Small Equipment",
+            "Barbell", "Dumbbell", "Kettlebell", "Cable", "Machine", "Bodyweight",
+            "Resistance Band", "Duration", "Reps Only", "Other",
         ]
         assert [item["name"] for item in parts.items] == [
-            "None", "Arms", "Back", "Cardio", "Chest", "Core",
-            "Full Body", "Legs", "Olympic", "Other", "Shoulders", "Neck",
+            "Arms", "Back", "Cardio", "Chest", "Core",
+            "Full Body", "Legs", "Other", "Shoulders", "Neck",
         ]
         assert all(type(item["id"]) is int for item in categories.items + parts.items)
         assert all(type(item["sort_order"]) is int for item in categories.items + parts.items)
-        assert parts.items[0]["name"] == "None"
     finally:
         resources.shutdown()
 
@@ -137,15 +135,14 @@ def test_live_lookup_routes_return_real_http_lists(engine, disposable_url):
         assert categories.headers["cache-control"] == "no-store"
         assert set(categories.json()) == {"items"}
         assert [item["name"] for item in categories.json()["items"]] == [
-            "Barbell", "Dumbbell", "Machine/Other", "Bodyweight",
-            "Assisted Bodyweight", "Reps Only", "Cardio", "Duration",
-            "Kettlebell", "Resistance Band", "Cable", "Machine", "Small Equipment",
+            "Barbell", "Dumbbell", "Kettlebell", "Cable", "Machine", "Bodyweight",
+            "Resistance Band", "Duration", "Reps Only", "Other",
         ]
         assert parts.status_code == 200
         assert parts.headers["cache-control"] == "no-store"
         assert [item["name"] for item in parts.json()["items"]] == [
-            "None", "Arms", "Back", "Cardio", "Chest", "Core",
-            "Full Body", "Legs", "Olympic", "Other", "Shoulders", "Neck",
+            "Arms", "Back", "Cardio", "Chest", "Core",
+            "Full Body", "Legs", "Other", "Shoulders", "Neck",
         ]
     finally:
         if server is not None:
@@ -167,7 +164,7 @@ def test_live_lookup_order_is_sort_order_not_name_or_id(engine, disposable_url):
             "UPDATE exercise_categories SET sort_order = CASE name "
             "WHEN 'Barbell' THEN 8 "
             "WHEN 'Dumbbell' THEN 7 "
-            "WHEN 'Machine/Other' THEN 6 "
+            "WHEN 'Other' THEN 6 "
             "WHEN 'Bodyweight' THEN 5 "
             "WHEN 'Assisted Bodyweight' THEN 4 "
             "WHEN 'Reps Only' THEN 3 "
@@ -179,11 +176,10 @@ def test_live_lookup_order_is_sort_order_not_name_or_id(engine, disposable_url):
         result = lookup_resource(resources, "exercise_categories")
         assert result.state == ReadinessState.READY
         assert [item["name"] for item in result.items] == [
-            "Duration", "Cardio", "Reps Only", "Assisted Bodyweight",
-            "Bodyweight", "Machine/Other", "Dumbbell", "Barbell",
-            "Kettlebell", "Resistance Band", "Cable", "Machine", "Small Equipment",
+            "Duration", "Reps Only", "Bodyweight", "Other", "Dumbbell", "Barbell",
+            "Kettlebell", "Resistance Band", "Cable", "Machine",
         ]
-        assert [item["id"] for item in result.items] == [8, 7, 6, 5, 4, 3, 2, 1, 9, 10, 11, 12, 13]
+        assert [item["id"] for item in result.items] == [8, 6, 4, 3, 2, 1, 9, 10, 11, 12]
     finally:
         resources.shutdown()
         with engine.begin() as connection:

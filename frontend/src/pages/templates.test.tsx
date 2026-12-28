@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import type { Target } from '../api/templates'
@@ -50,7 +50,7 @@ test('a first template: make an exercise, fill the sets, save', async () => {
   const fetch = open('/', {
     ...legs(), ...PARTS, [LIST]: [ok({ items: [], next_cursor: null })],
     [FIND]: [ok({ items: [], next_cursor: null })],
-    'GET /exercise-categories': [ok({ items: [{ id: 1, name: 'Barbell' }, { id: 4, name: 'Bodyweight' }] })],
+    'GET /exercise-categories': [ok({ items: [{ id: 1, name: 'Barbell' }, { id: 8, name: 'Duration' }] })],
     'POST /exercises': [ok(PLANK, 201)],
     'POST /workout-templates': [ok(SAVED, 201)],
   })
@@ -60,9 +60,9 @@ test('a first template: make an exercise, fill the sets, save', async () => {
   await click('New exercise')
   await type('Name', ' Plank ')
   await userEvent.selectOptions(screen.getByLabelText('Type'), 'Barbell')
-  expect(screen.queryByLabelText('Time')).toBeNull()
-  await userEvent.selectOptions(screen.getByLabelText('Type'), 'Bodyweight')
-  await userEvent.click(screen.getByLabelText('Time'))
+  expect(screen.getByText(/You log weight and reps/)).toBeTruthy()
+  await userEvent.selectOptions(screen.getByLabelText('Type'), 'Duration')
+  expect(screen.getByText('You log seconds.')).toBeTruthy()
   await click('Save exercise')
   expect(screen.getByRole('alert').textContent).toBe('Please choose a body part.')
   await userEvent.selectOptions(screen.getByLabelText('Body part'), 'Core')
@@ -71,7 +71,8 @@ test('a first template: make an exercise, fill the sets, save', async () => {
   await click('Add 1 exercise')
 
   await click('Save')
-  expect(screen.getByRole('alert').textContent).toBe('Plank: add a time to set 1.')
+  expect(screen.getByRole('alert').textContent).toBe('Plank: add seconds to set 1.')
+  expect(screen.queryByLabelText('Set 1 minutes')).toBeNull()
   await type('Set 1 seconds', '45')
   await click('Add set')
   await type('Set 2 seconds', '30')
@@ -79,7 +80,7 @@ test('a first template: make an exercise, fill the sets, save', async () => {
   await click('Save')
   expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
 
-  expect(body(sent(fetch, '/exercises', 'POST')[0])).toEqual({ name: 'Plank', category_id: 4, body_part_id: 6, measurement_kind: 'duration' })
+  expect(body(sent(fetch, '/exercises', 'POST')[0])).toEqual({ name: 'Plank', category_id: 8, body_part_id: 6 })
   const plan = body(sent(fetch, '/workout-templates', 'POST')[0])
   expect(plan).toMatchObject({ name: 'Core', exercises: [{ exercise_id: 'e2', position: 1 }] })
   expect(plan.exercises[0].sets.map((one: Target) => [one.set_number, one.target_duration_seconds, one.rest_seconds]))
@@ -101,7 +102,7 @@ test('editing: search, add, move, remove and save with the version', async () =>
   await click(/Plank Up/)
   await click(/^Plank\s*Core/)
   await click('Add 2 exercises')
-  await type('Set 1 minutes', '1')
+  await type('Set 1 seconds', '60')
   await click('Move up')
   await click(/^Plank\s*1 set/)
   await click('Remove exercise')
@@ -179,6 +180,31 @@ test('a deleted template and a lost connection are explained', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain("Can't connect")
   await click('Try again')
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain("isn't here any more"))
+})
+
+test('basic templates have their own section, which stays closed when I close it', async () => {
+  const both = { ...legs(), [LIST]: [ok({ items: [{ ...PUSH, name: 'Full Body', template_type: 'sample' }, LEGS], next_cursor: null })] }
+  open('/', both)
+  expect(await screen.findByRole('link', { name: /Full Body/ })).toBeTruthy()
+  await click('Basic templates')
+  expect(screen.queryByRole('link', { name: /Full Body/ })).toBeNull()
+  expect(screen.getByRole('link', { name: /Leg Day/ })).toBeTruthy()
+  cleanup()
+  open('/', both)
+  expect((await button('Basic templates')).getAttribute('aria-expanded')).toBe('false')
+})
+
+test('copying a basic template saves a new one of my own', async () => {
+  const sample = ok({ ...DETAIL, template_type: 'sample' })
+  const fetch = open('/templates/t1', { ...legs(), 'GET /workout-templates/t1': [sample, sample], 'POST /workout-templates': [ok({ ...SAVED, id: 't9' }, 201)], 'GET /workout-templates/t9': [ok({ ...DETAIL, id: 't9', name: 'My legs' })] })
+  await userEvent.click(await screen.findByRole('link', { name: 'Copy' }))
+  await type('Template name', 'My legs')
+  expect(screen.queryByRole('button', { name: 'Delete template' })).toBeNull()
+  await click('Save')
+  expect(await screen.findByRole('link', { name: 'Edit' })).toBeTruthy()
+  const [post] = sent(fetch, '/workout-templates', 'POST')
+  expect(body(post)).toMatchObject({ name: 'My legs', exercises: [{ exercise_id: 'e1', sets: [{ target_reps: 12, rest_seconds: 120 }] }] })
+  expect(body(post)).not.toHaveProperty('expected_version')
 })
 
 test('a shared sample cannot be edited', async () => {

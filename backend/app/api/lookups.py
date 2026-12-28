@@ -130,12 +130,14 @@ async def _lookup(
                                 "items": [
                                     {"id": 1, "name": "Barbell", "sort_order": 1},
                                     {"id": 2, "name": "Dumbbell", "sort_order": 2},
-                                    {"id": 3, "name": "Machine/Other", "sort_order": 3},
-                                    {"id": 4, "name": "Bodyweight", "sort_order": 4},
-                                    {"id": 5, "name": "Assisted Bodyweight", "sort_order": 5},
-                                    {"id": 6, "name": "Reps Only", "sort_order": 6},
-                                    {"id": 7, "name": "Cardio", "sort_order": 7},
+                                    {"id": 9, "name": "Kettlebell", "sort_order": 3},
+                                    {"id": 11, "name": "Cable", "sort_order": 4},
+                                    {"id": 12, "name": "Machine", "sort_order": 5},
+                                    {"id": 4, "name": "Bodyweight", "sort_order": 6},
+                                    {"id": 10, "name": "Resistance Band", "sort_order": 7},
                                     {"id": 8, "name": "Duration", "sort_order": 8},
+                                    {"id": 6, "name": "Reps Only", "sort_order": 9},
+                                    {"id": 3, "name": "Other", "sort_order": 10},
                                 ]
                             },
                         }
@@ -176,7 +178,6 @@ async def exercise_categories(request: Request) -> LookupResponse | JSONResponse
                             "summary": "Approved initial body-part order",
                             "value": {
                                 "items": [
-                                    {"id": 1, "name": "None", "sort_order": 1},
                                     {"id": 2, "name": "Arms", "sort_order": 2},
                                     {"id": 3, "name": "Back", "sort_order": 3},
                                     {"id": 4, "name": "Cardio", "sort_order": 4},
@@ -184,9 +185,9 @@ async def exercise_categories(request: Request) -> LookupResponse | JSONResponse
                                     {"id": 6, "name": "Core", "sort_order": 6},
                                     {"id": 7, "name": "Full Body", "sort_order": 7},
                                     {"id": 8, "name": "Legs", "sort_order": 8},
-                                    {"id": 9, "name": "Olympic", "sort_order": 9},
                                     {"id": 10, "name": "Other", "sort_order": 10},
                                     {"id": 11, "name": "Shoulders", "sort_order": 11},
+                                    {"id": 12, "name": "Neck", "sort_order": 12},
                                 ]
                             },
                         }

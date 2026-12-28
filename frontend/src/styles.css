@@ -84,6 +84,13 @@ strong { font-weight: 600; }
   min-height: 64px; background: #fff;
 }
 .bar [role='alert'] { flex-basis: 100%; padding-bottom: 12px; }
+.group { padding: 8px 0; font-size: 17px; line-height: 24px; letter-spacing: 0; }
+.group-button {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0;
+  border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.group-button svg { color: var(--muted); }
+.group-button[aria-expanded='true'] svg { transform: rotate(180deg); }
 .heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; overflow-wrap: anywhere; }
 .footer { position: sticky; bottom: 0; padding: 12px 0; background: #fff; }
 .footer .button { width: 100%; }

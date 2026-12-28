@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 import sqlalchemy as sa
 
+from app.basic_templates import BASIC
 from app.db import schema as s
 from app.exercise_import import ExerciseFile, ImportRefused, import_exercises
 from test_database import auth_test_app, engine, exercise_api, template  # noqa: F401
@@ -31,16 +32,22 @@ def source(name='Leg Press', **changes):
     (source('Neck Rotation', regions=['neck'], equipment=[], metrics=['duration']), 'Neck', 'Duration', []),
     (source('Dumbbell Bench Press', regions=['chest', 'arms'], equipment=['dumbbell', 'bench']),
      'Chest', 'Dumbbell', ['Bench', 'Dumbbell']),
-    (source('Running', category='cardio', equipment=[], metrics=['distance', 'duration']), 'Cardio', 'Cardio', []),
+    (source('Running', category='cardio', equipment=[], metrics=['distance', 'duration']), 'Cardio', 'Duration', []),
+    (source('Burpee', category='cardio', equipment=[], metrics=['reps']), 'Cardio', 'Bodyweight', []),
     (source('Pull-Up', regions=['back'], equipment=['pull-up-bar'], metrics=['reps']),
      'Back', 'Bodyweight', ['Pull-Up Bar']),
-    (source('Assisted Pull-Up', regions=['back']), 'Back', 'Assisted Bodyweight', ['Assisted Pull-Up and Dip Machine']),
-    (source('Slam', regions=['core'], equipment=['medicine-ball']), 'Core', 'Small Equipment', ['Medicine Ball']),
+    (source('Assisted Pull-Up', regions=['back']), 'Back', 'Machine', ['Assisted Pull-Up and Dip Machine']),
+    (source('Slam', regions=['core'], equipment=['medicine-ball']), 'Core', 'Reps Only', ['Medicine Ball']),
+    (source('Ball Plank', regions=['core'], equipment=['stability-ball'], metrics=['duration']),
+     'Core', 'Duration', ['Stability Ball']),
+    (source('Plate Halo', regions=['shoulders'], equipment=['weight-plate'], metrics=['duration']),
+     'Shoulders', 'Reps Only', ['Weight Plate']),
 ])
 def test_converter_uses_our_words(item, part, kind, gear):
     """Body part, type and the full equipment list come out in our own names."""
     ours = converter.convert(item)
     assert (ours['body_part'], ours['type'], ours['equipment']) == (part, kind, gear)
+    assert ours['kind'] == ('duration' if kind == 'Duration' else 'reps')
     assert ours['helper_muscles'] == ['Lower back']
     assert ours['picture']['small'] == f'open-exercises/small/{item["id"]}.webp'
     ExerciseFile(vendor='open-exercises', exercises=[ours])
@@ -80,7 +87,7 @@ def test_import_twice_keeps_our_ids_and_makes_no_doubles(engine):  # noqa: F811
         again = import_exercises(c, ours(vendor, 'Neck Curl', kind='duration', name='Lying Neck Curl', id='neck-curl',
                                          equipment=['Bench']))
         assert (again['added'], again['refreshed'], again['no longer in the file, left as they are']) == (0, 1, 1)
-        assert again['counted differently now, old way kept'] == ['Lying Neck Curl'] and again['new equipment'] == []
+        assert again['counted differently now, but in a template, so the old way is kept'] == ['Lying Neck Curl'] and again['new equipment'] == []
         after = {row[0]: (row[1], row[2]) for row in c.execute(query)}
         assert after == {'neck-curl': (before['neck-curl'], 'Lying Neck Curl'),
                          'neck-press': (before['neck-press'], 'Neck Press')}
@@ -90,6 +97,52 @@ def test_import_twice_keeps_our_ids_and_makes_no_doubles(engine):  # noqa: F811
             s.template_exercises.c.template_id == plan)).scalar_one() == before['neck-curl']
         assert c.execute(sa.select(s.equipment.c.name).join(s.exercise_equipment).where(
             s.exercise_equipment.c.exercise_id == before['neck-curl'])).scalars().all() == ['Bench']
+
+
+def test_import_changes_how_an_unused_exercise_is_counted(engine):  # noqa: F811
+    """Running was time and distance. Now it is time only. A deleted template does not stop that."""
+    vendor = vendor_name()
+    with engine.begin() as c:
+        import_exercises(c, ours(vendor, 'Neck Run', kind='duration_distance'))
+        old = template(c, exercise_id=c.execute(sa.select(s.provider_exercises.c.exercise_id).where(
+            s.provider_exercises.c.provider_name == vendor)).scalar_one())[0]
+        c.execute(s.workout_templates.update().where(s.workout_templates.c.id == old).values(
+            archived_at=sa.func.clock_timestamp(), updated_at=sa.func.clock_timestamp()))
+        again = import_exercises(c, ours(vendor, 'Neck Run', kind='duration', type='Duration'))
+        assert again['counted differently now, but in a template, so the old way is kept'] == []
+        assert c.execute(sa.select(s.exercises.c.measurement_kind).join(s.provider_exercises).where(
+            s.provider_exercises.c.provider_name == vendor)).scalar_one() == 'duration'
+
+
+def test_everyone_gets_the_basic_templates_once(engine, exercise_api):  # noqa: F811
+    """The import adds them, a second import adds no doubles, and nobody can change them."""
+    browser, other, headers, _ = exercise_api
+    timed = {'kind': 'duration', 'type': 'Duration'}
+    names = {name for chosen in BASIC.values() for name in chosen}
+    vendor, path = vendor_name(), '/api/v1/workout-templates'
+    with engine.begin() as c:
+        first = import_exercises(c, ours(vendor, *sorted(names - {'Plank', 'Push-Up'})))
+        # Two of them need exercises this library doesn't have yet.
+        assert first['basic templates added'] == ['Upper Body']
+        more = [ours(vendor, 'Push-Up').exercises[0], ours(vendor, 'Plank', **timed).exercises[0]]
+        assert import_exercises(c, ExerciseFile(vendor=vendor, exercises=more))['basic templates added'] == [
+            'Full Body', 'At Home, No Equipment']
+        assert import_exercises(c, ExerciseFile(vendor=vendor, exercises=more))['basic templates added'] == []
+    for person in (browser, other):
+        shared = {item['name']: item for item in person.get(path).json()['items'] if item['template_type'] == 'sample'}
+        assert {name: item['exercise_count'] for name, item in shared.items() if name in BASIC} == dict.fromkeys(BASIC, 5)
+    home = shared['At Home, No Equipment']
+    detail = browser.get(f"{path}/{home['id']}").json()
+    assert [entry['name'] for entry in detail['exercises']] == list(BASIC['At Home, No Equipment'])
+    assert [entry['target_reps'] for entry in detail['exercises'][0]['sets']] == [10, 10, 10]
+    assert detail['exercises'][-1]['sets'][0]['target_duration_seconds'] == 30
+    plan = {'name': 'Mine', 'exercises': [{'exercise_id': detail['exercises'][0]['exercise_id'], 'position': 1,
+                                           'sets': [{'set_number': 1, 'target_reps': 5}]}]}
+    assert browser.put(f"{path}/{home['id']}", headers=headers, json={**plan, 'expected_version': 1}).status_code == 404
+    assert browser.delete(f"{path}/{home['id']}", headers=headers).status_code == 404
+    started = browser.post('/api/v1/workout-sessions', headers=headers, json={'template_id': home['id']})
+    assert started.status_code == 201, started.text
+    assert len(browser.get('/api/v1/workout-sessions/active').json()['exercises']) == 5
 
 
 def test_import_never_falls_back_to_other(engine):  # noqa: F811

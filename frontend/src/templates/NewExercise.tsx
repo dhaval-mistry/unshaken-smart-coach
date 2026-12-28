@@ -15,11 +15,9 @@ export function NewExercise({ onCancel, onCreated }: { onCancel: () => void; onC
   const [name, setName] = useState('')
   const [category, setCategory] = useState('')
   const [part, setPart] = useState('')
-  const [kind, setKind] = useState<'reps' | 'duration'>('reps')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
-  // Only a bodyweight exercise can be counted either way. The API decides the rest.
-  const canChoose = data?.categories.find(({ id }) => String(id) === category)?.name === 'Bodyweight'
+  const type = data?.categories.find(({ id }) => String(id) === category)?.name
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -31,10 +29,7 @@ export function NewExercise({ onCancel, onCreated }: { onCancel: () => void; onC
     try {
       onCreated(await send<Exercise>('/exercises', {
         method: 'POST',
-        body: {
-          name: name.trim(), category_id: Number(category), body_part_id: Number(part),
-          ...(canChoose && { measurement_kind: kind }),
-        },
+        body: { name: name.trim(), category_id: Number(category), body_part_id: Number(part) },
       }))
     } catch (error) {
       setProblem(saveProblem(error))
@@ -58,19 +53,13 @@ export function NewExercise({ onCancel, onCreated }: { onCancel: () => void; onC
               {data.categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
+          {type && <p className="muted small">{type === 'Duration' ? 'You log seconds.' : 'You log weight and reps. Weight can stay empty.'}</p>}
           <label className="field">Body part
             <select value={part} onChange={(e) => setPart(e.target.value)}>
               <option value="" disabled>Choose</option>
               {data.parts.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           </label>
-          {canChoose && (
-            <fieldset>
-              <legend>Count</legend>
-              <label><input type="radio" name="kind" checked={kind === 'reps'} onChange={() => setKind('reps')} />Reps</label>
-              <label><input type="radio" name="kind" checked={kind === 'duration'} onChange={() => setKind('duration')} />Time</label>
-            </fieldset>
-          )}
           {problem && <p role="alert">{problem}</p>}
           <button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save exercise'}</button>
         </form>

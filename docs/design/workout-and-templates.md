@@ -14,6 +14,7 @@ flowchart TD
 |---|---|
 | Start from a template | Its exercises and sets are copied into today's workout |
 | Change the template | Past workouts stay the same |
+| Copy a basic template | You get your own to change. The basic one stays the same |
 | Delete the template | It is hidden. Past workouts stay and keep their link |
 | Look up "last time" | Found by you + the exercise, not by the template |
 

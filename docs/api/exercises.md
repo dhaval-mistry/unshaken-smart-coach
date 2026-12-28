@@ -94,9 +94,8 @@ never a startup/full-catalog import. Provider outage must not hide available
 stored matches or present an incomplete result as complete.
 
 Custom creation stores nonblank name, selected active category, deliberately
-selected active body part, and verified ownership. Names may repeat. None is an
-explicit real body-part choice. Bodyweight offers reps or duration; other
-categories retain their approved kind. Weight is not required to define an
+selected active body part, and verified ownership. Names may repeat. The
+category alone decides the kind: Duration is timed, every other one counts reps. Weight is not required to define an
 exercise. Effective exercise kinds are implemented by migration 0003 (#30).
 
 #14 supplies existing choices. Google authentication is implemented in merged PR #50; use its shared session identity and CSRF boundary. Client-supplied user IDs never select an owner. #21 provider persistence additionally waits for the rights
@@ -219,8 +218,7 @@ category/body-part IDs and effective kind. It does not expose another user's
 ownership or provider secrets. The server supplies `source_type=custom` and
 the verified creator; request fields such as `created_by_user_id` are rejected.
 
-For Bodyweight require an explicit reps/duration choice. For other categories
-derive the kind from the selected category and reject a supplied mismatch.
+Derive the kind from the selected category and reject a supplied mismatch.
 Validate active choices within the transaction so a concurrent deactivation
 cannot produce an invalid form choice. Insert the base exercise and its custom
 subtype in one transaction; failure rolls back both. The database's subtype and
@@ -234,7 +232,7 @@ Errors under the shared safe envelope:
 | `403 forbidden` | Mutation Origin or CSRF validation failed |
 | `401 authentication_required` | Verified identity unavailable |
 | `404 not_found` | An addressed private record is unavailable to this caller |
-| `422 invalid_request` | Blank name, unknown/inactive choices, missing Bodyweight kind, incompatible kind or unsupported input |
+| `422 invalid_request` | Blank name, unknown/inactive choices, incompatible kind or unsupported input |
 | `503 database_unavailable` | Expected database connection/timeout failure |
 | `500 internal_error` | Unexpected programming/storage failure |
 
@@ -248,15 +246,13 @@ creating a new exercise is preferred. Never convert live targets or rewrite
 captured session kinds or completed performance. A compatible change to an
 unreferenced exercise still needs a separately authorized edit/admin workflow.
 Atomic conversion of referenced templates would require a separate future
-product/design approval. Assisted Bodyweight duration is not implicitly added
-by the Bodyweight exception.
+product/design approval.
 
 ## Verification required
 
 Use synthetic users A/B, disposable PostgreSQL and provider stubs. Verify
 ownership both through search and direct IDs; caller-ID forgery cannot change
-scope. Exercise the explicit None choice, repeated names, both Bodyweight
-kinds, inactive/unknown choices and transaction rollback. Test provider success,
+scope. Exercise repeated names, both kinds, inactive/unknown choices and transaction rollback. Test provider success,
 empty/truncated results, timeout/unavailable, malformed mapping, denied
 persistence refusal and storage failure. Inspect returned fields,
 safe telemetry, attribution/retention handling and OpenAPI together.
@@ -327,7 +323,7 @@ telemetry export. Use disposable PostgreSQL 17 and provider stubs. Report live
 Grafana evidence separately from in-memory SDK assertions.
 
 Add docstrings for the new service/adapter contracts and focused comments at
-ownership filtering, explicit None selection, Bodyweight kind validation,
+ownership filtering, kind validation,
 atomic subtype creation, search cursor ordering, provider timeout/fallback
 and retention boundaries. Explain reasons or invariants rather than restating
 each line. Keep example comments synthetic and credential-free.

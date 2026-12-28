@@ -43,7 +43,7 @@ The owner selected Google-only sign-in for the initial release. Apple is deferre
 The [approved authentication design](../architecture/authentication.md) defines
 login, sessions and local testing, which are implemented for Google.
 A user ID in a header, request body, or development setting is not authentication.
-Bodyweight can use duration or reps under the approved measurement rules.
+Duration exercises use seconds; every other type uses reps.
 These rules do not change the four initial, read-only endpoint contracts below.
 
 ## Proposed endpoint summary
@@ -277,19 +277,16 @@ example illustrates the shape; real responses contain all active choices:
 Example IDs and sort numbers are illustrative. The approved seed migration
 must define the actual stable mapping; do not infer it from these examples.
 
-The approved initial values, in order, are:
+The approved values since `0011_simple_types`, in order, are:
 
-- Categories: Barbell, Dumbbell, Machine/Other, Bodyweight, Assisted Bodyweight,
-  Reps Only, Cardio, Duration, Kettlebell, Resistance Band, Cable, Machine,
-  Small Equipment.
-- Body parts: None, Arms, Back, Cardio, Chest, Core, Full Body, Legs, Olympic,
-  Other, Shoulders, Neck.
+- Categories: Barbell, Dumbbell, Kettlebell, Cable, Machine, Bodyweight,
+  Resistance Band, Duration, Reps Only, Other.
+- Body parts: Arms, Back, Cardio, Chest, Core, Full Body, Legs, Other,
+  Shoulders, Neck.
 
-On the initial seed state, verify thirteen categories and twelve body parts.
-`None` is a real body-part record, not JSON `null`, an empty string, or an
-unselected field. The future form requires deliberate selection; it must not
-silently choose None. Category does not make weight mandatory. Cardio and
-Duration measurement rules are recorded in the database design.
+Verify ten of each. Older choices are hidden (`is_active` is false), so these
+lists leave them out. The form requires a deliberate body-part selection.
+Category does not make weight mandatory.
 
 If a lookup table cannot be read or has no active choices, return `503` rather
 than `200` with an empty list or invented fallback. The future form should show
@@ -375,7 +372,7 @@ These are future checks, not results from this documentation task:
 
 | Check | Expected evidence |
 |---|---|
-| Healthy process and seeded disposable database | Both health paths return `200`; lookup responses contain the approved thirteen and twelve records in order |
+| Healthy process and seeded disposable database | Both health paths return `200`; lookup responses contain the ten approved records each, in order |
 | Database stopped or connection pool exhausted | Liveness remains `200`; dependent routes return safe `503` within the database deadline, with no leaked connections |
 | Missing lookup table or no active choices | Readiness returns `503`; the affected list returns `503 reference_data_unavailable` |
 | Inactive record | Excluded from that list; stored record and existing references remain intact |

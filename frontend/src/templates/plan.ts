@@ -52,13 +52,19 @@ export const newEntry = (exercise: Exercise, unit: WeightUnit): EntryDraft => ({
 /** The next set usually matches the last one. */
 export const copySet = (set: SetDraft): SetDraft => ({ ...set, key: nextKey() })
 
+/** Seconds only. Older sets with a distance keep minutes too. */
+function typedTime({ target_duration_seconds: time, target_distance_meters: distance }: Target) {
+  if (time === null) return { minutes: '', seconds: '' }
+  if (distance === null) return { minutes: '', seconds: String(time) }
+  return { minutes: String(Math.floor(time / 60)), seconds: String(time % 60).padStart(2, '0') }
+}
+
 export const setDraft = (set: Target, unit: WeightUnit): SetDraft => ({
   key: nextKey(),
   weight: set.suggested_weight === null ? '' : plain(set.suggested_weight),
   weightUnit: set.weight_unit ?? unit,
   reps: set.target_reps === null ? '' : String(set.target_reps),
-  minutes: set.target_duration_seconds === null ? '' : String(Math.floor(set.target_duration_seconds / 60)),
-  seconds: set.target_duration_seconds === null ? '' : String(set.target_duration_seconds % 60).padStart(2, '0'),
+  ...typedTime(set),
   distance: set.target_distance_meters === null ? '' : showDistance(set.target_distance_meters, unit),
   saved: set,
 })
@@ -115,7 +121,7 @@ export function readSet(kind: Kind, set: SetDraft, number: number, unit: WeightU
   const minutes = set.minutes.trim() || '0'
   const seconds = set.seconds.trim() || '0'
   const time = isWhole(minutes) && isWhole(seconds) ? Number(minutes) * 60 + Number(seconds) : 0
-  if (!time) fail(`add a time to set ${number}.`)
+  if (!time) fail(`add ${kind === 'duration' ? 'seconds' : 'a time'} to set ${number}.`)
   target.target_duration_seconds = time
   if (set.saved?.suggested_weight != null) {
     target.suggested_weight = set.saved.suggested_weight
