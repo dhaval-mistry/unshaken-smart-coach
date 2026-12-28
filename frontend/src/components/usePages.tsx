@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ApiError } from '../api/client'
 import type { Page } from '../api/templates'
-import { useLoad, type Loaded } from '../session'
+import { useLoad, useSession, type Loaded } from '../session'
 
 /** A long list that loads in parts. `load` must keep its identity between renders. */
 export function usePages<T>(load: (cursor?: string | null) => Promise<Page<T>>, options?: { stay?: boolean }): {
@@ -9,6 +9,7 @@ export function usePages<T>(load: (cursor?: string | null) => Promise<Page<T>>, 
   /** The "Show more" button and its problem, or nothing at the end. */
   more: ReactNode
 } & Pick<Loaded<T>, 'problem' | 'reload'> {
+  const { onSignedOut } = useSession()
   const { data, problem, reload } = useLoad(load, options)
   const [rest, setRest] = useState<Page<T>>()
   const [busy, setBusy] = useState(false)
@@ -23,8 +24,11 @@ export function usePages<T>(load: (cursor?: string | null) => Promise<Page<T>>, 
       const page = await load(next)
       setRest((old) => ({ items: [...(old?.items ?? []), ...page.items], next_cursor: page.next_cursor }))
     } catch (error) {
-      const offline = error instanceof ApiError && error.status === 0
-      setFailed(offline ? "Can't connect. Check your internet, then try again." : "That didn't load. Please try again.")
+      const status = error instanceof ApiError ? error.status : undefined
+      if (status === 401 && !options?.stay) return onSignedOut()
+      setFailed(status === 0 ? "Can't connect. Check your internet, then try again."
+        : status === 401 ? "You're signed out. Sign in from a new tab, then try again here."
+          : "That didn't load. Please try again.")
     }
     setBusy(false)
   }

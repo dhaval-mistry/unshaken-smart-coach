@@ -169,6 +169,7 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .resting .clock { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .resting button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: #fff; font-weight: 600; }
 .resting :focus-visible { outline-color: #fff; }
+.detail { overflow-wrap: anywhere; }
 .did { display: flex; flex-wrap: wrap; gap: 0 16px; color: var(--muted); font-size: 16px; font-variant-numeric: tabular-nums; }
 .numbers { display: flex; gap: 28px; }
 .numbers p { display: flex; flex-direction: column; color: var(--muted); font-size: 15px; }

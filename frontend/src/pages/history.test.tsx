@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
-import { open, SIGNED_IN, type Reply } from '../test/open'
+import { NO, open, SESSION, SIGNED_IN, type Reply } from '../test/open'
 import { setWidth } from '../test/setup'
 
 const ok = (body: unknown): Reply => ({ status: 200, body })
@@ -44,6 +44,12 @@ test('lists past workouts, shows more, and opens one with only the sets done', a
   expect(screen.queryByRole('link', { name: /Plank/ })).toBeNull()
   await userEvent.click(within(screen.getByRole('main')).getByRole('link', { name: 'History' }))
   expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy()
+})
+
+test('signed out while loading more goes to sign-in', async () => {
+  open('/history', signedIn({ 'GET /auth/session': [SESSION, NO], [`${LIST}&cursor=a%2Bb`]: [NO] }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Show more' }))
+  expect(await screen.findByRole('link', { name: 'Continue with Google' })).toBeTruthy()
 })
 
 test('a wide screen shows the newest workout beside the list', async () => {
