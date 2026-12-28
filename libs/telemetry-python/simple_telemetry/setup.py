@@ -2,7 +2,6 @@
 
 import logging
 import os
-from pathlib import Path
 from threading import Lock, Thread
 from urllib.parse import urljoin, urlparse
 
@@ -19,16 +18,18 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
+from .logging import logger
+from .settings import current
+
 _lock = Lock()
 _providers = None
 _finished = False
-LOGGER = logging.getLogger("unshaken.telemetry")
-ROOT = Path(__file__).resolve().parents[3]
 
 
 def _setting(name: str, default: str = "") -> str:
-    """Prefer the process environment over the existing private root .env."""
-    return os.environ.get(name, dotenv_values(ROOT / ".env").get(name) or default)
+    """Prefer the process environment over the private settings file."""
+    private = dotenv_values(current().env_file) if current().env_file else {}
+    return os.environ.get(name, private.get(name) or default)
 
 
 def _endpoint(signal: str) -> str:
@@ -42,7 +43,7 @@ def _endpoint(signal: str) -> str:
     return value
 
 
-def initialize(service: str = "unshaken-backend", enabled: bool | None = None) -> bool:
+def initialize(service: str, enabled: bool | None = None) -> bool:
     """Install exporters once; return False when disabled or initialization fails."""
     global _providers, _finished
     with _lock:
@@ -51,13 +52,13 @@ def initialize(service: str = "unshaken-backend", enabled: bool | None = None) -
         if _finished or (enabled is False) or (enabled is None and _setting("OTEL_SDK_DISABLED").lower() == "true"):
             return False
         # Service names are configuration, not user input or personal data.
-        if service not in {"unshaken-backend", "unshaken-script", "unshaken-demo"}:
+        if service not in current().services:
             return False
         # Track ownership while building. Once a processor or provider takes
         # ownership of an object, it is responsible for shutting that object down.
         owned = []
         handler = None
-        previous_level = LOGGER.level
+        previous_level = logger().level
         registration_started = False
         try:
             endpoints = {signal: _endpoint(signal) for signal in ("logs", "metrics", "traces")}
@@ -91,8 +92,8 @@ def initialize(service: str = "unshaken-backend", enabled: bool | None = None) -
             logs.add_log_record_processor(log_processor)
             owned.remove(log_processor)
             handler = LoggingHandler(logger_provider=logs)
-            LOGGER.addHandler(handler)
-            LOGGER.setLevel(logging.INFO)
+            logger().addHandler(handler)
+            logger().setLevel(logging.INFO)
             # SDK global providers cannot be reset. If either registration fails,
             # do not attempt another installation in this process.
             registration_started = True
@@ -102,13 +103,13 @@ def initialize(service: str = "unshaken-backend", enabled: bool | None = None) -
             return True
         except Exception:
             if handler is not None:
-                LOGGER.removeHandler(handler)
+                logger().removeHandler(handler)
                 try:
                     handler.close()
                 except Exception:
                     # Treat uncertain handler cleanup like any other failed cleanup.
                     _finished = True
-            LOGGER.setLevel(previous_level)
+            logger().setLevel(previous_level)
             cleanup_ok = [True]
 
             def cleanup():
@@ -143,7 +144,7 @@ def shutdown(timeout_seconds: float = 3.0) -> bool:
         providers = _providers
         _providers = None
         _finished = True
-        LOGGER.removeHandler(providers[3])
+        logger().removeHandler(providers[3])
 
     # Finishing cleanup is different from delivering every pending signal. Keep
     # the providers' flush results so callers are not given a false success.

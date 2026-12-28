@@ -23,8 +23,7 @@ from app.auth.sessions import (
     CSRF_HEADER, SESSION_COOKIE, SESSION_SECONDS, csrf_token, new_token,
     resolve_session, revoke_session, token_hash, valid_token,
 )
-from app.telemetry import operation_span, record_operation
-from app.telemetry.tracing import mark_error
+from app.telemetry import mark_error, operation_span, record_operation
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 profile_router = APIRouter(prefix="/api/v1", tags=["authentication"])

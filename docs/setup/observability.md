@@ -76,7 +76,7 @@ Run from `backend/` after the existing stack is ready:
 
 ```powershell
 uv sync --locked
-uv run pytest tests/telemetry -q
+uv run pytest tests/telemetry ../libs/telemetry-python/tests -q
 uv run python scripts/verify_telemetry.py
 ```
 

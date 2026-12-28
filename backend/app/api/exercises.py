@@ -16,8 +16,7 @@ from app.exercise_providers import (
     configured_provider, validated_reference, ProviderUnavailable, RetentionNotPermitted,
 )
 from app.auth.sessions import SESSION_COOKIE, resolve_session
-from app.telemetry import operation_span, record_operation
-from app.telemetry.tracing import mark_error
+from app.telemetry import mark_error, operation_span, record_operation
 
 router = APIRouter(prefix='/api/v1/exercises', tags=['exercises'])
 provider_router = APIRouter(prefix='/api/v1/provider-exercises', tags=['exercises'])

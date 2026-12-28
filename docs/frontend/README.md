@@ -50,7 +50,7 @@ flowchart LR
 | `workout/` | Parts of the workout screen. `log.ts` holds its small rules |
 | `components/` | Shared parts, such as the menu |
 | `session.tsx` | Who is signed in, and the shared way to load and save |
-| `telemetry/` | What we send to Grafana |
+| `telemetry.ts` | Our names for the [logging library](../../libs/README.md), which sends to Grafana |
 | `styles.css` | All colors and sizes. Each color has a light and a dark value |
 | `look.ts` | Light, dark, or same as the device. This device remembers it |
 
@@ -107,7 +107,7 @@ If you normally add your own `-f` file, add it here too.
 Node.js is not needed on your computer. To check types, code style and tests, run this from the project folder:
 
 ```powershell
-docker run --rm -v "${PWD}/frontend:/app" -v unshaken-web-modules:/app/node_modules -w /app node:24-alpine sh -c "npm ci && npm run check && npm test"
+docker run --rm -v "${PWD}/frontend:/app" -v "${PWD}/libs:/libs:ro" -v unshaken-web-modules:/app/node_modules -w /app node:24-alpine sh -c "npm ci && npm run check && npm test"
 ```
 
 ## Rules

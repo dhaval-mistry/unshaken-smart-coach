@@ -196,7 +196,7 @@ def test_api_shows_pictures_steps_and_equipment(engine, exercise_api, monkeypatc
     exercise_id = found[0]['id']
 
     logged = []
-    monkeypatch.setattr('app.api.middleware.log_http_request', lambda *values, **named: logged.append((values, named)))
+    monkeypatch.setattr('simple_telemetry.requests.log_http_request', lambda *values, **named: logged.append((values, named)))
     detail = browser.get(f'{path}/{exercise_id}')
     assert len(logged) == 1 and '/api/v1/exercises/{exercise_id}' in str(logged[0]) and exercise_id not in str(logged[0])
     assert detail.status_code == 200 and detail.headers['cache-control'] == 'no-store'

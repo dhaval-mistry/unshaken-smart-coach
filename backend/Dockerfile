@@ -10,6 +10,10 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_LINK_MODE=copy
 WORKDIR /app
 
+# Our logging library, from the "telemetry" folder named in the Compose file.
+COPY --from=telemetry pyproject.toml /libs/telemetry-python/
+COPY --from=telemetry simple_telemetry/*.py /libs/telemetry-python/simple_telemetry/
+
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
@@ -35,6 +39,8 @@ RUN groupadd --gid 10001 app && \
     useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin app
 
 COPY --from=builder --chown=10001:10001 /opt/venv /opt/venv
+# The app and the library run from these folders, not from copies in the venv.
+COPY --from=builder --chown=10001:10001 /libs /libs
 COPY --from=builder --chown=10001:10001 /app/app ./app
 COPY --from=builder --chown=10001:10001 /app/migrations ./migrations
 COPY --from=builder --chown=10001:10001 /app/alembic.ini ./alembic.ini

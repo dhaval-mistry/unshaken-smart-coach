@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc --noEmit && oxlint src",
+    "check": "tsc --noEmit && oxlint src && cd ../libs/telemetry-web && oxlint src",
     "test": "vitest run",
     "build": "vite build"
   },

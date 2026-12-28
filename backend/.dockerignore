@@ -22,9 +22,6 @@ app/auth/*
 !app/db/
 app/db/*
 !app/db/*.py
-!app/telemetry/
-app/telemetry/*
-!app/telemetry/*.py
 
 !migrations/
 migrations/*

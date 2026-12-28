@@ -4,6 +4,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY . .
+# Our logging library, from the "telemetry" folder named in the Compose file.
+COPY --from=telemetry src /libs/telemetry-web/src
 RUN npm run check && npm run build
 
 # Caddy serves the built files and passes API calls to FastAPI.

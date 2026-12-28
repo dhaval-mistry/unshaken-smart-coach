@@ -300,7 +300,7 @@ both lists are available. This is proposed caller behavior, not a UI task here.
 flowchart LR
     Caller["Form or health check"] --> API["app/api: HTTP validation and responses"]
     API --> DB["app/db: pooled PostgreSQL reads"]
-    API --> Telemetry["app/telemetry: shared logs, metrics, traces"]
+    API --> Telemetry["libs/telemetry-python: logs, metrics, traces"]
 ```
 
 Liveness bypasses the database. Readiness uses database read helpers.

@@ -275,8 +275,8 @@ is expected. #21 and #22 can proceed independently, with one owner for shared
 router/telemetry registration to avoid parallel conflicts.
 ## Request tracking, telemetry and useful comments
 
-Reuse the implemented shared middleware and app/telemetry helpers. Add the three
-canonical exercise routes to their explicit route allowlists and tracing path;
+Reuse the implemented shared middleware and `app/telemetry.py`. Add the three
+canonical exercise routes to its route list;
 merely calling the existing helpers would otherwise classify these routes or
 operations as other. Keep the one application OTLP-to-Alloy export path and
 existing Grafana/Loki/Mimir/Tempo retention settings.

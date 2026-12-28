@@ -4,14 +4,15 @@ from contextlib import contextmanager
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
-from .logging import HTTP_ROUTES, OPERATIONS, safe_request_id
+from .logging import HTTP_METHODS, safe_request_id
+from .settings import current
 
 
-def mark_error(span) -> None:
-    """Mark a failure without copying exception text or private input."""
+def mark_error(span, reason: str = "operation_failed") -> None:
+    """Mark a failure. `reason` must be a fixed word, never exception text or private input."""
     try:
         span.set_status(Status(StatusCode.ERROR))
-        span.set_attribute("error.type", "operation_failed")
+        span.set_attribute("error.type", reason)
     except Exception:
         pass  # Instrumentation must never change the operation's result.
 
@@ -19,12 +20,12 @@ def mark_error(span) -> None:
 @contextmanager
 def operation_span(operation: str):
     """Start a span without automatically exporting exception text or input."""
-    name = operation if operation in OPERATIONS else "other"
-    tracer = trace.get_tracer("unshaken.telemetry")
+    name = operation if operation in current().operations else "other"
+    tracer = trace.get_tracer(f"{current().name}.telemetry")
     # The active span is stored in OpenTelemetry's execution context. Logging
     # reads that context automatically, so callers do not pass trace IDs around.
     # Exception text is excluded because it can contain SQL or private inputs.
-    with tracer.start_as_current_span(f"unshaken.{name}", record_exception=False, set_status_on_exception=False) as span:
+    with tracer.start_as_current_span(f"{current().name}.{name}", record_exception=False, set_status_on_exception=False) as span:
         try:
             yield span
         except Exception:
@@ -45,10 +46,10 @@ def _caller_context(traceparent: str | None):
 
 @contextmanager
 def http_request_span(route: str, method: str, request_id: str, traceparent: str | None = None):
-    """Trace one public lookup with only canonical route and safe correlation data."""
-    safe_route = route if route in HTTP_ROUTES else "other"
-    safe_method = method if method in {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} else "OTHER"
-    tracer = trace.get_tracer("unshaken.telemetry")
+    """Trace one request with only its known address and safe correlation data."""
+    safe_route = route if route in current().routes else "other"
+    safe_method = method if method in HTTP_METHODS else "OTHER"
+    tracer = trace.get_tracer(f"{current().name}.telemetry")
     with tracer.start_as_current_span(
         f"HTTP {safe_method} {safe_route}",
         context=_caller_context(traceparent),
@@ -69,13 +70,13 @@ def http_request_span(route: str, method: str, request_id: str, traceparent: str
 
 @contextmanager
 def database_read_span(table_name: str):
-    """Trace one bounded lookup read without exporting SQL or parameters."""
+    """Trace one known read without exporting SQL or parameters."""
     safe_table = (
         table_name
-        if table_name in {"exercise_categories", "body_parts"}
+        if table_name in current().tables
         else "other"
     )
-    tracer = trace.get_tracer("unshaken.telemetry")
+    tracer = trace.get_tracer(f"{current().name}.telemetry")
     with tracer.start_as_current_span(
         "database.read",
         record_exception=False,

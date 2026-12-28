@@ -11,7 +11,12 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    "resolveJsonModule": true,
+    "paths": {
+      "simple-telemetry-web": ["../libs/telemetry-web/src/index.ts"],
+      "@opentelemetry/*": ["./node_modules/@opentelemetry/*"]
+    }
   },
   "include": ["src", "vite.config.ts"]
 }

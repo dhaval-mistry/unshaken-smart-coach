@@ -465,8 +465,7 @@ class DatabaseReadiness:
         if remaining_before_checkout < minimum_checkout_budget:
             return ReadinessState.DATABASE_UNAVAILABLE, []
 
-        from app.telemetry import database_read_span
-        from app.telemetry.tracing import mark_error
+        from app.telemetry import database_read_span, mark_error
 
         with database_read_span(table_name) as span:
             connection = None

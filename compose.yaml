@@ -5,6 +5,8 @@ services:
     image: unshaken-backend:${BACKEND_SOURCE_COMMIT:-local-uncommitted}
     build:
       context: ./backend
+      additional_contexts:
+        telemetry: ./libs/telemetry-python
       args:
         SOURCE_COMMIT: ${BACKEND_SOURCE_COMMIT:-local-uncommitted}
     restart: unless-stopped

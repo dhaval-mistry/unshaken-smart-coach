@@ -8,8 +8,7 @@ dependencies = [
     "alembic>=1.14,<2",
     "psycopg[binary]>=3.2,<4",
     "python-dotenv>=1,<2",
-    "opentelemetry-sdk>=1.30,<2",
-    "opentelemetry-exporter-otlp-proto-http>=1.30,<2",
+    "simple-telemetry",
     "fastapi>=0.162,<1",
     "uvicorn>=0.30,<1",
     "pyjwt[crypto]>=2.10,<3",
@@ -22,6 +21,9 @@ dev = [
     "pytest>=8,<10",
 ]
 
+[tool.uv.sources]
+simple-telemetry = { path = "../libs/telemetry-python", editable = true }
+
 [project.scripts]
 unshaken-db = "app.db.cli:main"
 
@@ -33,4 +35,4 @@ build-backend = "hatchling.build"
 packages = ["app"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "../libs/telemetry-python/tests"]
