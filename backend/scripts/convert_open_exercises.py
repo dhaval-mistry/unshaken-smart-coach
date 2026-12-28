@@ -5,6 +5,7 @@ Source: https://github.com/laurentwu/open-exercises-dataset (CC BY 4.0).
 """
 
 import argparse
+import http.client
 import io
 import json
 import re
@@ -116,20 +117,20 @@ def download(path):
         try:
             with urllib.request.urlopen(f'{SITE}/{path}', timeout=30) as answer:
                 return answer.read()
-        except OSError:
+        except (OSError, http.client.HTTPException):
             if pause is None:
                 raise
             time.sleep(pause)
 
 
-def save_picture(folder, name):
+def save_picture(folder, refresh, name):
     """Save one moving picture, and its first frame as a small still one."""
-    from PIL import Image
-
     small, moving = (folder / size / f'{name}.webp' for size in ('small', 'moving'))
     # The still one is saved last, so a stopped download continues here.
-    if small.exists():
+    if small.exists() and not refresh:
         return
+    from PIL import Image
+
     data = download(f'media/{name}.webp')
     with Image.open(io.BytesIO(data), formats=['WEBP']) as picture:
         still = picture.convert('RGB')
@@ -140,12 +141,12 @@ def save_picture(folder, name):
     unfinished.replace(small)
 
 
-def save_pictures(names, folder):
+def save_pictures(names, folder, refresh=False):
     """Fetch eight at a time, because there are more than a thousand."""
     for size in ('small', 'moving'):
         (folder / size).mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(8) as pool:
-        for number, _ in enumerate(pool.map(partial(save_picture, folder), names), 1):
+        for number, _ in enumerate(pool.map(partial(save_picture, folder, refresh), names), 1):
             if number % 200 == 0 or number == len(names):
                 print(f'  {number} of {len(names)} pictures', flush=True)
 
@@ -155,6 +156,7 @@ def main():
     parser = argparse.ArgumentParser(description='Download the Open Exercises Dataset in our own format.')
     parser.add_argument('folder', type=Path, help='Our pictures folder, outside the project')
     parser.add_argument('--no-pictures', action='store_true', help='Only the names, steps and equipment')
+    parser.add_argument('--refresh', action='store_true', help='Download again the pictures you already have')
     args = parser.parse_args()
     items = json.loads(download('data/en.json'))['exercises']
     # The names become file names.
@@ -162,7 +164,7 @@ def main():
         raise ValueError('The dataset has an ID we do not expect.')
     done = [convert(item) for item in items if item['metrics'] not in LEFT_OUT]
     if not args.no_pictures:
-        save_pictures([item['id'] for item in done], args.folder / VENDOR)
+        save_pictures([item['id'] for item in done], args.folder / VENDOR, args.refresh)
     args.folder.mkdir(parents=True, exist_ok=True)
     target = args.folder / f'{VENDOR}.json'
     target.write_text(json.dumps({'vendor': VENDOR, 'exercises': done}, ensure_ascii=False, indent=1), encoding='utf-8')

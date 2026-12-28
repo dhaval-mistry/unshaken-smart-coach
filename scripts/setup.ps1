@@ -39,8 +39,7 @@ function Read-Settings {
 }
 
 function Test-PortFree($Port) {
-    $listener = New-Object Net.Sockets.TcpListener ([Net.IPAddress]::Loopback, $Port)
-    try { $listener.Start(); return $true } catch { return $false } finally { $listener.Stop() }
+    return -not (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
 }
 
 # Runs one command in the API image as the database administrator.
@@ -140,12 +139,14 @@ if ($plan -match '"planned_migrations": \[\]') {
     Invoke-AsAdmin @() @('unshaken-db', 'upgrade', '--approve-target', $Matches[1]) | Select-Object -Last 1
     Assert-Worked 'The tables could not be made.'
 }
-Invoke-Sql ((Get-Content scripts/app-login.sql -Raw) + "`nALTER ROLE usc_runtime PASSWORD '$appPassword';`n")
+# If this fails, PostgreSQL must not write the password in its log.
+Invoke-Sql ((Get-Content scripts/app-login.sql -Raw) + "`nSET log_min_error_statement = panic;`nALTER ROLE usc_runtime PASSWORD '$appPassword';`n")
 Assert-Worked 'The app login could not be made.'
 Write-Host 'The app login is ready.'
 
 
 Write-Step '6 of 7  Exercises and pictures'
+$exercisesReady = $true
 $count = Invoke-Sql 'SELECT count(*) FROM provider_exercises;'
 Assert-Worked 'The exercises could not be counted.'
 if ([int]"$count".Trim() -gt 0) {
@@ -153,16 +154,18 @@ if ([int]"$count".Trim() -gt 0) {
 } else {
     Write-Host 'Downloading about 160 MB. If it stops, run this script again and it continues.'
     docker run --rm -v "$PWD\backend\scripts:/code:ro" -v "${Pictures}:/out" python:3.12-slim sh -c 'pip install -q --root-user-action=ignore --disable-pip-version-check pillow==12.* && python /code/convert_open_exercises.py /out'
-    Assert-Worked 'The download failed. Check your internet, then run this again.'
-    Invoke-AsAdmin @('-v', "${Pictures}:/pictures:ro") @('python', '-m', 'app.exercise_import', '/pictures/open-exercises.json', '--save') | Select-Object -Last 1
-    Assert-Worked 'The exercises could not be saved.'
-    Write-Host 'The exercises and 3 basic templates are ready.'
+    if ($LASTEXITCODE -eq 0) {
+        Invoke-AsAdmin @('-v', "${Pictures}:/pictures:ro") @('python', '-m', 'app.exercise_import', '/pictures/open-exercises.json', '--save') | Select-Object -Last 1
+    }
+    $exercisesReady = $LASTEXITCODE -eq 0
+    if ($exercisesReady) { Write-Host 'The exercises and 3 basic templates are ready.' }
+    else { Write-Host 'The exercises could not be loaded. Read the message above. The app starts without them.' -ForegroundColor Yellow }
 }
 
 
 Write-Step '7 of 7  Starting the app'
 docker compose up -d --wait
-Assert-Worked 'The app did not start. See what it says: docker compose logs backend caddy'
+Assert-Worked 'The app did not start. See what it says: docker compose logs'
 $null | docker compose exec -T backend python -c "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health/ready')"
 Assert-Worked 'The app cannot read the database. See what it says: docker compose logs backend'
 
@@ -175,12 +178,14 @@ if (-not (Test-Path "Cert:\CurrentUser\Root\$($certificate.Thumbprint)")) {
     Write-Host 'If you trust it, sites signed by this app on this computer open without a warning.'
     if ((Read-Host 'Trust it for your Windows user? (y/n)') -eq 'y') {
         Write-Host 'Windows now asks you to confirm.'
-        Import-Certificate -FilePath $certificateFile -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+        try { Import-Certificate -FilePath $certificateFile -CertStoreLocation Cert:\CurrentUser\Root | Out-Null }
+        catch { Write-Host 'Not trusted. Your browser will show a warning.' }
     } else {
         Write-Host 'Not trusted. Your browser will show a warning.'
     }
 }
 
 Write-Host "`nReady. Open $AppAddress and sign in with Google." -ForegroundColor Green
+if (-not $exercisesReady) { Write-Host 'The exercises are still missing. Run this script again later.' -ForegroundColor Yellow }
 Write-Host 'Stop the app:   docker compose stop'
 Write-Host 'Start it again: docker compose up -d'

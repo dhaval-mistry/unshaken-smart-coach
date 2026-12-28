@@ -49,6 +49,12 @@ Use `code` in the app, and `message` for people.
 | `GET /health/live` | `{"status": "alive"}`: the API runs | No, so a slow database never restarts the API |
 | `GET /health/ready` | `{"status": "ready"}`: it can read the types and body parts | Yes, for at most 3 seconds |
 
+They answer only inside Docker, not at `https://localhost:8443`:
+
+```powershell
+docker compose exec backend python -c "import urllib.request as r; print(r.urlopen('http://127.0.0.1:8000/health/ready').read())"
+```
+
 Neither one changes anything, or proves that the newest database update is in.
 
 ## Lists for forms

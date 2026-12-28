@@ -75,7 +75,11 @@ Open [https://localhost:8443](https://localhost:8443) and sign in with Google. S
 | Restart it | `docker compose up -d --force-recreate backend caddy`. Not `restart`, which breaks the connection |
 | Get the newest version | `git pull`, then run the setup script again |
 
-Never use `docker compose down -v`. It deletes your database.
+**Keep it safe**
+
+- Never use `docker compose down -v`. It deletes your database.
+- Never share `.env`, the `.unshaken` folder, or the Docker volumes. One volume holds the private key of your certificate.
+- If a password, secret or token leaks, make a new one right away.
 
 ## 6. Grafana Cloud (optional)
 
@@ -88,11 +92,29 @@ then add the [three dashboards](grafana-dashboards.md).
 |---|---|
 | Another program uses port 5432 | You may have PostgreSQL installed. Stop it, then run the script again |
 | Another program uses port 8443 | Close that program. The app needs this port, because Google knows it |
-| A container or database already exists | You set this up before. Put your old `.env` back. Delete the old database only if you are sure you don't need it |
+| A container or database already exists | You set this up before. Put your old `.env` back, and see [older setups](#you-set-it-up-before-this-guide). Delete the old database only if you are sure you don't need it |
 | The browser warns about the certificate | Run the script again and answer `y`, then restart the browser. Firefox: import `.unshaken\local-certificate.crt` in its settings |
 | Google says `redirect_uri_mismatch` | Check the address in step 3. It must match exactly |
 | Google says access is blocked | Add your account as a test user in step 3 |
 | Wrong Google values | Delete `.unshaken\authentication.local.json`, run the script again, then `docker compose up -d --force-recreate backend caddy` |
+
+## You set it up before this guide
+
+The script stops, because it did not make your `.env`. Your setup keeps working. Do this once:
+
+1. Add these lines to `.env`, if they are missing. Use your own paths.
+
+   ```dotenv
+   COMPOSE_FILE=compose.yaml;compose.auth.yaml
+   USC_LOCAL_AUTH_FILE="C:/Users/you/.unshaken/authentication.local.json"
+   USC_EXERCISE_PICTURES="C:/Users/you/.unshaken/exercise-pictures"
+   ```
+
+   `BACKEND_CONTAINER_DATABASE_URL` must have your app login. If you use your own extra Compose file, add it to the first line.
+2. If you use Grafana Cloud, also do step 3 of [its guide](grafana-cloud.md#set-it-up).
+3. Update the database by hand, with the `plan` and `upgrade` commands [below](#mac-and-linux). Make a [backup](develop.md#change-the-database) first.
+
+`scripts/app-login.sql` is for a login named `usc_runtime`. If yours has another name, change the name in a copy of the file.
 
 ## Mac and Linux
 
@@ -101,10 +123,11 @@ then add the [three dashboards](grafana-dashboards.md).
 Do steps 1 to 3 above. Then:
 
 ```bash
-# Settings
+# Settings. Safe to repeat
 mkdir -p ~/.unshaken/exercise-pictures
-cp docs/setup/authentication.local.example.json ~/.unshaken/authentication.local.json
-cp .env.example .env
+chmod 700 ~/.unshaken
+test -e ~/.unshaken/authentication.local.json || cp docs/setup/authentication.local.example.json ~/.unshaken/authentication.local.json
+test -e .env || cp .env.example .env   # never replaces your own
 chmod 600 .env ~/.unshaken/authentication.local.json
 openssl rand -hex 24   # run it twice: one password for the administrator, one for the app
 ```

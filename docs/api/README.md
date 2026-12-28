@@ -1,6 +1,6 @@
 # The API
 
-The app talks to one API. Try every call at `https://localhost:8443/docs`, or with [Postman](../setup/workout-manual-testing.md).
+The app talks to one API. Try the calls at `https://localhost:8443/docs`, or with [Postman](../setup/workout-manual-testing.md).
 
 ```mermaid
 flowchart LR
@@ -9,7 +9,7 @@ flowchart LR
 
 | I want to | Call | Details |
 |---|---|---|
-| Check that it runs | `GET /health/live`, `GET /health/ready` | [Shared rules](foundation.md#health-checks) |
+| Check that it runs | `GET /health/live`, `GET /health/ready` | [Shared rules](foundation.md#health-checks). Only inside Docker |
 | **Sign in** | `GET /api/v1/auth/google/start` | [Authentication](../architecture/authentication.md) |
 | See who I am | `GET /api/v1/auth/session` | |
 | Finish my first sign-in | `GET` and `POST /api/v1/auth/onboarding` | |

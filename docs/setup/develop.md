@@ -40,14 +40,22 @@ flowchart LR
 **Back up first,** if you care about the data:
 
 ```powershell
-docker compose exec postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" > /tmp/backup.dump'
+docker compose exec postgres sh -c 'pg_dump -U $POSTGRES_USER -Fc $POSTGRES_DB > /tmp/backup.dump'
 docker compose cp postgres:/tmp/backup.dump "$env:USERPROFILE\.unshaken\backup.dump"
 ```
+
+**Test the backup** before you trust it. This puts it in a second, temporary database, and then removes that one:
+
+```powershell
+docker compose exec postgres sh -c 'createdb -U $POSTGRES_USER restore_test && pg_restore -U $POSTGRES_USER -d restore_test --exit-on-error /tmp/backup.dump && echo The backup is good; dropdb -U $POSTGRES_USER restore_test'
+```
+
+To go back to a backup, use the same `pg_restore` with a new, empty database, and put its name in `.env`.
 
 **Look inside** the database:
 
 ```powershell
-docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+docker compose exec postgres sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB'
 ```
 
 Try `\dt` for the tables, `SELECT name FROM body_parts;` and `\q` to leave. You can also use pgAdmin with

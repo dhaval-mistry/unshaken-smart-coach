@@ -84,4 +84,5 @@ C:\Users\you\.unshaken\exercise-pictures\
 The [setup script](../setup/README.md) downloads and loads everything on a new computer.
 
 To load a newer version of the set into a database you already use, make a [backup](../setup/develop.md#change-the-database) first.
-Then follow **Exercises and pictures** in the [by-hand steps](../setup/README.md#mac-and-linux). Without `--save`, the import only tests and shows what would change.
+Then follow **Exercises and pictures** in the [by-hand steps](../setup/README.md#mac-and-linux).
+Add `--refresh` after `/out` to download the pictures again too. Without `--save`, the import only tests and shows what would change.
