@@ -231,6 +231,8 @@ Use the exercises you imported, or make your own.
 
 ## 7. Optional observability and normal stopping
 
+For Grafana Cloud, follow [its own guide](grafana-cloud.md) instead of this step.
+
 After setting private Grafana credentials, start the optional profile:
 
 ```text

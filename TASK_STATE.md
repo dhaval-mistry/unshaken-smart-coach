@@ -499,4 +499,7 @@
 - #99: History by month with best sets and totals, and "Do it again". Small API additions, no database change.
 - #101: Light and dark look with waves, centered sign-in. The choice stays on the device. No API or database change.
 - #103: History cards take turns between two shades. Styles only.
-- #105: Architecture docs rewritten, short and with diagrams. Next: Grafana Cloud with a real account, then the AI coach.
+- #105: Architecture docs rewritten, short and with diagrams.
+- #107: Alloy now sends to the owner's Grafana Cloud account (2026-12-28). Add `-f compose.cloud.yaml` when recreating Alloy.
+  Local Grafana, Loki, Mimir and Tempo are kept until the owner says to remove them.
+- Next: #108 (logging library in `libs/`), #109 (dashboards), then the AI coach.

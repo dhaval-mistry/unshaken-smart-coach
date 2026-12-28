@@ -12,10 +12,10 @@ flowchart LR
     A -->|sign-in| G[Google]
     A -.-> L[Alloy]
     C -.->|app logs and traces| L
-    L -.-> F[Grafana]
+    L -.->|internet| F[Grafana Cloud]
 ```
 
-Everything runs in Docker on one computer. The dotted lines are logs, metrics and traces.
+Everything except Grafana Cloud runs in Docker on one computer. The dotted lines are logs, metrics and traces.
 The app works without them.
 
 ## Screens
@@ -79,4 +79,4 @@ Details: [database design](../database/design.md),
 | Where the code is | [Code map](overview.md) |
 | What was approved for the first APIs | [Older decisions](api-delivery-decisions.md) |
 
-**Not built yet:** Grafana Cloud with a real account, the AI coach, nutrition, and hosting.
+**Not built yet:** the AI coach, nutrition, and hosting.
