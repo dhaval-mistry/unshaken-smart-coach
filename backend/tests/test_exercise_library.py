@@ -100,10 +100,14 @@ def test_import_twice_keeps_our_ids_and_makes_no_doubles(engine):  # noqa: F811
 
 
 def test_import_changes_how_an_unused_exercise_is_counted(engine):  # noqa: F811
-    """Running was time and distance. Now it is time only, unless a template already uses it."""
+    """Running was time and distance. Now it is time only. A deleted template does not stop that."""
     vendor = vendor_name()
     with engine.begin() as c:
         import_exercises(c, ours(vendor, 'Neck Run', kind='duration_distance'))
+        old = template(c, exercise_id=c.execute(sa.select(s.provider_exercises.c.exercise_id).where(
+            s.provider_exercises.c.provider_name == vendor)).scalar_one())[0]
+        c.execute(s.workout_templates.update().where(s.workout_templates.c.id == old).values(
+            archived_at=sa.func.clock_timestamp(), updated_at=sa.func.clock_timestamp()))
         again = import_exercises(c, ours(vendor, 'Neck Run', kind='duration', type='Duration'))
         assert again['counted differently now, but in a template, so the old way is kept'] == []
         assert c.execute(sa.select(s.exercises.c.measurement_kind).join(s.provider_exercises).where(

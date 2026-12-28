@@ -98,7 +98,7 @@ uv run --no-project --with pillow python backend/scripts/convert_open_exercises.
 GRANT SELECT ON public.equipment, public.exercise_equipment TO usc_runtime;
 ```
 
-**4. Import,** with the same administrator address you used for step 3. The first run only tests. Add `--save` to keep it:
+**4. Import,** with the same administrator address you used for step 3. Do it when nobody is using the app. The first run only tests. Add `--save` to keep it:
 
 ```powershell
 docker compose run --rm --no-deps -v "${pictures}:/pictures:ro" backend python -m app.exercise_import /pictures/open-exercises.json

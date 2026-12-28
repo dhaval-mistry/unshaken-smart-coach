@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.basic_templates import add_basic_templates
 from app.db.schema import (body_parts, equipment, exercise_categories, exercise_equipment,
-                           exercises, provider_exercises, template_exercises)
+                           exercises, provider_exercises, template_exercises, workout_templates)
 
 
 class Picture(BaseModel):
@@ -76,7 +76,8 @@ def import_exercises(connection, file: ExerciseFile):
     known = {row.provider_exercise_id: row for row in connection.execute(sa.select(
         provider_exercises.c.provider_exercise_id, exercises.c.id, exercises.c.measurement_kind,
     ).join(exercises).where(provider_exercises.c.provider_name == file.vendor))}
-    in_templates = set(connection.execute(sa.select(template_exercises.c.exercise_id).distinct()).scalars())
+    in_templates = set(connection.execute(sa.select(template_exercises.c.exercise_id).distinct().join(
+        workout_templates).where(workout_templates.c.archived_at.is_(None))).scalars())
     kept_kind = []
     for item in file.exercises:
         values = {'name': item.name, 'category_id': types[item.type], 'body_part_id': parts[item.body_part]}

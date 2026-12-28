@@ -23,7 +23,7 @@ function Existing({ id, copy }: { id: string; copy?: boolean }) {
   return (
     <div className="page">
       <div className="bar"><Link to="/" className="text-button"><Icon name="back" />Workouts</Link></div>
-      <Status problem={data ? 'missing' : problem} reload={reload} missing="This template can't be edited." />
+      <Status problem={data ? 'missing' : problem} reload={reload} missing="This template can't be opened." />
     </div>
   )
 }

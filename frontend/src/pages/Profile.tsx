@@ -54,10 +54,12 @@ export function Profile({ session, onSaved, onSignedOut, onStale }: {
     <div className="stack narrow">
       <h1>Profile</h1>
       <form className="stack" onSubmit={save} noValidate>
-        <label className="field">Your name
-          <input value={name} maxLength={150} autoComplete="given-name" onChange={(e) => { setName(e.target.value); setSaved(false) }} />
-        </label>
-        <UnitChoice unit={unit} onChange={(next) => { setUnit(next); setSaved(false) }} />
+        <div className="stack" inert={busy}>
+          <label className="field">Your name
+            <input value={name} maxLength={150} autoComplete="given-name" onChange={(e) => { setName(e.target.value); setSaved(false) }} />
+          </label>
+          <UnitChoice unit={unit} onChange={(next) => { setUnit(next); setSaved(false) }} />
+        </div>
         <p className="muted small">Weights you already saved keep their unit.</p>
         {problem && <p role="alert">{problem}</p>}
         {saved && <p role="status" className="note">Saved.</p>}
