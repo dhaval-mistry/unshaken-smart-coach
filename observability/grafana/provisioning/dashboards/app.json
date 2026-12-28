@@ -261,7 +261,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "{service_name=\"unshaken-backend\"} | outcome=\"error\" | http_response_status_code != \"401\" | (http_route != \"/api/v1/workout-sessions/active\" or http_response_status_code != \"404\") | line_format \"{{.http_request_method}} {{.http_route}} {{.http_response_status_code}} {{.failure_category}}\""
+          "expr": "{service_name=\"unshaken-backend\"} | outcome=\"error\" | http_response_status_code != \"401\" | (http_route != \"/api/v1/workout-sessions/active\" or http_response_status_code != \"404\") | failure_category != \"active_workout_exists\" | line_format \"{{.http_request_method}} {{.http_route}} {{.http_response_status_code}} {{.failure_category}}\""
         }
       ],
       "options": {

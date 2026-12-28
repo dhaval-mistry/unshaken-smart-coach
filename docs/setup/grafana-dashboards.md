@@ -36,10 +36,11 @@ flowchart LR
     A[Problems is above 0] --> B[See why calls failed] --> C[Open the log line at the bottom] --> D[Copy its trace ID] --> E[Find the slow or broken step in Explore]
 ```
 
-"Not signed in" and "no workout in progress" are normal answers, so they are not counted as problems.
+"Not signed in", "no workout in progress" and "a workout is already in progress" are normal answers, so they are not counted as problems.
 
 ## Good to know
 
 - Change the time at the top right. Grafana Cloud's free plan keeps about 14 days.
 - **Workouts cancelled** counts both saved and thrown away workouts.
+- If the connection drops and the app tries again, one workout or set can be counted twice.
 - To change a dashboard for good, change its file here too, so it is not lost.

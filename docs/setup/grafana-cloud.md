@@ -51,7 +51,7 @@ In Grafana Cloud, open **Explore** and choose a source at the top.
 This leaves out normal answers, such as "not signed in":
 
 ```logql
-{service_name="unshaken-backend"} | outcome="error" | http_response_status_code != "401" | (http_route != "/api/v1/workout-sessions/active" or http_response_status_code != "404")
+{service_name="unshaken-backend"} | outcome="error" | http_response_status_code != "401" | (http_route != "/api/v1/workout-sessions/active" or http_response_status_code != "404") | failure_category != "active_workout_exists"
 ```
 
 To find the cause:

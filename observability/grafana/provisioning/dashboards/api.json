@@ -78,7 +78,7 @@
     {
       "id": 2,
       "title": "Problems",
-      "description": "Leaves out normal answers, such as \"not signed in\".",
+      "description": "Leaves out normal answers: not signed in, no workout in progress, or a workout already in progress.",
       "type": "stat",
       "gridPos": {
         "x": 8,
@@ -97,7 +97,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "sum(count_over_time({service_name=\"unshaken-backend\"} |= \"http.request.completed\" | outcome=\"error\" | http_response_status_code != \"401\" | (http_route != \"/api/v1/workout-sessions/active\" or http_response_status_code != \"404\") [$__range])) or vector(0)",
+          "expr": "sum(count_over_time({service_name=\"unshaken-backend\"} |= \"http.request.completed\" | outcome=\"error\" | http_response_status_code != \"401\" | (http_route != \"/api/v1/workout-sessions/active\" or http_response_status_code != \"404\") | failure_category != \"active_workout_exists\" [$__range])) or vector(0)",
           "queryType": "instant"
         }
       ],
@@ -215,7 +215,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "sum(count_over_time({service_name=\"unshaken-backend\"} |= \"http.request.completed\" | outcome=\"error\" | http_response_status_code != \"401\" | (http_route != \"/api/v1/workout-sessions/active\" or http_response_status_code != \"404\") [$__interval]))",
+          "expr": "sum(count_over_time({service_name=\"unshaken-backend\"} |= \"http.request.completed\" | outcome=\"error\" | http_response_status_code != \"401\" | (http_route != \"/api/v1/workout-sessions/active\" or http_response_status_code != \"404\") | failure_category != \"active_workout_exists\" [$__interval]))",
           "queryType": "range",
           "legendFormat": "Problems"
         }
@@ -251,7 +251,7 @@
       "gridPos": {
         "x": 0,
         "y": 13,
-        "w": 12,
+        "w": 8,
         "h": 9
       },
       "datasource": {
@@ -265,7 +265,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "sum by (failure_category) (count_over_time({service_name=\"unshaken-backend\"} |= \"http.request.completed\" | outcome=\"error\" | http_response_status_code != \"401\" | (http_route != \"/api/v1/workout-sessions/active\" or http_response_status_code != \"404\") [$__range]))",
+          "expr": "sum by (failure_category) (count_over_time({service_name=\"unshaken-backend\"} |= \"http.request.completed\" | outcome=\"error\" | http_response_status_code != \"401\" | (http_route != \"/api/v1/workout-sessions/active\" or http_response_status_code != \"404\") | failure_category != \"active_workout_exists\" [$__range]))",
           "queryType": "instant"
         }
       ],
@@ -303,9 +303,9 @@
       "title": "Slowest calls (95%)",
       "type": "bargauge",
       "gridPos": {
-        "x": 12,
+        "x": 8,
         "y": 13,
-        "w": 12,
+        "w": 16,
         "h": 9
       },
       "datasource": {
@@ -319,7 +319,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "topk(8, quantile_over_time(0.95, {service_name=\"unshaken-backend\"} |= \"http.request.completed\" | unwrap duration_seconds [$__range]) by (http_request_method, http_route))",
+          "expr": "sort_desc(topk(8, quantile_over_time(0.95, {service_name=\"unshaken-backend\"} |= \"http.request.completed\" | unwrap duration_seconds [$__range]) by (http_request_method, http_route)))",
           "queryType": "instant"
         }
       ],
@@ -372,7 +372,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "{service_name=\"unshaken-backend\"} |= \"http.request.completed\" | outcome=\"error\" | http_response_status_code != \"401\" | (http_route != \"/api/v1/workout-sessions/active\" or http_response_status_code != \"404\") | line_format \"{{.http_request_method}} {{.http_route}} {{.http_response_status_code}} {{.failure_category}}\"",
+          "expr": "{service_name=\"unshaken-backend\"} |= \"http.request.completed\" | outcome=\"error\" | http_response_status_code != \"401\" | (http_route != \"/api/v1/workout-sessions/active\" or http_response_status_code != \"404\") | failure_category != \"active_workout_exists\" | line_format \"{{.http_request_method}} {{.http_route}} {{.http_response_status_code}} {{.failure_category}}\"",
           "queryType": "range"
         }
       ],
