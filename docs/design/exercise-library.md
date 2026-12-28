@@ -84,5 +84,15 @@ C:\Users\you\.unshaken\exercise-pictures\
 The [setup script](../setup/README.md) downloads and loads everything on a new computer.
 
 To load a newer version of the set into a database you already use, make a [backup](../setup/develop.md#change-the-database) first.
-Then follow **Exercises and pictures** in the [by-hand steps](../setup/README.md#mac-and-linux).
-Add `--refresh` after `/out` to download the pictures again too. Without `--save`, the import only tests and shows what would change.
+Then run this in PowerShell, with your own names and password from `.env` in place of the capital words:
+
+```powershell
+$pictures = "$env:USERPROFILE\.unshaken\exercise-pictures"
+docker run --rm -v "${PWD}\backend\scripts:/code:ro" -v "${pictures}:/out" python:3.12-slim sh -c 'pip install -q pillow==12.* && python /code/convert_open_exercises.py /out --refresh'
+$env:DATABASE_URL = "postgresql://ADMIN:PASSWORD@postgres:5432/DATABASE"
+docker compose run --rm --no-deps -e DATABASE_URL -v "${pictures}:/pictures:ro" backend python -m app.exercise_import /pictures/open-exercises.json
+Remove-Item Env:DATABASE_URL
+```
+
+The import only tests, and shows what would change. Add `--save` at the end of that line to keep it.
+`--refresh` downloads the pictures again too.

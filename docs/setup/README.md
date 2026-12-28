@@ -112,9 +112,19 @@ The script stops, because it did not make your `.env`. Your setup keeps working.
 
    `BACKEND_CONTAINER_DATABASE_URL` must have your app login. If you use your own extra Compose file, add it to the first line.
 2. If you use Grafana Cloud, also do step 3 of [its guide](grafana-cloud.md#set-it-up).
-3. Update the database by hand, with the `plan` and `upgrade` commands [below](#mac-and-linux). Make a [backup](develop.md#change-the-database) first.
+3. For each database update, make a [backup](develop.md#change-the-database) first. Then run this in PowerShell,
+   with your own names and passwords from `.env` in place of the capital words:
 
-`scripts/app-login.sql` is for a login named `usc_runtime`. If yours has another name, change the name in a copy of the file.
+   ```powershell
+   $env:DATABASE_URL = "postgresql://ADMIN:PASSWORD@postgres:5432/DATABASE"
+   docker compose run --rm --no-deps -e DATABASE_URL backend unshaken-db plan
+   docker compose run --rm --no-deps -e DATABASE_URL backend unshaken-db upgrade --approve-target TOKEN
+   Remove-Item Env:DATABASE_URL
+   Get-Content scripts/app-login.sql -Raw | docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U ADMIN -d DATABASE
+   ```
+
+   The last line gives the app login its rights to new tables. The file is for a login named `usc_runtime`.
+   If yours has another name, change it in a copy of the file.
 
 ## Mac and Linux
 

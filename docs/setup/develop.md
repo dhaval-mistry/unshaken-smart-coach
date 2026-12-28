@@ -50,6 +50,12 @@ docker compose cp postgres:/tmp/backup.dump "$env:USERPROFILE\.unshaken\backup.d
 docker compose exec postgres sh -c 'createdb -U $POSTGRES_USER restore_test && pg_restore -U $POSTGRES_USER -d restore_test --exit-on-error /tmp/backup.dump && echo The backup is good; dropdb -U $POSTGRES_USER restore_test'
 ```
 
+Then remove the copy inside the container. It holds real data:
+
+```powershell
+docker compose exec postgres rm /tmp/backup.dump
+```
+
 To go back to a backup, use the same `pg_restore` with a new, empty database, and put its name in `.env`.
 
 **Look inside** the database:
