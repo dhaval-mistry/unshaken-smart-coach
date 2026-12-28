@@ -23,9 +23,7 @@ Do this once for each file in `observability/grafana/provisioning/dashboards/`.
 
 1. Open your Grafana and choose **Dashboards > New > Import**.
 2. Upload the file and choose **Import**.
-3. At the top of the dashboard, set **Logs** to the source that ends with `-logs`.
-   For **App health**, also set **Metrics** to the source that ends with `-prom`.
-4. Save the dashboard.
+3. Check the top of the dashboard. **Logs** should end with `-logs`, and **Metrics** in **App health** with `-prom`.
 
 Local Grafana adds them by itself.
 
@@ -33,7 +31,7 @@ Local Grafana adds them by itself.
 
 ```mermaid
 flowchart LR
-    A[Problems is above 0] --> B[See why calls failed] --> C[Open the log line at the bottom] --> D[Copy its trace ID] --> E[Find the slow or broken step in Explore]
+    A[Problems is above 0] --> B[See why calls failed] --> C[Open the log line at the bottom] --> D[Press the button that ends with -traces] --> E[See the slow or broken step]
 ```
 
 "Not signed in", "no workout in progress" and "a workout is already in progress" are normal answers, so they are not counted as problems.
