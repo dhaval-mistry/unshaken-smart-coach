@@ -17,6 +17,8 @@ flowchart LR
 
 ## Set it up
 
+Make a free account at [grafana.com](https://grafana.com/auth/sign-up/create-user) first.
+
 1. In Grafana Cloud, open your stack and choose **OpenTelemetry > Configure**. Create a token there.
 2. Put three values in your private `.env` file. Never commit them.
 
@@ -26,16 +28,22 @@ flowchart LR
    GRAFANA_CLOUD_TOKEN=<token>
    ```
 
-3. If the API runs in Docker, set `BACKEND_CONTAINER_OTEL_SDK_DISABLED=false` in `.env` and recreate the backend. It is off by default.
-4. Start Alloy with the cloud file. Nothing else restarts.
+3. In the same file, turn it on:
+
+   ```dotenv
+   COMPOSE_PROFILES=observability
+   BACKEND_CONTAINER_OTEL_SDK_DISABLED=false
+   ```
+
+4. Start it:
 
    ```powershell
-   docker compose -f compose.yaml -f compose.cloud.yaml --profile observability up -d --no-deps alloy
+   docker compose up -d
    ```
 
 5. Add the [three dashboards](grafana-dashboards.md).
 
-Use `-f compose.cloud.yaml` every time you recreate Alloy. Without it, Alloy goes back to local Grafana.
+To turn it off, undo step 3 and run `docker compose --profile observability stop alloy`, then `docker compose up -d`.
 
 ## Find your data
 
@@ -61,16 +69,10 @@ flowchart LR
     E[Open an error log] --> T[Press the button that ends with -traces] --> W[See which step failed or was slow]
 ```
 
-## Go back to local Grafana
-
-```powershell
-docker compose --profile observability up -d --no-deps alloy mimir loki tempo grafana
-```
-
 ## Good to know
 
-- Data goes to one place at a time: local or cloud. Old local data is not copied.
-- Local Mimir, Loki, Tempo and Grafana are not needed while you use the cloud.
+- A free account is enough for this project. Look at your usage in Grafana Cloud now and then.
 - If the internet is down, the app still works. Alloy retries for 2 minutes, then drops the data.
+- Alloy stops at once? One of the three values is empty or wrong. Look with `docker compose logs alloy`.
 - If nothing arrives, look for errors with `docker compose logs alloy`. A `401` means a wrong ID or token.
 - Checked on 2026-12-28 with a real account: Grafana Cloud accepted logs, metrics and traces from the app and the API.

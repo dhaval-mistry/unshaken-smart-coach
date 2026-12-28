@@ -249,3 +249,40 @@ def test_the_free_set_has_a_credit_line():
     credit = CREDITS[converter.VENDOR]
     assert credit['author'] and credit['url'].startswith('https://') and credit['license_url'].startswith('https://')
     assert json.dumps(CREDITS)
+
+
+def test_a_stopped_download_continues(tmp_path, monkeypatch):
+    """Pictures we already have are not downloaded twice, unless we ask for new ones."""
+    asked = []
+
+    def download(path):
+        asked.append(path)
+        raise ConnectionError
+
+    monkeypatch.setattr(converter, 'download', download)
+    (tmp_path / 'small').mkdir()
+    (tmp_path / 'small' / 'plank.webp').write_bytes(b'saved')
+    converter.save_picture(tmp_path, False, 'plank')
+    assert asked == []
+
+
+def test_a_broken_answer_is_tried_again(monkeypatch):
+    """A cut-off download gets another try."""
+    tries = []
+
+    class Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read(self):
+            tries.append(1)
+            if len(tries) < 3:
+                raise converter.http.client.IncompleteRead(b'')
+            return b'done'
+
+    monkeypatch.setattr(converter.urllib.request, 'urlopen', lambda *_, **__: Answer())
+    monkeypatch.setattr(converter.time, 'sleep', lambda _: None)
+    assert converter.download('data/en.json') == b'done'

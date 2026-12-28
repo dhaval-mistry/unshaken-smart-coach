@@ -90,19 +90,11 @@ flowchart LR
 
 ## Run it
 
-Set up the local HTTPS stack once with the [backend guide](../setup/backend.md). In each new terminal, point to your private sign-in file:
+[Set up the project](../setup/README.md) once. After a frontend change, rebuild and open `https://localhost:8443`:
 
 ```powershell
-$env:USC_LOCAL_AUTH_FILE = Join-Path $env:USERPROFILE '.unshaken\authentication.local.json'
+docker compose up -d --build caddy
 ```
-
-After a frontend change, rebuild and open `https://localhost:8443`:
-
-```powershell
-docker compose -f compose.yaml -f compose.auth.yaml up -d --no-deps --build caddy
-```
-
-If you normally add your own `-f` file, add it here too.
 
 Node.js is not needed on your computer. To check types, code style and tests, run this from the project folder:
 
@@ -126,7 +118,6 @@ flowchart LR
     A[FastAPI] --> L
     L -->|counts app requests| L
     L --> Q[Grafana Cloud]
-    L -.or.-> G[Local Grafana]
 ```
 
 | You want to know | Where in Grafana |

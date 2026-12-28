@@ -22,9 +22,10 @@ flowchart LR
 | `backend/migrations/` | Database changes, in order |
 | `backend/tests/` | Backend tests |
 | `libs/` | Our reusable libraries. Today: logs, metrics and traces for [Python and web](../../libs/README.md) |
-| `observability/` | Settings for Alloy, Grafana and its stores |
+| `observability/` | Settings for Alloy, and the Grafana dashboards |
 | `local/auth/` | Caddy settings for local HTTPS |
-| `scripts/`, `tests/` | Project helpers and their tests |
+| `scripts/` | The setup script and project helpers |
+| `tests/` | Tests for Docker settings, dashboards and helpers |
 | `docs/` | These pages |
 
 ## Rules

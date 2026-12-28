@@ -500,9 +500,13 @@
 - #101: Light and dark look with waves, centered sign-in. The choice stays on the device. No API or database change.
 - #103: History cards take turns between two shades. Styles only.
 - #105: Architecture docs rewritten, short and with diagrams.
-- #107: Alloy now sends to the owner's Grafana Cloud account (2026-12-28). Add `-f compose.cloud.yaml` when recreating Alloy.
-  Local Grafana, Loki, Mimir and Tempo are kept until the owner says to remove them.
+- #107: Alloy now sends to the owner's Grafana Cloud account (2026-12-28).
 - #108: The logging code moved to `libs/` (`telemetry-python`, `telemetry-web`), with no app names in it. The app's names are in
   `backend/app/telemetry.py` and `frontend/src/telemetry.ts`. Docker builds need the `telemetry` folder set in the Compose files.
 - #109: Three dashboards: App health, API health, Workout activity (`docs/setup/grafana-dashboards.md`). Added to Grafana Cloud on 2026-12-28; logs, metrics, traces and the log-to-trace button were seen working there.
+- #114: One setup guide (`docs/setup/README.md`) and one Windows script (`scripts/setup.ps1`) for a new computer. The app login's
+  rights are in `scripts/app-login.sql`. Local Grafana is out of the project; the owner's old containers and data stay until they
+  say so. Old setup, decision and review documents and design pictures were deleted; they are in Git history before this change.
+  Tested in a separate copy on Windows. Not tested: a real Google sign-in there, the certificate step, and Mac or Linux.
+- Still to decide by the owner: a license, before sharing the project.
 - Next: the AI coach, design first.

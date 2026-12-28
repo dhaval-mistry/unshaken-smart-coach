@@ -1,4 +1,8 @@
 # Scripts
 
-Development, database, and CI helper scripts will live here. Scripts automate
-operations; behavioral assertions belong in the appropriate test directory.
+| File | What it does |
+|---|---|
+| `setup.ps1` | Sets up the project on a new Windows computer. See the [setup guide](../docs/setup/README.md) |
+| `app-login.sql` | What the app's own database login may do |
+| `verify_auth_proxy.py` | Checks HTTPS and the sign-in limit with a temporary database |
+| `sync_agents.py` | Copies the agent roles for Codex and Claude Code |

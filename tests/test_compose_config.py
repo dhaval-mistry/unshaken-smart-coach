@@ -219,31 +219,17 @@ class ComposeConfigurationTests(unittest.TestCase):
             self.assertIn("alloy", services)
             self.assertEqual(services["backend"]["environment"]["DATABASE_URL"], "")
 
-    def test_cloud_overlay_only_changes_where_alloy_sends(self):
-        """Grafana Cloud needs its private values and swaps one Alloy file."""
-        def alloy(files, values):
-            """Render Alloy with synthetic values and no private .env file."""
-            with tempfile.TemporaryDirectory() as directory:
-                env_file = Path(directory) / "empty.env"
-                env_file.write_text("")
-                result = subprocess.run(
-                    ["docker", "compose", "--env-file", str(env_file),
-                     *(part for name in files for part in ("-f", str(ROOT / name))),
-                     "--profile", "observability", "config", "--format", "json"],
-                    capture_output=True, text=True, timeout=30,
-                    env={**{k: v for k, v in os.environ.items() if not k.startswith("GRAFANA_")}, **values},
-                )
-            return json.loads(result.stdout)["services"]["alloy"] if result.returncode == 0 else None
-
-        names = ("GRAFANA_CLOUD_OTLP_ENDPOINT", "GRAFANA_CLOUD_INSTANCE_ID", "GRAFANA_CLOUD_TOKEN")
-        both = ("compose.yaml", "compose.cloud.yaml")
-        exporter = lambda service: {v["target"]: Path(v["source"]).name for v in service["volumes"]}["/etc/alloy/export.alloy"]
-        local, cloud = alloy(both[:1], {}), alloy(both, dict.fromkeys(names, "synthetic"))
-        self.assertIsNone(alloy(both, {}))
-        self.assertEqual(exporter(local), "export.local.alloy")
-        self.assertEqual(exporter(cloud), "export.cloud.alloy")
-        self.assertEqual(set(cloud["environment"]), set(names))
-        self.assertEqual({p["target"] for p in cloud["ports"]}, {4318})
+    def test_alloy_is_optional_and_gets_only_its_own_settings(self):
+        """The app runs without Grafana, and the token goes to Alloy alone."""
+        services = self.render()
+        self.assertEqual(set(services), {"backend", "postgres", "alloy"})
+        alloy = services["alloy"]
+        self.assertEqual(alloy["profiles"], ["observability"])
+        self.assertEqual(
+            set(alloy["environment"]),
+            {"GRAFANA_CLOUD_OTLP_ENDPOINT", "GRAFANA_CLOUD_INSTANCE_ID", "GRAFANA_CLOUD_TOKEN"},
+        )
+        self.assertEqual([(p["host_ip"], p["target"]) for p in alloy["ports"]], [("127.0.0.1", 4318)])
 
     def test_dockerfile_pins_inputs_and_starts_only_uvicorn(self):
         """The image is locked, explicitly copied, and never migrates on startup."""
@@ -266,7 +252,7 @@ class ComposeConfigurationTests(unittest.TestCase):
         base = self.render(backend_database_url=VALID_BACKEND_URL)
         services = self.render(backend_database_url=VALID_BACKEND_URL, auth=True)
         self.assertNotIn("caddy", base)
-        for name in ("postgres", "alloy", "grafana"):
+        for name in ("postgres", "alloy"):
             self.assertEqual(services[name], base[name])
         backend = services["backend"]
         self.assertEqual(

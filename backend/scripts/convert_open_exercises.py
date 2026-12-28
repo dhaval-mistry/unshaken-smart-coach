@@ -1,19 +1,24 @@
-"""Turn the Open Exercises Dataset into our own format. The only file that knows this vendor.
+"""Download the Open Exercises Dataset in our own format. The only file that knows this vendor.
 
 Source: https://github.com/laurentwu/open-exercises-dataset (CC BY 4.0).
-How to run it: docs/design/exercise-library.md
+`scripts/setup.ps1` runs it. By hand: docs/setup/README.md
 """
 
 import argparse
+import http.client
+import io
 import json
-import shutil
+import re
 import sys
+import time
+import urllib.request
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
 VENDOR = 'open-exercises'
+SITE = 'https://laurentwu.github.io/open-exercises-dataset'
 # We have no way to log these yet.
 LEFT_OUT = (['weight', 'distance'], ['weight', 'duration'])
 # We log running and other cardio in seconds only.
@@ -106,36 +111,60 @@ def convert(item):
     }
 
 
-def save_picture(media, folder, name):
-    """Copy one moving picture and save its first frame as a small still one."""
+def download(path):
+    """Read one file from the dataset's website, with a few tries."""
+    for pause in (1, 3, None):
+        try:
+            with urllib.request.urlopen(f'{SITE}/{path}', timeout=30) as answer:
+                return answer.read()
+        except (OSError, http.client.HTTPException):
+            if pause is None:
+                raise
+            time.sleep(pause)
+
+
+def save_picture(folder, refresh, name):
+    """Save one moving picture, and its first frame as a small still one."""
+    small, moving = (folder / size / f'{name}.webp' for size in ('small', 'moving'))
+    # The still one is saved last, so a stopped download continues here.
+    if small.exists() and not refresh:
+        return
     from PIL import Image
 
-    shutil.copyfile(media / f'{name}.webp', folder / 'moving' / f'{name}.webp')
-    with Image.open(media / f'{name}.webp') as picture:
+    data = download(f'media/{name}.webp')
+    with Image.open(io.BytesIO(data), formats=['WEBP']) as picture:
         still = picture.convert('RGB')
-        still.thumbnail((384, 384))
-        still.save(folder / 'small' / f'{name}.webp', 'WEBP', quality=80)
+    still.thumbnail((384, 384))
+    moving.write_bytes(data)
+    unfinished = small.with_suffix('.part')
+    still.save(unfinished, 'WEBP', quality=80)
+    unfinished.replace(small)
 
 
-def save_pictures(names, media, folder):
-    """Work on four pictures at a time, because there are more than a thousand."""
+def save_pictures(names, folder, refresh=False):
+    """Fetch eight at a time, because there are more than a thousand."""
     for size in ('small', 'moving'):
         (folder / size).mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor(4) as pool:
-        list(pool.map(partial(save_picture, media, folder), names, chunksize=20))
+    with ThreadPoolExecutor(8) as pool:
+        for number, _ in enumerate(pool.map(partial(save_picture, folder, refresh), names), 1):
+            if number % 200 == 0 or number == len(names):
+                print(f'  {number} of {len(names)} pictures', flush=True)
 
 
 def main():
-    """Write the exercise file, and the pictures when their folder is given."""
-    parser = argparse.ArgumentParser(description='Convert the Open Exercises Dataset to our own format.')
-    parser.add_argument('listing', type=Path, help='The en.json file of the dataset')
+    """Write the exercise file, and the pictures beside it."""
+    parser = argparse.ArgumentParser(description='Download the Open Exercises Dataset in our own format.')
     parser.add_argument('folder', type=Path, help='Our pictures folder, outside the project')
-    parser.add_argument('--media', type=Path, help='The media folder of the dataset')
+    parser.add_argument('--no-pictures', action='store_true', help='Only the names, steps and equipment')
+    parser.add_argument('--refresh', action='store_true', help='Download again the pictures you already have')
     args = parser.parse_args()
-    items = json.loads(args.listing.read_text(encoding='utf-8'))['exercises']
+    items = json.loads(download('data/en.json'))['exercises']
+    # The names become file names.
+    if not all(re.fullmatch('[a-z0-9-]+', item['id']) for item in items):
+        raise ValueError('The dataset has an ID we do not expect.')
     done = [convert(item) for item in items if item['metrics'] not in LEFT_OUT]
-    if args.media:
-        save_pictures([item['id'] for item in done], args.media, args.folder / VENDOR)
+    if not args.no_pictures:
+        save_pictures([item['id'] for item in done], args.folder / VENDOR, args.refresh)
     args.folder.mkdir(parents=True, exist_ok=True)
     target = args.folder / f'{VENDOR}.json'
     target.write_text(json.dumps({'vendor': VENDOR, 'exercises': done}, ensure_ascii=False, indent=1), encoding='utf-8')

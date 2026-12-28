@@ -49,7 +49,7 @@ Google uses a GET callback. Reject replayed or mismatched responses.
 ## Application session and access
 
 Use one same-origin HTTPS browser entry point for UI and `/api` forwarding
-to FastAPI. The [local setup guide](../setup/fresh-machine.md) covers the
+to FastAPI. The [setup guide](../setup/README.md) covers the
 implemented Caddy HTTPS route used for authenticated browser testing.
 
 - Use an opaque 256-bit random session token in a `__Host-unshaken_session`
@@ -77,11 +77,9 @@ implemented Caddy HTTPS route used for authenticated browser testing.
 This cookie/hash approach follows [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 Session IDs authenticate requests; request IDs and trace IDs only help debugging.
 
-<a id="epic-1-profile-edit-proposal"></a>
+## Change your profile
 
-## Epic 1 profile edit
-
-Implemented in Batch 3. Use `PATCH /api/v1/profile` to update the signed-in
+Use `PATCH /api/v1/profile` to update the signed-in
 user's display name or preferred weight unit after onboarding. A request such
 as `{"preferred_weight_unit":"lb"}` returns `200`
 with `{"display_name":"Alex","preferred_weight_unit":"lb"}` in the same minimal
@@ -149,8 +147,7 @@ correlation. Suppress callback query/body logging, including proxy/server logs.
 
 ## Local setup and verification
 
-Use [the local backend setup](../setup/backend.md#local-browser-authentication)
-with Caddy on loopback and one origin, `https://localhost:8443`. Google returns to
+Follow the [setup guide](../setup/README.md), with Caddy on loopback and one origin, `https://localhost:8443`. Google returns to
 `https://localhost:8443/api/v1/auth/google/callback`. Keep UI and API on the same
 origin. Keep credentials in a private runtime file outside the source tree.
 
