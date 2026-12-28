@@ -6,6 +6,21 @@ sessions and resolve ownership from PostgreSQL. Keep identity keyed by verified
 provider, issuer and subject so later providers can reuse this boundary.
 Never link accounts by email. Existing identities and workout history are preserved.
 
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant A as FastAPI
+    participant G as Google
+    participant D as PostgreSQL
+    B->>A: Sign in
+    A->>G: Who is this?
+    G-->>A: Verified identity
+    A->>D: Save a session
+    A-->>B: Safe cookie, then the app
+```
+
+You stay signed in for up to 8 hours, or 30 minutes without use.
+
 ## How login works
 
 Use direct provider sign-in handled by FastAPI and a PostgreSQL-backed session.
