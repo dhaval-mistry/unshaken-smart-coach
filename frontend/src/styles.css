@@ -214,6 +214,7 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .next { display: flex; }
 .picture { position: relative; border-radius: 20px; background: var(--tile); overflow: hidden; }
 .picture img { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 360px; object-fit: contain; }
+.picture :focus-visible { outline-color: #0a4fdd; }
 .picture button {
   position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; justify-content: center;
   width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--fill); color: #fff;
@@ -253,9 +254,13 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 }
 .menu a.active { color: var(--blue); font-weight: 600; }
 
+/* On a phone these bars reach both sides. On a wider screen they float over the list. */
+.footer, .start { margin-inline: -12px; padding-inline: 12px; border-radius: 20px; }
+@media (max-width: 680px) {
+  .footer, .start { margin-inline: -20px; padding-inline: 20px; border-radius: 0; }
+}
+
 @media (max-width: 767px) {
-  /* Reach both sides of the screen, so the bar does not look like a box on the waves. */
-  .footer, .start { margin-inline: -20px; padding-inline: 20px; }
   /* These screens have their own bar, so the logo row would only take space. */
   .app:has(.detail .bar, .how-to, .library .bar) :is(.home-link, .avatar) { display: none; }
   .app:has(.detail .bar, .how-to, .library .bar) .top { height: 0; }
@@ -283,7 +288,7 @@ dialog h2 { font-size: 22px; line-height: 28px; }
   .app { padding: 0 24px 40px; }
   .top { height: 72px; gap: 32px; margin-bottom: 28px; }
   .menu { position: static; flex: 1; gap: 28px; padding: 0; border: 0; background: none; backdrop-filter: none; }
-  .footer, .start { background: none; backdrop-filter: none; }
+  .start { bottom: 0; }
   .sign-in { justify-content: center; }
   .sign-in > :first-child { margin: 0; }
   .menu a { flex: none; height: 44px; font-size: 16px; }

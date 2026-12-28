@@ -13,6 +13,9 @@ export function readLook(): Look {
   }
 }
 
+/** The look in use now, also when the browser refused to remember it. */
+export const shownLook = () => (document.documentElement.dataset.look ?? 'device') as Look
+
 /** Colors the page, and the phone's bar above it. */
 export function showLook(look: Look) {
   document.documentElement.dataset.look = look

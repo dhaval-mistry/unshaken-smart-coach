@@ -1,7 +1,8 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
-import { readLook, showLook } from './look'
+import early from '../public/look.js?raw'
+import { keepLook, readLook, showLook } from './look'
 import { open, SIGNED_IN } from './test/open'
 
 afterEach(() => showLook('device'))
@@ -24,7 +25,16 @@ test('the choice works when the browser refuses to remember it', async () => {
   open('/profile', SIGNED_IN)
   await userEvent.click(await screen.findByRole('radio', { name: 'Light' }))
   expect(document.documentElement.dataset.look).toBe('light')
-  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Light' }).checked).toBe(true)
+  await userEvent.click(screen.getByRole('link', { name: 'Exercises' }))
+  await userEvent.click(screen.getByRole('link', { name: 'Your profile' }))
+  expect((await screen.findByRole<HTMLInputElement>('radio', { name: 'Light' })).checked).toBe(true)
+})
+
+test('the file that runs first finds the same choice', () => {
+  const run = () => { document.documentElement.dataset.look = ''; new Function(early)(); return document.documentElement.dataset.look }
+  expect(run()).toBe('device')
+  keepLook('dark')
+  expect(run()).toBe('dark')
 })
 
 test('the bar above the page follows the choice', () => {
