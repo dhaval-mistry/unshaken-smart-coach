@@ -509,4 +509,5 @@
   say so. Old setup, decision and review documents and design pictures were deleted; they are in Git history before this change.
   Tested in a separate copy on Windows. Not tested: a real Google sign-in there, the certificate step, and Mac or Linux.
 - Still to decide by the owner: a license, before sharing the project.
+- #116: Narrow pages (Exercises, how-to, add exercise, finish, profile) are centered on a wide screen. Styles only.
 - Next: the AI coach, design first.
