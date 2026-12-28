@@ -103,7 +103,7 @@ function Past({ id, back }: { id: string; back?: boolean }) {
                   <span className="words">
                     <strong>{entry.name_snapshot}</strong>
                     <span className="did">
-                      {entry.sets.map((set, at) => <span key={set.id}><span className="turn">{at + 1}</span> {result(set, unit)}</span>)}
+                      {entry.sets.map((set, at) => <span key={set.id}><span className="turn" aria-hidden="true">{at + 1}</span> {result(set, unit)}</span>)}
                     </span>
                   </span>
                 </>
