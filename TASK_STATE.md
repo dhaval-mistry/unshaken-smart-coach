@@ -500,4 +500,3 @@
 - #101: Light and dark look with waves, centered sign-in. The choice stays on the device. No API or database change.
 - #103: History cards take turns between two shades. Styles only.
 - #105: Architecture docs rewritten, short and with diagrams. Next: Grafana Cloud with a real account, then the AI coach.
-- Next: try the app on a real phone; then Grafana Cloud (on hold) and the AI coach.

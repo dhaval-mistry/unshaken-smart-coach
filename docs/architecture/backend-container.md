@@ -38,4 +38,4 @@ docker compose run --rm --no-deps backend unshaken-db upgrade --approve-target <
 
 Never run `docker compose down -v`. It deletes your data.
 
-To set it up and run it, see [Docker setup](../setup/docker.md). Approved by the owner on 2026-11-13.
+To run it, see [run the API in Docker](../setup/backend.md#run-the-api-in-docker). For a new computer, see [fresh-machine setup](../setup/fresh-machine.md). Approved by the owner on 2026-11-13.

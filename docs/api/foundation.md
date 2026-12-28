@@ -299,13 +299,11 @@ both lists are available. This is proposed caller behavior, not a UI task here.
 ```mermaid
 flowchart LR
     Caller["Form or health check"] --> API["app/api: HTTP validation and responses"]
-    API --> Service["app/services: read active choices"]
-    Service --> DB["app/db: pooled PostgreSQL reads"]
+    API --> DB["app/db: pooled PostgreSQL reads"]
     API --> Telemetry["app/telemetry: shared logs, metrics, traces"]
-    Service --> Telemetry
 ```
 
-Liveness bypasses the service and database. Readiness uses database read helpers.
+Liveness bypasses the database. Readiness uses database read helpers.
 Follow the [existing folder responsibilities](../architecture/overview.md#folder-responsibilities);
 do not create a second backend or telemetry package. Keep the small lookup read
 logic together rather than creating a class for every table.

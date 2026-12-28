@@ -49,7 +49,7 @@ To switch, see [Grafana Cloud setup](../setup/grafana-cloud.md).
 ## Rules the owner approved
 
 - Never send names, emails, workout values, tokens or database text.
-- Alloy checks everything again, and keeps only values it knows from the app.
+- Alloy keeps only known values from the React app. From the API it removes only a few secret fields, so the API code must never send private data.
 - If Alloy or Grafana is off, the app still works. Those records may be lost.
 - Only our own app and API send logs. We do not collect Docker or PostgreSQL logs.
 - The local stores have no backup. They are for development only.
@@ -58,7 +58,7 @@ Alerts and Docker or PostgreSQL logs need a new decision.
 
 ## Shared Python package
 
-`backend/app/telemetry/` is used by the API and the scripts. It starts once, and has helpers for logs, metrics and traces.
+`backend/app/telemetry/` is used by the API, and is ready for scripts. It starts once, and has helpers for logs, metrics and traces.
 For the React side, see the [frontend guide](../frontend/README.md#logs-metrics-and-traces).
 
 To run and check it, see [observability setup](../setup/observability.md). Approved by the owner on 2026-11-02.

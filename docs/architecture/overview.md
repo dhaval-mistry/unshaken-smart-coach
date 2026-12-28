@@ -14,8 +14,8 @@ flowchart LR
 |---|---|
 | `frontend/` | React screens and their tests |
 | `backend/app/api/` | API addresses. Checks who you are and what you sent |
-| `backend/app/db/` | Everything that reads or writes the database |
-| `backend/app/auth/` | Google sign-in and sessions |
+| `backend/app/db/` | Tables, and reading and saving exercises, templates and workouts |
+| `backend/app/auth/` | Google sign-in and sessions, with their database work |
 | `backend/app/telemetry/` | Logs, metrics and traces from Python |
 | `backend/app/exercise_import.py` | Loads the free exercise set, run by hand |
 | `backend/migrations/` | Database changes, in order |

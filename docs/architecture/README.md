@@ -34,7 +34,7 @@ Light and dark look. Made for a phone first. Details: [frontend guide](../fronte
 
 ## API
 
-Every address starts with `/api/v1`. You only see your own data and the shared exercises and templates.
+Every address the app uses starts with `/api/v1`. You only see your own data and the shared exercises and templates.
 
 | Part | What you can do | Address |
 |---|---|---|
