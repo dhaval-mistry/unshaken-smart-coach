@@ -1,0 +1,62 @@
+# UNShaken on the live server. Use it after compose.yaml and compose.auth.yaml.
+# Nothing here opens a port: visitors come through deploy/front-door.
+x-logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  backend:
+    command: !override
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --no-access-log
+      - --proxy-headers
+      # Only our own web server may say who the visitor is.
+      - --forwarded-allow-ips
+      - 10.90.3.2
+    ports: !reset []
+    mem_limit: 256m
+    logging: *logging
+
+  caddy:
+    restart: unless-stopped
+    network_mode: !reset null
+    networks:
+      default:
+        ipv4_address: 10.90.3.2
+      front:
+        aliases: [unshaken]
+    environment:
+      API_ADDRESS: backend:8000
+    mem_limit: 64m
+    logging: *logging
+    volumes: !override
+      - ./deploy/web.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./local/auth/app.caddy:/etc/caddy/app.caddy:ro
+      - ${USC_EXERCISE_PICTURES:?Set USC_EXERCISE_PICTURES to the folder with the pictures}:/exercise/pictures:ro
+
+  postgres:
+    container_name: !reset null
+    ports: !reset []
+    mem_limit: 256m
+    logging: *logging
+
+  alloy:
+    restart: unless-stopped
+    ports: !reset []
+    mem_limit: 256m
+    logging: *logging
+
+networks:
+  default:
+    ipam: { config: [{ subnet: 10.90.3.0/27, ip_range: 10.90.3.16/28 }] }
+  front:
+    name: front-unshaken
+    external: true
+
+# The front door keeps the certificates, so these are not used here.
+volumes:
+  local_auth_caddy_data: !reset null
+  local_auth_caddy_config: !reset null

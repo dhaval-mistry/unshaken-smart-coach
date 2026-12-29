@@ -1,0 +1,42 @@
+# The front door of the shared server. Start it before the apps.
+# Each app has its own network here, so the apps can't reach each other.
+name: front-door
+
+services:
+  caddy:
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    environment:
+      # Until an address is set in the server's private .env, that app is closed.
+      UNSHAKEN_ADDRESS: ${UNSHAKEN_ADDRESS:-http://unshaken.invalid}
+      WAYHALL_ADDRESS: ${WAYHALL_ADDRESS:-http://wayhall.invalid}
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      unshaken:
+        # UNShaken trusts only this address. Also in deploy/web.Caddyfile.
+        ipv4_address: 10.90.1.2
+      wayhall:
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - config:/config
+
+networks:
+  unshaken:
+    name: front-unshaken
+    ipam: { config: [{ subnet: 10.90.1.0/27, ip_range: 10.90.1.16/28 }] }
+  wayhall:
+    name: front-wayhall
+    ipam: { config: [{ subnet: 10.90.2.0/27, ip_range: 10.90.2.16/28 }] }
+
+volumes:
+  certificates:
+  config:

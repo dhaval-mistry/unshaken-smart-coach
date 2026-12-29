@@ -513,4 +513,6 @@
 - Hosting design approved 2026-12-29: `docs/design/hosting.md`. UNShaken and WayHall share one Lightsail server. Stories: #118 to #123
   here, and #1 to #3 in AIFrameworkHub. Nothing exists in AWS yet; #123 needs the owner's yes first.
 - #118: A list of allowed emails in the private settings file. Sign-in stays off on a real web address without it. No database change.
-- Next: #119 to #122. The AI coach waits for the owner.
+- #119: The front door and live settings are in `deploy/`, tested with `scripts/verify_front_door.py`. The shared part of the web server's
+  settings moved to `local/auth/app.caddy`. #51 stays open until the real server is checked in #123.
+- Next: #120 to #122. The AI coach waits for the owner.
