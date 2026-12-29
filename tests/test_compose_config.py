@@ -308,6 +308,6 @@ class ComposeConfigurationTests(unittest.TestCase):
 
     def test_every_part_comes_back_after_docker_restarts(self):
         """Without this, the API runs but the app does not open."""
-        for options in ({"auth": True}, {"live": True}):
+        for options in ({}, {"auth": True}, {"live": True}):
             for name, service in self.render(backend_database_url=VALID_BACKEND_URL, **options).items():
                 self.assertEqual(service.get("restart"), "unless-stopped", name)

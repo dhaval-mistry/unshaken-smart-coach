@@ -73,6 +73,6 @@ flowchart LR
 
 - A free account is enough for this project. Look at your usage in Grafana Cloud now and then.
 - If the internet is down, the app still works. Alloy retries for 2 minutes, then drops the data.
-- Alloy stops at once? One of the three values is empty or wrong. Look with `docker compose logs alloy`.
+- Alloy keeps restarting? One of the three values is empty or wrong. Look with `docker compose logs alloy`.
 - If nothing arrives, look for errors with `docker compose logs alloy`. A `401` means a wrong ID or token.
 - Checked on 2026-12-28 with a real account: Grafana Cloud accepted logs, metrics and traces from the app and the API.
