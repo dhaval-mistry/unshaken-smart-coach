@@ -73,14 +73,14 @@ class Setup:
             f"      visitors: {{ ipv4_address: {DOOR}, aliases: [{ADDRESS}, {OTHER}] }}\n"
             f"networks:\n  visitors: {{ name: {self.visitors}, external: true }}\n")
         (scratch / "app.yaml").write_text(
-            f"services:\n  caddy:\n    image: {self.web_image}\n")
+            f"services:\n  backend:\n    image: {self.api_image}\n  caddy:\n    image: {self.web_image}\n")
         self.scratch = scratch
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(
             ("BACKEND_", "POSTGRES_", "USC_", "COMPOSE_", "GRAFANA_", "UNSHAKEN_", "WAYHALL_"))}
         self.env.update(
             UNSHAKEN_ADDRESS=ADDRESS, WAYHALL_ADDRESS=OTHER,
             USC_LOCAL_AUTH_FILE=str(settings), USC_EXERCISE_PICTURES=str(pictures),
-            BACKEND_SOURCE_COMMIT=self.name, POSTGRES_USER="fixture", POSTGRES_PASSWORD="synthetic",
+            UNSHAKEN_VERSION="not-used-in-this-test", POSTGRES_USER="fixture", POSTGRES_PASSWORD="synthetic",
             POSTGRES_DB=self.database,
             # Nothing listens there, so nothing leaves this computer.
             GRAFANA_CLOUD_OTLP_ENDPOINT="http://127.0.0.1:9", GRAFANA_CLOUD_INSTANCE_ID="1", GRAFANA_CLOUD_TOKEN="synthetic",
@@ -102,11 +102,16 @@ class Setup:
             ROOT / "compose.yaml", ROOT / "compose.auth.yaml", ROOT / "deploy/compose.live.yaml",
             self.scratch / "app.yaml"], "--profile", "observability", *args, **kwargs)
 
+    def build(self):
+        """Build both images from this folder, as GitHub does for the server."""
+        self._compose(self.name, [ROOT / "compose.yaml", ROOT / "compose.auth.yaml", self.scratch / "app.yaml"],
+                      "build", "-q", "backend", "caddy")
+
     def start(self):
         """Start everything, with an empty temporary database."""
         docker("network", "create", "--internal", "--subnet", "10.90.9.0/24", self.visitors)
         self.door("up", "-d")
-        self.app("build", "-q", "backend", "caddy")
+        self.build()
         self.app("up", "-d", "--wait", "postgres", "backend")
         plan = self.app("exec", "-T", "backend", "unshaken-db", "plan").stdout
         token = re.search(r"^Target confirmation token: ([0-9a-f]{20})$", plan, re.M)
