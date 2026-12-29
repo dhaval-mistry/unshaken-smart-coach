@@ -30,6 +30,11 @@ def test_signed_provider_claims(provider, issuer):
         return verify_identity_token(proof, provider, "local-client", {"keys": [jwk]}, expected_nonce)
 
     assert verify().subject == "synthetic-user"
+    assert verify().email is None
+    assert verify(email="a@example.com", email_verified=True).email == "a@example.com"
+    for unproven in (False, None, "true"):
+        assert verify(email="a@example.com", email_verified=unproven).email is None
+    assert "a@example.com" not in repr(verify(email="a@example.com", email_verified=True))
     for invalid in (
         {"nonce": "other"}, {"aud": "other"}, {"iss": "https://wrong.invalid"},
         {"exp": now - timedelta(seconds=1)},

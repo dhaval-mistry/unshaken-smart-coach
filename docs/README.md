@@ -15,6 +15,7 @@ flowchart LR
 | Use the API | [API list](api/README.md), and [try it](setup/workout-manual-testing.md) |
 | Understand the database | [Database design](database/design.md) |
 | Understand templates and workouts | [One-page picture](design/workout-and-templates.md) |
+| See where the app will run on the internet | [Hosting](design/hosting.md) |
 | Know where the exercises come from | [Exercise library](design/exercise-library.md) |
 | See logs, metrics and traces | [Grafana Cloud](setup/grafana-cloud.md) and its [dashboards](setup/grafana-dashboards.md) |
 

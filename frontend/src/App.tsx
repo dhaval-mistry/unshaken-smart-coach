@@ -10,16 +10,18 @@ import { FinishWorkout } from './pages/FinishWorkout'
 import { History } from './pages/History'
 import { HowTo } from './pages/HowTo'
 import { Profile } from './pages/Profile'
-import { SignIn } from './pages/SignIn'
+import { SignIn, type SignInProblem } from './pages/SignIn'
 import { Welcome } from './pages/Welcome'
 import { Workouts } from './pages/Workouts'
 import { SessionProvider } from './session'
+
+const PROBLEM_PAGES: Record<string, SignInProblem> = { '/auth/error': 'failed', '/auth/not-invited': 'not-invited' }
 
 type State = SignInState | { step: 'loading' } | { step: 'problem'; unreachable: boolean }
 
 export function App() {
   const [state, setState] = useState<State>({ step: 'loading' })
-  const [failed, setFailed] = useState(useLocation().pathname === '/auth/error')
+  const [problem, setProblem] = useState(PROBLEM_PAGES[useLocation().pathname])
   const navigate = useNavigate()
 
   const load = useCallback(async () => {
@@ -45,20 +47,20 @@ export function App() {
       </main>
     )
   }
-  if (state.step === 'signed-out') return <SignIn failed={failed} />
+  if (state.step === 'signed-out') return <SignIn problem={problem} />
   if (state.step === 'new') {
     return (
       <Welcome
         csrfToken={state.csrfToken}
         onDone={load}
-        onExpired={() => { setFailed(true); setState({ step: 'signed-out' }) }}
+        onExpired={() => { setProblem('failed'); setState({ step: 'signed-out' }) }}
       />
     )
   }
 
   const saved = (changes: Preferences) => setState({ ...state, session: { ...state.session, ...changes } })
   const signedOut = () => {
-    setFailed(false)
+    setProblem(undefined)
     setState({ step: 'signed-out' })
     void navigate('/', { replace: true })
   }

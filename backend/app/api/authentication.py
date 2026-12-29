@@ -181,15 +181,17 @@ def start(provider: str, request: Request):
     return response
 
 
-def _callback_error(request: Request, category: str):
+def _callback_error(request: Request, category: str, page: str = "/auth/error"):
     """Navigate to a fixed same-origin UI page without encoding failure details."""
     request.state.telemetry_failure_category = category
-    return RedirectResponse("/auth/error", 303)
+    return RedirectResponse(page, 303)
 
 
 def _callback(request: Request, provider: str, values: dict):
     """Consume proof once before provider exchange and issue an approved result."""
-    from app.auth.flows import AuthenticationBusy, AuthenticationFailed, consume, finish_link, finish_login
+    from app.auth.flows import (
+        AuthenticationBusy, AuthenticationFailed, NotInvited, consume, finish_link, finish_login,
+    )
 
     state, code = values.get("state"), values.get("code")
     binding = request.cookies.get(_BINDING)
@@ -204,6 +206,8 @@ def _callback(request: Request, provider: str, values: dict):
             raise AuthenticationFailed("Invalid authentication proof")
         verified = runtime.providers.exchange(provider, code, csrf_token(binding, state),
                                               transaction["nonce_hash"])
+        if not runtime.settings.allows(verified.identity.email):
+            raise NotInvited("Not on the allowed list")
         with runtime.engine.begin() as connection:
             if transaction["purpose"] == "link":
                 result = "session"
@@ -222,6 +226,8 @@ def _callback(request: Request, provider: str, values: dict):
             _cookie(response, _ONBOARDING, token, 300, "lax")
             _cookie(response, _BINDING, binding, 300, "lax")
             return response
+    except NotInvited:
+        response = _callback_error(request, "not_invited", "/auth/not-invited")
     except (AuthenticationFailed, InvalidProviderProof):
         response = _callback_error(request, "authentication_failed")
     except (SQLAlchemyError, ProviderUnavailable, EncryptionError, AuthenticationBusy, HTTPException):

@@ -46,6 +46,23 @@ The browser never stores provider tokens in local storage.
 
 Google uses a GET callback. Reject replayed or mismatched responses.
 
+## Who may sign in
+
+```mermaid
+flowchart LR
+    A[Google proves who you are] --> B{Is your email on the list?}
+    B -- Yes --> C[Sign in]
+    B -- No --> D[You see: not invited yet]
+```
+
+Add the list to the private settings file: `"allowed_emails": ["you@example.com"]`.
+Then recreate the backend and Caddy so the API reads it.
+
+- On a real web address, sign-in stays off without a list. On `localhost`, the list is optional.
+- The app asks Google for the email only when there is a list. It compares the
+  email and never saves or logs it. Accounts are still found by Google's ID, never by email.
+- Taking an email off the list stops new sign-ins. An open session ends within 8 hours.
+
 ## Application session and access
 
 Use one same-origin HTTPS browser entry point for UI and `/api` forwarding

@@ -19,6 +19,11 @@ test('a failed Google sign-in says so', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('Please try again')
 })
 
+test('someone not on the list is told how to join', async () => {
+  open('/auth/not-invited', { 'GET /auth/onboarding': [NO], 'GET /auth/session': [NO] })
+  expect((await screen.findByRole('alert')).textContent).toContain("isn't invited yet")
+})
+
 test('a new user sets a name and unit once', async () => {
   const fetch = open('/', { 'GET /auth/onboarding': [PENDING, NO], 'GET /auth/session': [NO, SESSION], 'POST /auth/onboarding': [OK] })
   await userEvent.click(await screen.findByRole('button', { name: 'Continue' }))

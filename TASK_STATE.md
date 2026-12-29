@@ -510,4 +510,7 @@
   Tested in a separate copy on Windows. Not tested: a real Google sign-in there, the certificate step, and Mac or Linux.
 - Still to decide by the owner: a license, before sharing the project.
 - #116: Narrow pages (Exercises, how-to, add exercise, finish, profile) are centered on a wide screen. Styles only.
-- Next: the AI coach, design first.
+- Hosting design approved 2026-12-29: `docs/design/hosting.md`. UNShaken and WayHall share one Lightsail server. Stories: #118 to #123
+  here, and #1 to #3 in AIFrameworkHub. Nothing exists in AWS yet; #123 needs the owner's yes first.
+- #118: A list of allowed emails in the private settings file. Sign-in stays off on a real web address without it. No database change.
+- Next: #119 to #122. The AI coach waits for the owner.

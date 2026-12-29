@@ -68,7 +68,9 @@ class Providers:
                       redirect_uri=self.settings.callback(provider), response_type="code",
                       state=state, nonce=nonce)
         if provider == "google":
-            params.update(scope="openid", code_challenge=challenge, code_challenge_method="S256")
+            # Ask for the email only when there is a list to compare it with.
+            scope = "openid" if self.settings.allowed_emails is None else "openid email"
+            params.update(scope=scope, code_challenge=challenge, code_challenge_method="S256")
         else:
             params.update(scope="name email", response_mode="form_post")
         return f"{_AUTHORIZE[provider]}?{urlencode(params)}"
