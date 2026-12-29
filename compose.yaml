@@ -74,6 +74,7 @@ services:
   alloy:
     image: grafana/alloy:v1.8.3
     profiles: [observability]
+    restart: unless-stopped
     command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy", "/etc/alloy"]
     environment:
       GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_CLOUD_OTLP_ENDPOINT:-}

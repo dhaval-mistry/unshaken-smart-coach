@@ -37,6 +37,7 @@ services:
     # The shared namespace lets the API listen only on loopback and trust
     # only this local proxy. Host HTTPS ports are published on backend.
     network_mode: service:backend
+    restart: unless-stopped
     depends_on:
       backend:
         condition: service_healthy

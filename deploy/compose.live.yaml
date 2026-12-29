@@ -26,7 +26,6 @@ services:
   caddy:
     image: ghcr.io/dhaval-mistry/unshaken-web:${UNSHAKEN_VERSION:?Set UNSHAKEN_VERSION to the full commit to run}
     build: !reset null
-    restart: unless-stopped
     network_mode: !reset null
     networks:
       default:
@@ -49,7 +48,6 @@ services:
     logging: *logging
 
   alloy:
-    restart: unless-stopped
     ports: !reset []
     mem_limit: 256m
     logging: *logging
