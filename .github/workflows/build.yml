@@ -59,6 +59,8 @@ jobs:
       contents: read
       packages: write
     strategy:
+      # One failed build must not stop the other.
+      fail-fast: false
       matrix:
         include:
           - { image: unshaken-api, folder: backend, library: telemetry-python }

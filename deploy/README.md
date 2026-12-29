@@ -25,7 +25,7 @@ flowchart LR
 
 ## Good to know
 
-- [GitHub builds the app](../.github/workflows/README.md). The server only downloads it.
+- [GitHub builds the app](../.github/workflows/README.md). The server only downloads it. Use only a commit whose GitHub run is green.
 - An app without a web address stays closed.
 - WayHall can't reach UNShaken's API or database directly, because they share no network. It can only open the public page, like any visitor.
 - Each part has a memory limit, so one app can't take everything.
