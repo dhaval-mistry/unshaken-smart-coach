@@ -145,7 +145,11 @@ class Setup:
             except (OSError, subprocess.SubprocessError):
                 pass
         kinds = (("ps", "-aq"), ("volume", "ls", "-q"), ("network", "ls", "-q"))
-        left = "".join(docker(*kind, "--filter", f"name={self.name}").stdout for kind in kinds)
+        # The two front networks have fixed names, so also look for this run's label.
+        labels = [f"label=com.docker.compose.project={name}" for name in (self.name, f"{self.name}-door")]
+        left = "".join(docker(*kind, "--filter", mark).stdout
+                       for kind in kinds for mark in (f"name={self.name}", *labels))
+        left += docker("image", "ls", "-q", self.api_image).stdout + docker("image", "ls", "-q", self.web_image).stdout
         expect(not left, f"Something was not removed. Look for names with {self.name}")
 
 
@@ -231,7 +235,7 @@ def retry_true(check):
 
 
 def check_restart(setup):
-    """Everything answers again after all parts restart in any order."""
+    """Everything answers again after all parts restart."""
     names = [f"{setup.name}-door-caddy-1", *setup.app("ps", "--format", "{{.Name}}").stdout.split()]
     docker("restart", *names)
 

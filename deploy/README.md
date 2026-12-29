@@ -25,11 +25,21 @@ flowchart LR
 
 ## Good to know
 
-- The web addresses are in a private `.env` file on the server. An app without an address stays closed.
-- WayHall can't reach UNShaken or its database, because they share no network.
+- An app without a web address stays closed.
+- WayHall can't reach UNShaken's API or database directly, because they share no network. It can only open the public page, like any visitor.
 - Each part has a memory limit, so one app can't take everything.
 - The sign-in limit counts the visitor's real address. The front door replaces any address a visitor claims.
 - In GoDaddy, add only an **A** record. With an AAAA record, Docker may hide visitors' real addresses.
+
+## Private files on the server
+
+| File | Holds |
+|---|---|
+| `deploy/front-door/.env` | The two web addresses: `UNSHAKEN_ADDRESS` and `WAYHALL_ADDRESS` |
+| `.env` in the main folder | UNShaken's own settings and passwords |
+| The Google settings file | Google values and allowed emails. User `10001` must own it, or sign-in stays off |
+
+After a change to a Caddyfile, use `docker compose up -d --force-recreate caddy`. A plain `up -d` keeps the old rules.
 
 ## Test it on your computer
 

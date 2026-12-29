@@ -6,6 +6,10 @@
 	log default {
 		exclude http.log.error
 	}
+	servers {
+		# HTTP/3 needs a UDP port, and we open only TCP ports.
+		protocols h1 h2
+	}
 }
 
 (app) {
