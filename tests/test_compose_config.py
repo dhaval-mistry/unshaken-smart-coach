@@ -305,3 +305,9 @@ class ComposeConfigurationTests(unittest.TestCase):
         web = (ROOT / "deploy/web.Caddyfile").read_text(encoding="utf-8")
         address = door.split("ipv4_address: ")[1].split()[0]
         self.assertIn(f"trusted_proxies static {address}/32\n", web)
+
+    def test_every_part_comes_back_after_docker_restarts(self):
+        """Without this, the API runs but the app does not open."""
+        for options in ({}, {"auth": True}, {"live": True}):
+            for name, service in self.render(backend_database_url=VALID_BACKEND_URL, **options).items():
+                self.assertEqual(service.get("restart"), "unless-stopped", name)
