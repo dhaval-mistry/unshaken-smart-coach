@@ -61,7 +61,10 @@ Then recreate the backend and Caddy so the API reads it.
 - On a real web address, sign-in stays off without a list. On `localhost`, the list is optional.
 - The app asks Google for the email only when there is a list. It compares the
   email and never saves or logs it. Accounts are still found by Google's ID, never by email.
-- Taking an email off the list stops new sign-ins. An open session ends within 8 hours.
+- Taking an email off the list stops new sign-ins. An open session ends within 8 hours,
+  and someone already on the welcome form has 5 minutes to finish it.
+- If sign-in stays off, look for `authentication_settings_unusable` in the API's log. It means
+  the settings file or the database address is missing or wrong.
 
 ## Application session and access
 

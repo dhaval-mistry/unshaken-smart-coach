@@ -51,7 +51,7 @@ WayHall costs about $21 a month today. While both servers run during the move, y
 | WayHall is public and has no login | It gets its own network. It can't reach UNShaken, the database or the backups |
 | **Any Google account could join UNShaken.** Google's test-user list does not block apps that only ask for name and email | **New: a list of allowed emails in our API.** Only you at first |
 | The stored AWS key leaks | It can only do what WayHall's server role does today: its Bedrock models, the Digital Twin chat and web search. Replaced every 90 days |
-| Open ports | Only 80 and 443. You reach the server through the Lightsail console. The database is never open |
+| Open ports | Only 80 and 443 are open to everyone. Port 22 is open only to the Lightsail console, which you use to reach the server. The database is never open |
 | Fake visitor addresses get around the sign-in limit | The API trusts only our front door. Tested as part of issue 51 |
 
 ## What you see in Grafana

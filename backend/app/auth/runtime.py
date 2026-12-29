@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
@@ -81,6 +82,9 @@ async def _authentication_runtime(app):
                           "options": "-c statement_timeout=5000 -c lock_timeout=2000"},
         )
     except ValueError:
+        if os.environ.get("USC_AUTH_SETTINGS_FILE"):
+            # Say why sign-in is off, without showing any setting.
+            _LOG.error("authentication_settings_unusable")
         yield
         return
 

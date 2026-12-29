@@ -33,7 +33,8 @@ class AuthSettings:
         """Check a verified email against the list. Without a list, everyone may sign in."""
         if self.allowed_emails is None:
             return True
-        return email is not None and _plain(email) in self.allowed_emails
+        # Some foreign letters turn into English ones when compared, so refuse them.
+        return email is not None and email.isascii() and _plain(email) in self.allowed_emails
 
 
 def _plain(email: str) -> str:
@@ -44,7 +45,7 @@ def _plain(email: str) -> str:
 def _email_list(values) -> frozenset[str]:
     """Reject an empty or misspelled list, so a mistake never opens the app."""
     if (not isinstance(values, list) or not values
-            or not all(isinstance(value, str) and "@" in value for value in values)):
+            or not all(isinstance(value, str) and value.isascii() and "@" in value for value in values)):
         raise ValueError
     return frozenset(map(_plain, values))
 

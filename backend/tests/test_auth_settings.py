@@ -1,11 +1,15 @@
 """Check who may sign in, using only made-up settings."""
 
+import asyncio
 import json
+import logging
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from app.auth.providers import Providers
+from app.auth.runtime import authentication_runtime
 from app.auth.settings import load_auth_settings
 
 
@@ -23,28 +27,30 @@ def load(tmp_path, monkeypatch):
     return _load
 
 
-def _scope(settings):
-    """Return what the app asks Google for."""
+def _asked(settings, name):
+    """Return one value the app sends to Google."""
     providers = Providers(settings)
     try:
         url = providers.authorization_url("google", "state", "nonce", "challenge")
     finally:
         providers.close()
-    return parse_qs(urlsplit(url).query)["scope"]
+    return parse_qs(urlsplit(url).query).get(name)
 
 
 def test_without_a_list_everyone_may_sign_in_on_this_computer(load):
     settings = load()
     assert settings.allows(None) and settings.allows("a@example.com")
-    assert _scope(settings) == ["openid"]
+    assert _asked(settings, "scope") == ["openid"] and _asked(settings, "prompt") is None
 
 
 def test_with_a_list_only_those_emails_may_sign_in(load):
-    settings = load(origin="https://app.example.com", allowed_emails=[" Owner@Example.com "])
+    settings = load(origin="https://app.example.com", allowed_emails=[" Owner@Example.com ", "kate@example.com"])
     assert settings.allows("owner@example.com") and settings.allows("OWNER@example.com")
-    for other in (None, "", "other@example.com", "owner@example.com.evil.test"):
+    for other in (None, "", "other@example.com", "owner@example.com.evil.test",
+                  "\u212aate@example.com"):
         assert not settings.allows(other)
-    assert _scope(settings) == ["openid email"]
+    assert _asked(settings, "scope") == ["openid email"]
+    assert _asked(settings, "prompt") == ["select_account"]
     assert "owner@example.com" not in repr(settings).lower()
 
 
@@ -52,7 +58,26 @@ def test_with_a_list_only_those_emails_may_sign_in(load):
     {"origin": "https://app.example.com"},
     {"allowed_emails": []}, {"allowed_emails": None}, {"allowed_emails": "a@example.com"},
     {"allowed_emails": ["not an email"]}, {"allowed_emails": [1]},
+    {"allowed_emails": ["\u212aate@example.com"]},
 ])
 def test_a_missing_or_wrong_list_keeps_sign_in_off(load, values):
     with pytest.raises(ValueError):
         load(**values)
+
+
+def test_a_wrong_settings_file_is_named_in_the_log(tmp_path, monkeypatch, caplog):
+    path = tmp_path / "settings.json"
+    path.write_text('{"allowed_emails": ["private@example.com"]')
+    app = SimpleNamespace(state=SimpleNamespace())
+
+    async def start():
+        async with authentication_runtime(app):
+            assert app.state.authentication is None
+
+    with caplog.at_level(logging.ERROR):
+        monkeypatch.delenv("USC_AUTH_SETTINGS_FILE", raising=False)
+        asyncio.run(start())
+        assert not caplog.messages
+        monkeypatch.setenv("USC_AUTH_SETTINGS_FILE", str(path))
+        asyncio.run(start())
+    assert caplog.messages == ["authentication_settings_unusable"]
