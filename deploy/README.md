@@ -25,6 +25,7 @@ flowchart LR
 
 ## Good to know
 
+- [GitHub builds the app](../.github/workflows/README.md). The server only downloads it.
 - An app without a web address stays closed.
 - WayHall can't reach UNShaken's API or database directly, because they share no network. It can only open the public page, like any visitor.
 - Each part has a memory limit, so one app can't take everything.
@@ -36,7 +37,7 @@ flowchart LR
 | File | Holds |
 |---|---|
 | `deploy/front-door/.env` | The two web addresses: `UNSHAKEN_ADDRESS` and `WAYHALL_ADDRESS` |
-| `.env` in the main folder | UNShaken's own settings and passwords |
+| `.env` in the main folder | UNShaken's own settings and passwords, and `UNSHAKEN_VERSION`: the commit to run |
 | The Google settings file | Google values and allowed emails. User `10001` must own it, or sign-in stays off |
 
 After a change to a Caddyfile, use `docker compose up -d --force-recreate caddy`. A plain `up -d` keeps the old rules.

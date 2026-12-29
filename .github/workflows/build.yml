@@ -1,0 +1,86 @@
+# Tests every pull request. After a merge to main, it also builds the app for the server.
+name: Test and build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API and database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --frozen python scripts/verify_database.py
+        working-directory: backend
+
+  web:
+    name: Web app tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # The same command as in docs/setup/develop.md.
+      - run: >-
+          docker run --rm -v "$PWD/frontend:/app" -v "$PWD/libs:/libs:ro" -w /app
+          node:24-alpine sh -c "npm ci && npm run check && npm test"
+
+  server:
+    name: Live server setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv run --no-project python -m unittest discover -s tests
+      - run: uv run --no-project python scripts/verify_auth_proxy.py
+      - run: uv run --no-project python scripts/verify_front_door.py
+
+  publish:
+    name: Build ${{ matrix.image }} for the server
+    if: github.event_name == 'push'
+    needs: [api, web, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { image: unshaken-api, folder: backend, library: telemetry-python }
+          - { image: unshaken-web, folder: frontend, library: telemetry-web }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # GitHub makes this password for each run. We store none.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.folder }}
+          build-contexts: telemetry=libs/${{ matrix.library }}
+          build-args: SOURCE_COMMIT=${{ github.sha }}
+          push: true
+          # Only the commit, never "latest", so we always know what runs.
+          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}

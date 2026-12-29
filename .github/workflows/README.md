@@ -1,4 +1,12 @@
-# GitHub Actions workflows
+# What GitHub does for us
 
-Continuous integration and deployment workflow files will live here after the
-frontend and backend toolchains are selected.
+```mermaid
+flowchart LR
+    A[Pull request] --> B[Run all tests]
+    C[Merge to main] --> D[Run all tests] --> E[Build the API and web images] --> F[The server can download them]
+```
+
+- [build.yml](build.yml) does all of this. If a test fails, no image is built.
+- Each image is marked with its commit. To go back, the server uses an older commit.
+- No password is stored here, and none goes into an image.
+- It never changes the server. Putting a new version live is a separate step.

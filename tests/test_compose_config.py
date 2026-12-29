@@ -38,6 +38,7 @@ class ComposeConfigurationTests(unittest.TestCase):
             files = ["-f", str(ROOT / "compose.yaml")]
             if live:
                 environment["USC_EXERCISE_PICTURES"] = directory
+                environment["UNSHAKEN_VERSION"] = "test-version"
             if auth or live:
                 files += ["-f", str(ROOT / "compose.auth.yaml")]
                 environment["USC_LOCAL_AUTH_FILE"] = str(Path(directory) / "private.json")
@@ -289,6 +290,10 @@ class ComposeConfigurationTests(unittest.TestCase):
             self.assertEqual(services[name]["mem_limit"], str(megabytes * 1024 * 1024))
             self.assertEqual("front" in services[name]["networks"], name == "caddy")
         self.assertNotIn("container_name", services["postgres"])
+        # The server downloads both images of one commit and builds nothing.
+        for name, image in (("backend", "unshaken-api"), ("caddy", "unshaken-web")):
+            self.assertEqual(services[name]["image"], f"ghcr.io/dhaval-mistry/{image}:test-version")
+            self.assertNotIn("build", services[name])
 
     def test_live_server_trusts_only_the_addresses_it_gives_out(self):
         """A changed address in one file must not open or break the visitor check."""

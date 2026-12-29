@@ -3,7 +3,10 @@
 x-logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 
 services:
+  # GitHub builds the images. The server only downloads them.
   backend:
+    image: ghcr.io/dhaval-mistry/unshaken-api:${UNSHAKEN_VERSION:?Set UNSHAKEN_VERSION to the full commit to run}
+    build: !reset null
     command: !override
       - uvicorn
       - app.main:app
@@ -21,6 +24,8 @@ services:
     logging: *logging
 
   caddy:
+    image: ghcr.io/dhaval-mistry/unshaken-web:${UNSHAKEN_VERSION:?Set UNSHAKEN_VERSION to the full commit to run}
+    build: !reset null
     restart: unless-stopped
     network_mode: !reset null
     networks:
