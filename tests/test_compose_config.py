@@ -19,7 +19,7 @@ _UNSET = object()
 class ComposeConfigurationTests(unittest.TestCase):
     """Render configuration privately; the database itself is never started."""
 
-    def render(self, password=None, backend_database_url=_UNSET, *, auth=False):
+    def render(self, password=None, backend_database_url=_UNSET, *, auth=False, live=False):
         """Ignore private settings and return only synthetic configuration."""
         environment = {key: value for key, value in os.environ.items() if not key.startswith("POSTGRES_")}
         environment = {
@@ -36,10 +36,14 @@ class ComposeConfigurationTests(unittest.TestCase):
             env_file = Path(directory) / "empty.env"
             env_file.write_text("")
             files = ["-f", str(ROOT / "compose.yaml")]
-            if auth:
+            if live:
+                environment["USC_EXERCISE_PICTURES"] = directory
+            if auth or live:
                 files += ["-f", str(ROOT / "compose.auth.yaml")]
                 environment["USC_LOCAL_AUTH_FILE"] = str(Path(directory) / "private.json")
                 environment["USC_AUTH_BACKEND_USER"] = "10001:10001"
+            if live:
+                files += ["-f", str(ROOT / "deploy" / "compose.live.yaml")]
             result = subprocess.run(
                 [
                     "docker", "compose", "--env-file", str(env_file),
@@ -274,3 +278,25 @@ class ComposeConfigurationTests(unittest.TestCase):
         self.assertNotIn(private_mount["source"], {v["source"] for v in caddy["volumes"]})
         self.assertEqual(Path(caddy["build"]["context"]), ROOT / "frontend")
         self.assertNotIn("/srv", {v["target"] for v in caddy["volumes"]})
+
+    def test_live_server_opens_no_port_and_limits_memory(self):
+        """Visitors come only through the front door, and all parts fit in 2 GB."""
+        services = self.render(backend_database_url=VALID_BACKEND_URL, live=True)
+        limits = {"backend": 256, "postgres": 256, "alloy": 256, "caddy": 64}
+        self.assertEqual(set(services), set(limits))
+        for name, megabytes in limits.items():
+            self.assertNotIn("ports", services[name])
+            self.assertEqual(services[name]["mem_limit"], str(megabytes * 1024 * 1024))
+            self.assertEqual("front" in services[name]["networks"], name == "caddy")
+        self.assertNotIn("container_name", services["postgres"])
+
+    def test_live_server_trusts_only_the_addresses_it_gives_out(self):
+        """A changed address in one file must not open or break the visitor check."""
+        services = self.render(backend_database_url=VALID_BACKEND_URL, live=True)
+        command = services["backend"]["command"]
+        self.assertEqual(command[command.index("--forwarded-allow-ips") + 1],
+                         services["caddy"]["networks"]["default"]["ipv4_address"])
+        door = (ROOT / "deploy/front-door/compose.yaml").read_text(encoding="utf-8")
+        web = (ROOT / "deploy/web.Caddyfile").read_text(encoding="utf-8")
+        address = door.split("ipv4_address: ")[1].split()[0]
+        self.assertIn(f"trusted_proxies static {address}/32\n", web)

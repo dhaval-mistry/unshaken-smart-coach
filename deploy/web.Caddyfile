@@ -1,0 +1,21 @@
+# UNShaken's own web server on the live server, behind the front door.
+{
+	admin off
+	log default {
+		exclude http.log.error
+	}
+	servers {
+		# Only the front door may say who the visitor is. Also in front-door/compose.yaml.
+		trusted_proxies static 10.90.1.2/32
+		trusted_proxies_strict
+	}
+}
+
+http://:8080 {
+	# The API's own help pages are for developers, not for the internet.
+	@developers path /docs /openapi.json
+	handle @developers {
+		respond 404
+	}
+	import app.caddy
+}

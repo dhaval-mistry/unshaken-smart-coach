@@ -1,0 +1,31 @@
+# The only program on the server that visitors reach. It gets the HTTPS
+# certificates by itself and sends each web address to its app.
+{
+	admin off
+	# Error records may contain the Google sign-in address with its code.
+	log default {
+		exclude http.log.error
+	}
+	servers {
+		# HTTP/3 needs a UDP port, and we open only TCP ports.
+		protocols h1 h2
+	}
+}
+
+(app) {
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 1MB
+	}
+	# Caddy replaces any visitor address that the visitor sends.
+	reverse_proxy {args[0]}
+}
+
+# An app without an address stays closed. See compose.yaml.
+{$UNSHAKEN_ADDRESS} {
+	import app unshaken:8080
+}
+
+{$WAYHALL_ADDRESS} {
+	import app wayhall:7860
+}

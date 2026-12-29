@@ -13,7 +13,7 @@ otelcol.receiver.otlp "applications" {
 // Bound collector memory before batching; exporters retry independently.
 otelcol.processor.memory_limiter "guard" {
   check_interval = "1s"
-  limit = "350MiB"
+  limit = "200MiB"
   output {
     logs = [otelcol.processor.attributes.redact.input]
     metrics = [otelcol.processor.attributes.redact.input]

@@ -45,6 +45,7 @@ services:
     security_opt: [no-new-privileges:true]
     volumes:
       - ./local/auth/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./local/auth/app.caddy:/etc/caddy/app.caddy:ro
       # Exercise pictures. Without the setting the folder is empty and the app shows letters.
       - ${USC_EXERCISE_PICTURES:-./exercise-pictures}:/exercise/pictures:ro
       - local_auth_caddy_data:/data
