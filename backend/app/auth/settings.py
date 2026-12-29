@@ -21,12 +21,33 @@ class AuthSettings:
     apple_signing_key: str = field(default="", repr=False)
     active_key_version: str = ""
     encryption_keys: dict[str, bytes] = field(default_factory=dict, repr=False)
+    allowed_emails: frozenset[str] | None = field(default=None, repr=False)
 
     def callback(self, provider: str) -> str:
         """Return the single registered callback for the selected provider."""
         if provider not in {"apple", "google"}:
             raise ValueError("Unsupported provider")
         return f"{self.origin}/api/v1/auth/{provider}/callback"
+
+    def allows(self, email: str | None) -> bool:
+        """Check a verified email against the list. Without a list, everyone may sign in."""
+        if self.allowed_emails is None:
+            return True
+        # Some foreign letters turn into English ones when compared, so refuse them.
+        return email is not None and email.isascii() and _plain(email) in self.allowed_emails
+
+
+def _plain(email: str) -> str:
+    """Ignore capital letters and outer spaces when comparing emails."""
+    return email.strip().casefold()
+
+
+def _email_list(values) -> frozenset[str]:
+    """Reject an empty or misspelled list, so a mistake never opens the app."""
+    if (not isinstance(values, list) or not values
+            or not all(isinstance(value, str) and value.isascii() and "@" in value for value in values)):
+        raise ValueError
+    return frozenset(map(_plain, values))
 
 
 def load_auth_settings() -> AuthSettings:
@@ -41,12 +62,16 @@ def load_auth_settings() -> AuthSettings:
             version: base64.b64decode(key, validate=True)
             for version, key in values.get("encryption_keys", {}).items()
         }
+        if "allowed_emails" in values:
+            values["allowed_emails"] = _email_list(values["allowed_emails"])
         settings = AuthSettings(**values)
         origin = urlsplit(settings.origin)
         if (origin.scheme != "https" or not origin.hostname or origin.username
                 or origin.password or origin.path or origin.query or origin.fragment
                 or settings.origin != f"https://{origin.netloc}"
                 or any(char.isspace() for char in settings.origin)
+                # On the internet, any Google account could join without a list.
+                or (origin.hostname != "localhost" and settings.allowed_emails is None)
                 or any(len(key) != 32 for key in settings.encryption_keys.values())
                 or not isinstance(settings.google_client_id, str) or not settings.google_client_id
                 or not isinstance(settings.google_client_secret, str) or not settings.google_client_secret):

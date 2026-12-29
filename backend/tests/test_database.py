@@ -468,6 +468,7 @@ def test_pending_apple_cleanup(engine):
 def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path, exporter_outage):
     """Run signed Google proof through first login, session renewal and logout."""
     import json
+    from dataclasses import replace
     from types import SimpleNamespace
     from urllib.parse import parse_qs, urlsplit
 
@@ -498,6 +499,7 @@ def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path,
     flow = {}
     exchanges = 0
     provider_available = True
+    email = {}
 
     exporter = None
     if exporter_outage:
@@ -539,7 +541,7 @@ def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path,
         now = datetime.now(timezone.utc)
         token = jwt.encode(
             dict(iss=issuer, sub=subject, aud="google-fixture", nonce=flow["nonce"][0],
-                 iat=now, exp=now + timedelta(minutes=1)),
+                 iat=now, exp=now + timedelta(minutes=1), **email),
             issuer_key, algorithm="RS256", headers={"kid": "test-id"},
         )
         return httpx.Response(200, json={"id_token": token})
@@ -622,6 +624,35 @@ def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path,
         })
         assert logout.status_code == 200
         assert browser.get("/api/v1/auth/session").status_code == 401
+
+        # With a list, only an invited and proven email gets in.
+        app.state.authentication.settings = replace(
+            settings, allowed_emails=frozenset({"owner@example.com"}))
+        subject = str(uuid4())  # A person the app has never seen.
+        guest = TestClient(app, base_url=origin, follow_redirects=False, client=("127.0.0.5", 12345))
+        for claims, page in (
+            ({}, "/auth/not-invited"),
+            ({"email": "stranger@example.com", "email_verified": True}, "/auth/not-invited"),
+            ({"email": "owner@example.com", "email_verified": False}, "/auth/not-invited"),
+            ({"email": "Owner@example.com", "email_verified": True}, f"{origin}/auth/complete"),
+        ):
+            email = claims
+            assert sign_in(guest).headers["location"] == page
+            invited = page != "/auth/not-invited"
+            assert ("__Host-unshaken_onboarding" in guest.cookies) == invited
+            assert "__Host-unshaken_session" not in guest.cookies
+        with engine.connect() as connection:
+            assert connection.execute(sa.select(sa.func.count()).select_from(s.user_identities).where(
+                s.user_identities.c.subject == subject)).scalar_one() == 0
+
+        # Someone taken off the list can't sign in again.
+        invite = guest.get("/api/v1/auth/onboarding").json()["csrf_token"]
+        assert guest.post("/api/v1/auth/onboarding", json=data, headers={
+            "Origin": origin, "X-CSRF-Token": invite}).status_code == 200
+        email = {"email": "removed@example.com", "email_verified": True}
+        returning = TestClient(app, base_url=origin, follow_redirects=False, client=("127.0.0.5", 12345))
+        assert sign_in(returning).headers["location"] == "/auth/not-invited"
+        assert "__Host-unshaken_session" not in returning.cookies
         if exporter is not None:
             assert {
                 "HTTP GET /api/v1/auth/google/callback",

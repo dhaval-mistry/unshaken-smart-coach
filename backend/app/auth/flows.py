@@ -32,6 +32,10 @@ class AuthenticationFailed(ValueError):
     """The supplied proof or transaction did not authorize authentication."""
 
 
+class NotInvited(ValueError):
+    """The person proved who they are, but is not on the allowed list."""
+
+
 class AuthenticationBusy(RuntimeError):
     """The system cannot accept another pending authentication flow."""
 

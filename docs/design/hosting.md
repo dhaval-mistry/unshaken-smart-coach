@@ -1,0 +1,111 @@
+# Hosting: one server for UNShaken and WayHall
+
+Approved by the owner on 2026-12-29. Nothing has been created on the server yet.
+
+```mermaid
+flowchart TB
+    V["Phone or web"] -->|HTTPS| F
+    subgraph S["One Lightsail server in Oregon: 2 GB, Docker"]
+        F["Front door: Caddy"] -->|WayHall address| W["WayHall"]
+        F -->|unshaken.mahantai.com| U["UNShaken web"]
+        U --> A["UNShaken API"]
+        A --> D[("PostgreSQL")]
+        L["Alloy: collects logs, metrics, traces"]
+    end
+    W -->|limited AWS key| B["Bedrock and web search"]
+    L ==> G["Grafana Cloud"]
+    D -->|every night| K[("Backup storage")]
+```
+
+## Cost
+
+| Item | A month |
+|---|---|
+| Server: 2 GB memory, 60 GB disk, 3 TB traffic, fixed address | $12 |
+| Backup storage: 5 GB | $1 |
+| HTTPS, Grafana Cloud free plan, building the apps on GitHub | $0 |
+| **Both apps** | **$13, plus Bedrock use** |
+
+WayHall costs about $21 a month today. While both servers run during the move, you pay for both.
+
+## Memory (2,048 MB)
+
+| Part | Expected at its busiest | Hard limit |
+|---|---|---|
+| Linux and Docker | 300 (estimate) | none |
+| WayHall | 600 (measured in a Stock Lens run) | 800 |
+| UNShaken API | 100 (76 measured when quiet) | 256 |
+| PostgreSQL | 120 (52 measured when quiet) | 256 |
+| Alloy, with the new server and database data | 200 (59 measured today) | 256 |
+| Front door and UNShaken web | 40 (14 measured for one) | 128 |
+| **Total** | **about 1,360, so about 690 free** | **1,996 with Linux, so it still fits** |
+
+- A 2 GB swap file is the reserve. One app that reaches its limit restarts without stopping the other.
+- **Move to 4 GB ($24)** if memory stays above 85% for 10 minutes, or an app is stopped for using too much.
+- The processor is shared: 20% all the time, more in short bursts. So GitHub builds the apps, not the server.
+
+## Safety
+
+| Risk | What we do |
+|---|---|
+| WayHall is public and has no login | It gets its own network. It can't reach UNShaken, the database or the backups |
+| **Any Google account could join UNShaken.** Google's test-user list does not block apps that only ask for name and email | **New: a list of allowed emails in our API.** Only you at first |
+| The stored AWS key leaks | It can only do what WayHall's server role does today: its Bedrock models, the Digital Twin chat and web search. Replaced every 90 days |
+| Open ports | Only 80 and 443 are open to everyone. Port 22 is open only to the Lightsail console, which you use to reach the server. The database is never open |
+| Fake visitor addresses get around the sign-in limit | The API trusts only our front door. Tested as part of issue 51 |
+
+## What you see in Grafana
+
+| Part | Logs | Metrics | Traces |
+|---|---|---|---|
+| UNShaken web and API | Today | Today | Today |
+| WayHall | New | New | New: page, AI and search steps |
+| Database | New: errors, slow queries | New: size, connections | Shown as steps in API traces |
+| Server and containers | New | New: processor, memory, disk | A server has none |
+
+- Logs never hold names, emails, workout values, or WayHall questions and answers.
+- You get an email when a site is down, memory or disk is nearly full, or a backup is missing.
+
+## Backups
+
+Every night, a copy of the database goes to private storage outside the server. We keep 14 days, and deleted copies can be brought back. We test a full restore **before** you go live, then every 3 months. If the server is lost, you lose one day at most, as long as the last backup worked. That is why a missing backup sends you an email.
+
+## Steps
+
+```mermaid
+flowchart TD
+    A["1. Code and tests on your computer"] --> B{"Your yes"}
+    B --> C["2. Create the server and backups"]
+    C --> D["3. Test WayHall on a temporary address, with a password"]
+    D --> E{"Your yes"}
+    E --> F["4. You switch the WayHall record"]
+    F --> G["5. UNShaken live, only for you"]
+    G --> H["6. WayHall fine for 7 days"]
+    H --> I{"Your yes"}
+    I --> J["7. Delete the old servers"]
+```
+
+- **Going back:** put the old WayHall record back. The old server keeps running until step 7.
+- **At the switch**, WayHall may show an error for a few minutes while it gets its HTTPS certificate.
+- **Before step 7**, we copy the saved Stock Lens reports, because deleting the old server deletes them. We also check if the old QueryQuest site still runs.
+
+**Later, as separate work:** the UNShaken door in the WayHall hall. Before friends join UNShaken: a license, a privacy note and a way to delete an account.
+
+## What must change in the code
+
+| UNShaken | WayHall |
+|---|---|
+| Settings for the live address | Work in its own Docker network |
+| Allowed emails | Use the AWS key from a private file |
+| Front door, backups, alerts | Send logs, metrics and traces |
+| Database and server data in Alloy | Drop the CloudFront check |
+
+## What we need from you
+
+| When | You do |
+|---|---|
+| Step 2 | Sign in to AWS. Create the limited key and enter all passwords and keys on the server |
+| Step 3 | Add a GoDaddy record for the temporary address |
+| Step 4 | Change the WayHall record in GoDaddy |
+| Step 5 | Add the `unshaken` record. Create a Google sign-in client with `https://unshaken.mahantai.com/api/v1/auth/google/callback` |
+| Step 7 | Say yes to each deletion |

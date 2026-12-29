@@ -92,7 +92,7 @@ SETTINGS = Settings(
         "active_workout_exists", "authentication_failed", "authentication_required",
         "authentication_unavailable", "confirmation_required", "conflict", "database_unavailable",
         "forbidden", "http_error", "incomplete_template", "invalid_request", "method_not_allowed",
-        "no_completed_sets", "not_found", "provider_retention_not_permitted", "provider_unavailable",
+        "no_completed_sets", "not_found", "not_invited", "provider_retention_not_permitted", "provider_unavailable",
         "rate_limited", "reference_data_unavailable", "set_already_completed", "unfinished_sets",
         "version_conflict", "workout_already_finished", "workout_conflict",
     }),

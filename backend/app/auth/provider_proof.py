@@ -2,7 +2,7 @@
 
 import hmac
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 
 import jwt
@@ -27,6 +27,8 @@ class VerifiedIdentity:
     provider: str
     issuer: str
     subject: str
+    # Only compared with the allowed list. Never saved or logged.
+    email: str | None = field(default=None, repr=False)
 
 
 def _provider_key(token: str, jwks: Mapping):
@@ -75,7 +77,9 @@ def verify_identity_token(
             raise InvalidProviderProof("Invalid identity proof")
     except (InvalidTokenError, jwt.PyJWTError, TypeError, KeyError, AttributeError):
         raise InvalidProviderProof("Invalid identity proof") from None
-    return VerifiedIdentity(provider, issuers[0], subject)
+    email = claims.get("email")
+    verified = claims.get("email_verified") is True and isinstance(email, str)
+    return VerifiedIdentity(provider, issuers[0], subject, email if verified else None)
 
 def verify_apple_notification(token: str, client_id: str, jwks: Mapping) -> tuple[str, str]:
     """Validate a server notification against the expected Apple app."""
