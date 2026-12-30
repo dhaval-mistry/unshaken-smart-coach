@@ -5,6 +5,8 @@ import os
 import re
 import subprocess
 import tempfile
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -59,6 +61,7 @@ class Setup:
         self.name = f"usc-door-test-{uuid4().hex[:8]}"
         self.visitors, self.other = f"{self.name}-visitors", f"{self.name}-wayhall"
         self.api_image, self.web_image = f"unshaken-backend:{self.name}", f"unshaken-web:{self.name}"
+        self.backup_image, self.storage = f"unshaken-backup:{self.name}", f"{self.name}-storage"
         self.database = "door_test"
         settings, pictures = scratch / "settings.json", scratch / "pictures"
         pictures.mkdir()
@@ -73,14 +76,19 @@ class Setup:
             f"      visitors: {{ ipv4_address: {DOOR}, aliases: [{ADDRESS}, {OTHER}] }}\n"
             f"networks:\n  visitors: {{ name: {self.visitors}, external: true }}\n")
         (scratch / "app.yaml").write_text(
-            f"services:\n  backend:\n    image: {self.api_image}\n  caddy:\n    image: {self.web_image}\n")
+            f"services:\n  backend:\n    image: {self.api_image}\n  caddy:\n    image: {self.web_image}\n"
+            f"  backup:\n    image: {self.backup_image}\n    build: {json.dumps((ROOT / 'deploy/backup').as_posix())}\n"
+            f"    environment:\n      BACKUP_CHECK_SECONDS: 2\n"
+            f"      RCLONE_CONFIG_STORE_ENDPOINT: http://{self.storage}:8080\n"
+            "      RCLONE_CONFIG_STORE_PROVIDER: Rclone\n")
         self.scratch = scratch
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(
-            ("BACKEND_", "POSTGRES_", "USC_", "COMPOSE_", "GRAFANA_", "UNSHAKEN_", "WAYHALL_"))}
+            ("BACKEND_", "POSTGRES_", "USC_", "COMPOSE_", "GRAFANA_", "BACKUP_", "UNSHAKEN_", "WAYHALL_"))}
         self.env.update(
             UNSHAKEN_ADDRESS=ADDRESS, WAYHALL_ADDRESS=OTHER,
             USC_LOCAL_AUTH_FILE=str(settings), USC_EXERCISE_PICTURES=str(pictures),
-            UNSHAKEN_VERSION="not-used-in-this-test", POSTGRES_USER="fixture", POSTGRES_PASSWORD="synthetic",
+            UNSHAKEN_VERSION="not-used-in-this-test",
+            BACKUP_BUCKET="copies", BACKUP_KEY_ID="fixture", BACKUP_KEY_SECRET="synthetic-key", POSTGRES_USER="fixture", POSTGRES_PASSWORD="synthetic",
             POSTGRES_DB=self.database,
             # Nothing listens there, so nothing leaves this computer.
             GRAFANA_CLOUD_OTLP_ENDPOINT="http://127.0.0.1:9", GRAFANA_CLOUD_INSTANCE_ID="1", GRAFANA_CLOUD_TOKEN="synthetic",
@@ -103,9 +111,9 @@ class Setup:
             self.scratch / "app.yaml"], "--profile", "observability", *args, **kwargs)
 
     def build(self):
-        """Build both images from this folder, as GitHub does for the server."""
+        """Build the images from this folder, as GitHub does for the server."""
         self._compose(self.name, [ROOT / "compose.yaml", ROOT / "compose.auth.yaml", self.scratch / "app.yaml"],
-                      "build", "-q", "backend", "caddy")
+                      "build", "-q", "backend", "caddy", "backup")
 
     def start(self):
         """Start everything, with an empty temporary database."""
@@ -139,10 +147,10 @@ class Setup:
     def remove(self):
         """Remove everything this run made, and report anything that stays."""
         steps = [
-            lambda: docker("rm", "-f", self.other, check=False),
+            lambda: docker("rm", "-f", "-v", self.other, self.storage, check=False),
             lambda: self.app("down", "--volumes"), lambda: self.door("down", "--volumes"),
             lambda: docker("network", "rm", self.visitors, check=False),
-            lambda: docker("image", "rm", self.api_image, self.web_image, check=False),
+            lambda: docker("image", "rm", self.api_image, self.web_image, self.backup_image, check=False),
         ]
         for step in steps:
             try:
@@ -154,7 +162,8 @@ class Setup:
         labels = [f"label=com.docker.compose.project={name}" for name in (self.name, f"{self.name}-door")]
         left = "".join(docker(*kind, "--filter", mark).stdout
                        for kind in kinds for mark in (f"name={self.name}", *labels))
-        left += docker("image", "ls", "-q", self.api_image).stdout + docker("image", "ls", "-q", self.web_image).stdout
+        left += "".join(docker("image", "ls", "-q", image).stdout
+                        for image in (self.api_image, self.web_image, self.backup_image))
         expect(not left, f"Something was not removed. Look for names with {self.name}")
 
 
@@ -193,7 +202,7 @@ def check_sign_in_limit(setup):
 def check_separation(setup):
     """The second app can't reach any part of UNShaken, and no port is open."""
     names = setup.app("ps", "--format", "{{.Name}}").stdout.split()
-    expect(len(names) == 4, "Not all parts of UNShaken are running")
+    expect(len(names) == 5, "Not all parts of UNShaken are running")
     parts = {}
     for found in json.loads(docker("inspect", *names, f"{setup.name}-door-caddy-1").stdout):
         host = found["HostConfig"]
@@ -239,6 +248,66 @@ def retry_true(check):
         return False
 
 
+def check_backup(setup):
+    """Back up a missed night but never an empty app, keep 14 days, restore a copy, and report its age."""
+    def backup(*args, **kwargs):
+        return setup.app("exec", "-T", "backup", "backup", *args, **kwargs)
+
+    def copies():
+        return backup("list").stdout.split()
+
+    def logs():
+        return setup.app("logs", "--no-color", "backup").stdout
+
+    expect(retry_true(lambda: "backup storage does not answer" in logs()), "Missing storage went unnoticed")
+    old, kept, future = (f"unshaken-{(datetime.now(timezone.utc) - timedelta(days=days)):%Y%m%dT%H%M%SZ}.dump"
+                 for days in (15, 13, -100))
+    docker("run", "-d", "--name", setup.storage, "--network", f"{setup.name}_default", "--entrypoint", "sh",
+           setup.backup_image, "-c", f"mkdir -p /tmp/s/copies/database && cd /tmp/s/copies/database && touch {old} {kept} {future}"
+           " && exec rclone serve s3 /tmp/s --addr :8080 --auth-key fixture,synthetic-key")
+    expect(retry_true(lambda: "the database has no users" in logs()), "An empty app went unnoticed")
+    expect(copies() == [old, kept, future], "An empty app was backed up, or a good copy was removed")
+    # A copy left by a sudden stop goes away at the next start.
+    setup.app("exec", "-T", "backup", "touch", "/tmp/tmp.left")
+    setup.app("restart", "backup")
+    setup.sql("INSERT INTO users (display_name, preferred_weight_unit, status) VALUES ('Fixture', 'kg', 'active');")
+    expect(retry_true(lambda: "old backup removed" in logs()), "The missed night was not made up")
+    found = copies()
+    expect(len(found) == 3 and found[0] == kept and found[2] == future, "The wrong backups were kept")
+    # A few more rounds must not make more copies.
+    time.sleep(5)
+    expect(copies() == found, "More than one backup was made for one night")
+
+    def contents(database, part):
+        """Every table rule, or every row, in a fixed order."""
+        text = setup.app("exec", "-T", "postgres", "pg_dump", "-U", "fixture", "--no-owner", "--no-acl",
+                         "--restrict-key=same", part, database).stdout
+        # PostgreSQL moves these type marks when it restores a rule. The rule stays the same.
+        return sorted(re.sub(r"::(character varying|text)(\[\])?|[()]", "", text).splitlines())
+
+    parts = ("--schema-only", "--data-only")
+    before = [contents(setup.database, part) for part in parts]
+    setup.sql("DELETE FROM auth_source_windows;")
+    target = re.search(r"new database (restored_\w+)", backup("restore", found[1]).stdout)
+    expect(target, "The restore did not name its database")
+    expect([contents(target[1], part) for part in parts] == before, "The restored database is different")
+    expect(setup.sql("SELECT count(*) FROM auth_source_windows;") == "0", "The restore changed the database in use")
+    expect(backup("restore", "../other", check=False).returncode == 1, "A wrong backup name was accepted")
+
+    def reported():
+        """Read Alloy's own count of the numbers it accepted."""
+        page = setup.app("exec", "-T", "backup", "wget", "-qO-", "http://alloy:12345/metrics").stdout
+        return re.search(r"accepted_metric_points\S*applications\S* [1-9]", page) is not None
+    expect(retry_true(reported), "Alloy did not receive the backup's age")
+
+    # A database that stops must not leave a broken copy or remove a good one.
+    setup.app("stop", "postgres")
+    expect(backup("now", check=False).returncode == 1, "A failed backup looked fine")
+    expect(copies() == found, "A failed backup changed the copies")
+    expect("" == setup.app("exec", "-T", "backup", "sh", "-c", "ls /tmp").stdout.strip(), "A copy stayed on the server")
+    setup.app("up", "-d", "--wait", "postgres")
+
+
 def check_restart(setup):
     """Everything answers again after all parts restart."""
     names = [f"{setup.name}-door-caddy-1", *setup.app("ps", "--format", "{{.Name}}").stdout.split()]
@@ -261,7 +330,7 @@ def main():
         setup = Setup(Path(scratch))
         try:
             setup.start()
-            for check in (check_pages, check_sign_in_limit, check_separation, check_restart):
+            for check in (check_pages, check_sign_in_limit, check_separation, check_backup, check_restart):
                 check(setup)
                 print(f"PASS: {check.__doc__}")
         except (OSError, RuntimeError, subprocess.SubprocessError, json.JSONDecodeError) as error:

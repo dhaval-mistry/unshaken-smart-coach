@@ -517,4 +517,6 @@
   settings moved to `local/auth/app.caddy`. #51 stays open until the real server is checked in #123.
 - #120: GitHub runs all tests on each pull request. After a merge to main it builds two images, marked with the commit
   (`.github/workflows/build.yml`). The server will download them.
-- Next: #121 and #122. The AI coach waits for the owner.
+- #121: A small `backup` part on the live server copies the database to private storage every night, keeps 14 days and restores with one
+  command (`deploy/backup/`). Tested with pretend storage. The real storage comes in #123, and the missing-backup email in #122.
+- Next: #122. The AI coach waits for the owner.

@@ -22,6 +22,7 @@ flowchart LR
 | [front-door/Caddyfile](front-door/Caddyfile) | Sends each web address to its app, and gets the HTTPS certificates |
 | [compose.live.yaml](compose.live.yaml) | Changes UNShaken for the server: no open ports, less memory, small logs |
 | [web.Caddyfile](web.Caddyfile) | UNShaken's own web server, behind the front door |
+| [backup/](backup/backup.sh) | Copies the database to private storage every night, and brings a copy back |
 
 ## Good to know
 
@@ -37,10 +38,47 @@ flowchart LR
 | File | Holds |
 |---|---|
 | `deploy/front-door/.env` | The two web addresses: `UNSHAKEN_ADDRESS` and `WAYHALL_ADDRESS` |
-| `.env` in the main folder | UNShaken's own settings and passwords, and `UNSHAKEN_VERSION`: the commit to run |
+| `.env` in the main folder | UNShaken's own settings and passwords, `UNSHAKEN_VERSION`: the commit to run, and the storage values: `BACKUP_BUCKET`, `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET`, and `BACKUP_REGION` if it isn't `us-west-2` |
 | The Google settings file | Google values and allowed emails. User `10001` must own it, or sign-in stays off |
 
 After a change to a Caddyfile, use `docker compose up -d --force-recreate caddy`. A plain `up -d` keeps the old rules.
+
+## Backups
+
+```mermaid
+flowchart LR
+    D[(Database)] -->|every night, 09:00 UTC| S[Private storage, 14 days]
+    S -->|backup restore| N[(New database)]
+    S -->|age of the newest copy| G[Grafana]
+```
+
+| I want to | Command on the server |
+|---|---|
+| See the copies | `docker compose exec backup backup list` |
+| Make a copy now | `docker compose exec backup backup now` |
+| Bring back the newest copy | `docker compose exec backup backup restore` |
+| Bring back another copy | `docker compose exec backup backup restore NAME` |
+
+- **Restore never changes the database in use.** It makes a new one and tells you its name.
+- **On a new server,** run `backup list` first and restore by NAME. Do it before anyone signs in.
+- A database without users is never copied, so an empty one can't replace the good copies.
+- A missed night is made up within 15 minutes after the server is back.
+- Old copies go only after a new one is saved.
+- **Never attach the storage to the server in Lightsail.** Then WayHall could open it too. Only the backup part gets the key.
+- Turn on versioning for the storage. In story 123 we test that a deleted copy can really be brought back.
+
+**Use the restored database** (here `restored_X`):
+
+1. Give the app its rights: `docker compose exec -T postgres psql -U ADMIN -d restored_X < scripts/app-login.sql`
+2. Only on a new server: set the app login's password, as the top of that file says.
+3. Put `restored_X` in `.env`, in `POSTGRES_DB` and `BACKEND_CONTAINER_DATABASE_URL`.
+4. Run `docker compose up -d`.
+
+**Missing backup:** Grafana gets the newest copy's age in seconds. Trouble is no number, or more than 26 hours (story 122):
+
+```promql
+min(last_over_time(unshaken_backup_age_seconds[1h])) > 93600
+```
 
 ## Test it on your computer
 
@@ -48,5 +86,5 @@ After a change to a Caddyfile, use `docker compose up -d --force-recreate caddy`
 uv run --no-project python scripts/verify_front_door.py
 ```
 
-It takes about a minute. It starts a separate copy with made-up data, checks who can reach what, and removes it.
-It can't test real HTTPS certificates. That happens on the server.
+It takes about two minutes. It starts a separate copy with made-up data and pretend storage, checks who can reach what, makes and restores a backup, and removes it all.
+It can't test real HTTPS certificates or the real storage. That happens on the server.

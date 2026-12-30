@@ -39,6 +39,7 @@ class ComposeConfigurationTests(unittest.TestCase):
             if live:
                 environment["USC_EXERCISE_PICTURES"] = directory
                 environment["UNSHAKEN_VERSION"] = "test-version"
+                environment.update(BACKUP_BUCKET="test", BACKUP_KEY_ID="test-key", BACKUP_KEY_SECRET="test-secret")
             if auth or live:
                 files += ["-f", str(ROOT / "compose.auth.yaml")]
                 environment["USC_LOCAL_AUTH_FILE"] = str(Path(directory) / "private.json")
@@ -283,15 +284,15 @@ class ComposeConfigurationTests(unittest.TestCase):
     def test_live_server_opens_no_port_and_limits_memory(self):
         """Visitors come only through the front door, and all parts fit in 2 GB."""
         services = self.render(backend_database_url=VALID_BACKEND_URL, live=True)
-        limits = {"backend": 256, "postgres": 256, "alloy": 256, "caddy": 64}
+        limits = {"backend": 256, "postgres": 256, "alloy": 256, "caddy": 64, "backup": 64}
         self.assertEqual(set(services), set(limits))
         for name, megabytes in limits.items():
             self.assertNotIn("ports", services[name])
             self.assertEqual(services[name]["mem_limit"], str(megabytes * 1024 * 1024))
             self.assertEqual("front" in services[name]["networks"], name == "caddy")
         self.assertNotIn("container_name", services["postgres"])
-        # The server downloads both images of one commit and builds nothing.
-        for name, image in (("backend", "unshaken-api"), ("caddy", "unshaken-web")):
+        # The server downloads the images of one commit and builds nothing.
+        for name, image in (("backend", "unshaken-api"), ("caddy", "unshaken-web"), ("backup", "unshaken-backup")):
             self.assertEqual(services[name]["image"], f"ghcr.io/dhaval-mistry/{image}:test-version")
             self.assertNotIn("build", services[name])
 
@@ -305,6 +306,14 @@ class ComposeConfigurationTests(unittest.TestCase):
         web = (ROOT / "deploy/web.Caddyfile").read_text(encoding="utf-8")
         address = door.split("ipv4_address: ")[1].split()[0]
         self.assertIn(f"trusted_proxies static {address}/32\n", web)
+
+    def test_only_the_backup_part_gets_the_storage_key(self):
+        """A break-in elsewhere must not reach the backups. At home there is no backup part."""
+        services = self.render(backend_database_url=VALID_BACKEND_URL, live=True)
+        holders = [name for name, service in services.items() if "test-secret" in json.dumps(service)]
+        self.assertEqual(holders, ["backup"])
+        self.assertNotIn("ports", services["backup"])
+        self.assertNotIn("backup", self.render(backend_database_url=VALID_BACKEND_URL, auth=True))
 
     def test_every_part_comes_back_after_docker_restarts(self):
         """Without this, the API runs but the app does not open."""
