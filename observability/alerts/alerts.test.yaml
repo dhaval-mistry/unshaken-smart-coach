@@ -1,0 +1,51 @@
+# Made-up numbers that prove each alert fires when it should. Run by tests/test_alerts.py.
+rule_files: [alerts.yaml]
+evaluation_interval: 1m
+tests:
+  - name: All is well
+    interval: 1m
+    input_series: &well
+      - { series: 'probe_success{job="UNShaken", probe="Oregon"}', values: "1x240" }
+      - { series: 'node_load1{job="unshaken-server"}', values: "0.1x240" }
+      - { series: 'node_memory_MemTotal_bytes{job="unshaken-server"}', values: "2000x240" }
+      - { series: 'node_memory_MemAvailable_bytes{job="unshaken-server"}', values: "700x240" }
+      - { series: 'node_filesystem_size_bytes{job="unshaken-server"}', values: "60x240" }
+      - { series: 'node_filesystem_avail_bytes{job="unshaken-server"}', values: "40x240" }
+      - { series: 'unshaken_database_size_bytes{job="unshaken-backup"}', values: "9000x240" }
+      # Reported only every 15 minutes, up to 24 hours and 15 minutes old.
+      - { series: 'unshaken_backup_age_seconds{job="unshaken-backup"}', values: "87300 _x14 87300 _x14 87300 _x14 87300 _x14 87300 _x14 87300 _x14 87300 _x14" }
+    promql_expr_test:
+      - { expr: "ALERTS", eval_time: 100m, exp_samples: [] }
+  - name: Everything is wrong
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="UNShaken", probe="Oregon"}', values: "0x60" }
+      - { series: 'node_memory_MemTotal_bytes{job="unshaken-server"}', values: "2000x60" }
+      - { series: 'node_memory_MemAvailable_bytes{job="unshaken-server"}', values: "200x60" }
+      - { series: 'node_filesystem_size_bytes{job="unshaken-server"}', values: "60x60" }
+      - { series: 'node_filesystem_avail_bytes{job="unshaken-server"}', values: "6x60" }
+      - { series: 'unshaken_backup_age_seconds{job="unshaken-backup"}', values: "94000x60" }
+    promql_expr_test: &all
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 30m
+        exp_samples:
+          - { labels: '{alertname="Site is down"}', value: 1 }
+          - { labels: '{alertname="Server is silent"}', value: 1 }
+          - { labels: '{alertname="Memory is nearly full"}', value: 1 }
+          - { labels: '{alertname="Disk is nearly full"}', value: 1 }
+          - { labels: '{alertname="Database is silent"}', value: 1 }
+          - { labels: '{alertname="Backup is missing"}', value: 1 }
+  - name: One failed look at the site is not an alert
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="UNShaken", probe="Oregon"}', values: "1 1 1 1 1 0 0 0 0 1 1 1" }
+    promql_expr_test:
+      - { expr: 'ALERTS{alertname="Site is down"}', eval_time: 8m, exp_samples: [] }
+  - name: Nobody can see the backups
+    interval: 1m
+    input_series:
+      - { series: 'node_load1{job="unshaken-server"}', values: "0.1x240" }
+    promql_expr_test:
+      - expr: count(ALERTS{alertname="Backup is missing", alertstate="firing"})
+        eval_time: 90m
+        exp_samples: [{ value: 1 }]

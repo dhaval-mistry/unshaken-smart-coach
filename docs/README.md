@@ -17,6 +17,6 @@ flowchart LR
 | Understand templates and workouts | [One-page picture](design/workout-and-templates.md) |
 | See where the app will run on the internet | [Hosting](design/hosting.md), and the [server files](../deploy/README.md) |
 | Know where the exercises come from | [Exercise library](design/exercise-library.md) |
-| See logs, metrics and traces | [Grafana Cloud](setup/grafana-cloud.md) and its [dashboards](setup/grafana-dashboards.md) |
+| See logs, metrics and traces | [Grafana Cloud](setup/grafana-cloud.md) its [dashboards](setup/grafana-dashboards.md) and [email alerts](setup/grafana-alerts.md) |
 
 Keep each rule in one place, and link to it. When you change a rule, change its page and diagram in the same pull request.

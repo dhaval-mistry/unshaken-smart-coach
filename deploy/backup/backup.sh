@@ -58,33 +58,52 @@ remove_old() {
   done
 }
 
-# Tells Grafana how old the newest copy is. No number at all also means trouble.
-report_age() {
+# Sends one number to Grafana: report NAME UNIT NUMBER.
+report() {
   wget -q -T 5 -O /dev/null --header 'Content-Type: application/json' --post-data \
-    '{"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"unshaken-backup"}}]},"scopeMetrics":[{"metrics":[{"name":"unshaken.backup.age","unit":"s","gauge":{"dataPoints":[{"timeUnixNano":"'"$(date +%s)"'000000000","asInt":"'"$1"'"}]}}]}]}]}' \
-    http://alloy:4318/v1/metrics || say "could not tell Grafana the backup's age"
+    '{"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"unshaken-backup"}}]},"scopeMetrics":[{"metrics":[{"name":"'"$1"'","unit":"'"$2"'","gauge":{"dataPoints":[{"timeUnixNano":"'"$(date +%s)"'000000000","asInt":"'"$3"'"}]}}]}]}]}' \
+    http://alloy:4318/v1/metrics || say "could not send $1 to Grafana"
 }
 
-# Looks every 15 minutes, so a night missed by a restart or an error is made up soon after.
+# No number at all also means trouble.
+report_database() {
+  if numbers=$(psql -At -F ' ' -c "SELECT pg_database_size(current_database()), count(*) - 1
+      FROM pg_stat_activity WHERE datname = current_database()"); then
+    report unshaken.database.size By "${numbers% *}"
+    report unshaken.database.connections '' "${numbers#* }"
+  else
+    say "the database does not answer"
+  fi
+}
+
+check_backup() {
+  if ! all=$(copies); then
+    say "backup storage does not answer"
+    return
+  fi
+  now=$(date +%s)
+  last_night=$((now - (now - NIGHT) % DAY))
+  newest=$(newest_of "$all")
+  if [ -z "$newest" ] || [ "$(made_at "$newest")" -lt "$last_night" ]; then
+    if make_copy; then
+      newest=$name
+      remove_old || say "could not remove old backups"
+    fi
+  fi
+  if [ -n "$newest" ]; then report unshaken.backup.age s $(($(date +%s) - $(made_at "$newest"))); fi
+}
+
+# Reports the database every minute, and looks at the backups every 15 minutes.
+# So a night missed by a restart or an error is made up soon after.
 nightly() {
   rm -f /tmp/tmp.*   # left by a sudden stop
+  round=0
   while true; do
-    if all=$(copies); then
-      now=$(date +%s)
-      last_night=$((now - (now - NIGHT) % DAY))
-      newest=$(newest_of "$all")
-      if [ -z "$newest" ] || [ "$(made_at "$newest")" -lt "$last_night" ]; then
-        if make_copy; then
-          newest=$name
-          remove_old || say "could not remove old backups"
-        fi
-      fi
-      if [ -n "$newest" ]; then report_age $(($(date +%s) - $(made_at "$newest"))); fi
-    else
-      say "backup storage does not answer"
-    fi
+    report_database
+    if [ $((round % ${BACKUP_EVERY:-15})) = 0 ]; then check_backup; fi
+    round=$((round + 1))
     # In the background, so the part stops at once when asked.
-    sleep "${BACKUP_CHECK_SECONDS:-900}" &
+    sleep "${ROUND_SECONDS:-60}" &
     wait $!
   done
 }

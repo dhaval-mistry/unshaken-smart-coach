@@ -1,0 +1,140 @@
+// Only on the live server: numbers and logs of the server and the database.
+// Alloy never gets control of Docker, and never sees database text or values.
+
+// The server: processor, memory, disk and load.
+prometheus.exporter.unix "server" {
+  set_collectors = ["cpu", "meminfo", "filesystem", "loadavg"]
+}
+// Each part, such as usc-api. The names come from cgroup_parent in the Compose files.
+prometheus.exporter.cadvisor "parts" {
+  docker_only                = false
+  store_container_labels     = false
+  raw_cgroup_prefix_allowlist = ["/usc"]
+  enabled_metrics            = ["cpu", "memory"]
+}
+prometheus.scrape "server" {
+  targets         = array.concat(prometheus.exporter.unix.server.targets, prometheus.exporter.cadvisor.parts.targets)
+  job_name        = "unshaken-server"
+  scrape_interval = "60s"
+  forward_to      = [prometheus.relabel.server.receiver]
+}
+prometheus.relabel "server" {
+  // Keep only what the dashboard and the alerts use.
+  rule {
+    source_labels = ["__name__"]
+    regex         = "node_(cpu_seconds_total|load1|memory_(MemTotal|MemAvailable|SwapTotal|SwapFree)_bytes|filesystem_(size|avail)_bytes)|container_(cpu_usage_seconds_total|memory_working_set_bytes)"
+    action        = "keep"
+  }
+  // Alloy's own folder is on the server's disk, so it shows how full that disk is.
+  rule {
+    source_labels = ["__name__", "mountpoint"]
+    regex         = "node_filesystem_.*;(/etc/.*|/run.*|/sys.*|/tmp.*|/dev.*)"
+    action        = "drop"
+  }
+  // Keep one line for each part, and give it a short name.
+  rule {
+    source_labels = ["__name__", "id"]
+    regex         = "container_.*;(|.*/usc-[a-z]+[.]slice/.+|/|/usc[.]slice)"
+    action        = "drop"
+  }
+  rule {
+    source_labels = ["id"]
+    regex         = ".*/usc-([a-z]+)[.]slice"
+    target_label  = "part"
+  }
+  rule {
+    regex  = "id|name|image|device|fstype"
+    action = "labeldrop"
+  }
+  rule {
+    target_label = "job"
+    replacement  = "unshaken-server"
+  }
+  rule {
+    target_label = "instance"
+    replacement  = "server"
+  }
+  forward_to = [otelcol.receiver.prometheus.server.receiver]
+}
+otelcol.receiver.prometheus "server" {
+  output { metrics = [otelcol.processor.memory_limiter.guard.input] }
+}
+
+// Database log. PostgreSQL writes it to a small folder in memory.
+local.file_match "database" {
+  path_targets = [{"__path__" = "/var/log/database/*.json"}]
+  sync_period  = "5s"
+}
+loki.source.file "database" {
+  targets    = local.file_match.database.targets
+  forward_to = [loki.process.database.receiver]
+}
+loki.process "database" {
+  stage.json {
+    expressions = {severity = "error_severity", code = "state_code", from = "backend_type", text = "message"}
+  }
+  // Take only the time, the kind of query and the first table. The rest of the query stays here.
+  stage.regex {
+    source     = "text"
+    expression = "(?is)^duration: (?P<ms>[0-9]+)[0-9.]* ms +[a-z]+[^:]*: +(?P<verb>SELECT|INSERT|UPDATE|DELETE|WITH)\\b"
+  }
+  stage.regex {
+    source     = "text"
+    expression = "(?is)^duration: .*?\\b(?:FROM|INTO|UPDATE) +\"?(?:public[.])?(?P<table>[a-z_]+)"
+  }
+  // The database's own messages are safe. Messages about a query can hold values, so only their code passes.
+  stage.template {
+    source   = "line"
+    template = "{{ if .ms }}slow query: {{ .ms }} ms {{ .verb }} {{ .table }}{{ else if or (eq .from \"postmaster\") (eq .from \"startup\") (eq .from \"checkpointer\") }}{{ .severity }}: {{ .text }}{{ else }}{{ .severity }}: code {{ .code }}{{ end }}"
+  }
+  stage.output { source = "line" }
+  // Files and folders of the server are not useful in Grafana.
+  stage.label_drop { values = ["filename"] }
+  stage.static_labels { values = {source = "database"} }
+  forward_to = [otelcol.receiver.loki.database.receiver]
+}
+otelcol.receiver.loki "database" {
+  output { logs = [otelcol.processor.transform.database.input] }
+}
+otelcol.processor.transform "database" {
+  error_mode = "propagate"
+  log_statements {
+    context    = "resource"
+    statements = [`set(attributes["service.name"], "unshaken-database")`]
+  }
+  output { logs = [otelcol.processor.memory_limiter.guard.input] }
+}
+
+// Server log: only errors, such as a part stopped for using too much memory.
+// Sign-in tries on the server hold names and addresses, so they stay out.
+loki.relabel "server" {
+  rule {
+    source_labels = ["__journal_priority_keyword"]
+    regex         = "emerg|alert|crit|err|error"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__journal__transport", "__journal__systemd_unit"]
+    regex         = "kernel;.*|.*;(docker|containerd|systemd-.*)[.]service|.*;init[.]scope"
+    action        = "keep"
+  }
+  forward_to = []
+}
+loki.source.journal "server" {
+  path          = "/var/log/journal"
+  max_age       = "1h"
+  relabel_rules = loki.relabel.server.rules
+  labels        = {source = "server"}
+  forward_to    = [otelcol.receiver.loki.server.receiver]
+}
+otelcol.receiver.loki "server" {
+  output { logs = [otelcol.processor.transform.server.input] }
+}
+otelcol.processor.transform "server" {
+  error_mode = "propagate"
+  log_statements {
+    context    = "resource"
+    statements = [`set(attributes["service.name"], "unshaken-server")`]
+  }
+  output { logs = [otelcol.processor.memory_limiter.guard.input] }
+}

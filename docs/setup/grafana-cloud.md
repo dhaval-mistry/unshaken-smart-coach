@@ -41,7 +41,7 @@ Make a free account at [grafana.com](https://grafana.com/auth/sign-up/create-use
    docker compose up -d
    ```
 
-5. Add the [three dashboards](grafana-dashboards.md).
+5. Add the [dashboards](grafana-dashboards.md).
 
 To turn it off, undo step 3 and run `docker compose --profile observability stop alloy`, then `docker compose up -d`.
 

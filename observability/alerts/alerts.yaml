@@ -1,0 +1,31 @@
+# Email alerts for the live server. How to add them: docs/setup/grafana-alerts.md
+groups:
+  - name: UNShaken live
+    interval: 1m
+    rules:
+      - alert: Site is down
+        expr: max(max_over_time(probe_success{job="UNShaken"}[10m])) == 0
+        annotations:
+          summary: The site did not open for 10 minutes.
+      - alert: Server is silent
+        expr: absent_over_time(node_load1{job="unshaken-server"}[10m])
+        annotations:
+          summary: Grafana heard nothing from the server for 10 minutes.
+      - alert: Memory is nearly full
+        expr: 1 - node_memory_MemAvailable_bytes{job="unshaken-server"} / node_memory_MemTotal_bytes{job="unshaken-server"} > 0.85
+        for: 10m
+        annotations:
+          summary: The server used more than 85% of its memory for 10 minutes. Think about the 4 GB server.
+      - alert: Disk is nearly full
+        expr: 1 - node_filesystem_avail_bytes{job="unshaken-server"} / node_filesystem_size_bytes{job="unshaken-server"} > 0.8
+        for: 10m
+        annotations:
+          summary: The server's disk is more than 80% full.
+      - alert: Database is silent
+        expr: absent_over_time(unshaken_database_size_bytes[10m])
+        annotations:
+          summary: The database did not report its size for 10 minutes.
+      - alert: Backup is missing
+        expr: min(last_over_time(unshaken_backup_age_seconds[1h])) > 93600 or absent_over_time(unshaken_backup_age_seconds[1h])
+        annotations:
+          summary: The newest backup is older than 26 hours, or nobody can see the backups.

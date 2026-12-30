@@ -1,12 +1,13 @@
 # Grafana dashboards
 
-Three pages that answer three questions.
+Four pages that answer four questions.
 
 ```mermaid
 flowchart TB
     Q1[Does the web app work well?] --> D1[App health]
     Q2[Which API calls fail or are slow?] --> D2[API health]
     Q3[Is anyone training?] --> D3[Workout activity]
+    Q4[Is the live server healthy?] --> D4[Server and database]
 ```
 
 | Dashboard | What you see | File |
@@ -14,6 +15,7 @@ flowchart TB
 | **App health** | Requests from the web app, failures, speed, app errors | `app.json` |
 | **API health** | Calls, problems and why, slowest calls | `api.json` |
 | **Workout activity** | Workouts started, finished and cancelled, and sets logged | `workouts.json` |
+| **Server and database** | Processor, memory, disk, backups, database errors and slow queries. Only for the live server | `server.json` |
 
 They never show names, emails, exercises, weights or reps.
 

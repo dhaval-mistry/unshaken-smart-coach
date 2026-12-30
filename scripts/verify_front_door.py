@@ -41,6 +41,33 @@ print(json.dumps(answers))
 """
 
 
+# A pretend Grafana Cloud. It keeps everything Alloy sends.
+CLOUD = """
+import gzip, http.server
+class Keep(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.headers.get("Content-Encoding") == "gzip":
+            body = gzip.decompress(body)
+        with open("/tmp/seen", "ab") as seen:
+            seen.write(body)
+        self.send_response(200)
+        self.end_headers()
+    def log_message(self, *args):
+        pass
+http.server.ThreadingHTTPServer(("", 8080), Keep).serve_forever()
+"""
+# Prints the readable words it kept, and the names of the parts.
+SEEN = r"""
+import json, re
+kept = open("/tmp/seen", "rb").read()
+words = " ".join(word.decode() for word in re.findall(rb"[ -~]{4,}", kept))
+# Before each name comes its length.
+parts = {kept[at.end():at.end() + kept[at.end() - 1]].decode() for at in re.finditer(rb"part\x12.\n.", kept, re.S)}
+print(json.dumps([words, sorted(parts)]))
+"""
+
+
 def docker(*args, text=None, check=True, env=None):
     """Run Docker and return its result without printing private values."""
     return subprocess.run(["docker", *args], cwd=ROOT, input=text, env=env, capture_output=True,
@@ -62,6 +89,7 @@ class Setup:
         self.visitors, self.other = f"{self.name}-visitors", f"{self.name}-wayhall"
         self.api_image, self.web_image = f"unshaken-backend:{self.name}", f"unshaken-web:{self.name}"
         self.backup_image, self.storage = f"unshaken-backup:{self.name}", f"{self.name}-storage"
+        self.cloud = f"{self.name}-cloud"
         self.database = "door_test"
         settings, pictures = scratch / "settings.json", scratch / "pictures"
         pictures.mkdir()
@@ -78,7 +106,7 @@ class Setup:
         (scratch / "app.yaml").write_text(
             f"services:\n  backend:\n    image: {self.api_image}\n  caddy:\n    image: {self.web_image}\n"
             f"  backup:\n    image: {self.backup_image}\n    build: {json.dumps((ROOT / 'deploy/backup').as_posix())}\n"
-            f"    environment:\n      BACKUP_CHECK_SECONDS: 2\n"
+            f"    environment:\n      ROUND_SECONDS: 1\n      BACKUP_EVERY: 2\n"
             f"      RCLONE_CONFIG_STORE_ENDPOINT: http://{self.storage}:8080\n"
             "      RCLONE_CONFIG_STORE_PROVIDER: Rclone\n")
         self.scratch = scratch
@@ -90,8 +118,8 @@ class Setup:
             UNSHAKEN_VERSION="not-used-in-this-test",
             BACKUP_BUCKET="copies", BACKUP_KEY_ID="fixture", BACKUP_KEY_SECRET="synthetic-key", POSTGRES_USER="fixture", POSTGRES_PASSWORD="synthetic",
             POSTGRES_DB=self.database,
-            # Nothing listens there, so nothing leaves this computer.
-            GRAFANA_CLOUD_OTLP_ENDPOINT="http://127.0.0.1:9", GRAFANA_CLOUD_INSTANCE_ID="1", GRAFANA_CLOUD_TOKEN="synthetic",
+            # A pretend Grafana, so nothing leaves this computer.
+            GRAFANA_CLOUD_OTLP_ENDPOINT=f"http://{self.cloud}:8080", GRAFANA_CLOUD_INSTANCE_ID="1", GRAFANA_CLOUD_TOKEN="synthetic",
             BACKEND_CONTAINER_DATABASE_URL=f"postgresql://fixture:synthetic@postgres:5432/{self.database}")
 
     def _compose(self, project, files, *args, **kwargs):
@@ -125,6 +153,8 @@ class Setup:
         token = re.search(r"^Target confirmation token: ([0-9a-f]{20})$", plan, re.M)
         expect(token, "The temporary database gave no confirmation token")
         self.app("exec", "-T", "backend", "unshaken-db", "upgrade", "--approve-target", token[1])
+        docker("run", "-d", "--name", self.cloud, "--network", f"{self.name}_default",
+               "--entrypoint", "python", self.api_image, "-c", CLOUD)
         self.app("up", "-d")
         door_image = json.loads(self.door("config", "--format", "json").stdout)["services"]["caddy"]["image"]
         docker("run", "-d", "--name", self.other, "--network", "front-wayhall", "--network-alias",
@@ -147,7 +177,7 @@ class Setup:
     def remove(self):
         """Remove everything this run made, and report anything that stays."""
         steps = [
-            lambda: docker("rm", "-f", "-v", self.other, self.storage, check=False),
+            lambda: docker("rm", "-f", "-v", self.other, self.storage, self.cloud, check=False),
             lambda: self.app("down", "--volumes"), lambda: self.door("down", "--volumes"),
             lambda: docker("network", "rm", self.visitors, check=False),
             lambda: docker("image", "rm", self.api_image, self.web_image, self.backup_image, check=False),
@@ -308,6 +338,32 @@ def check_backup(setup):
     setup.app("up", "-d", "--wait", "postgres")
 
 
+def check_monitoring(setup):
+    """Grafana gets the server, its parts and the database, but no private value."""
+    secret = "Private-Value-47"
+    setup.sql(f"SELECT pg_sleep(0.6), '{secret}' FROM users;")
+    setup.app("exec", "-T", "postgres", "psql", "-U", "fixture", "-d", setup.database, "-c",
+              f"SELECT '{secret}'::int;", check=False)
+    wanted = ["node_load1", "node_memory_MemAvailable_bytes", "node_filesystem_avail_bytes", "node_cpu_seconds_total",
+              "container_memory_working_set_bytes", "container_cpu_usage_seconds_total", "unshaken.database.size",
+              "unshaken.database.connections", "unshaken.backup.age", "unshaken-database", "ms SELECT users",
+              "ERROR: code 22P02", "database system is ready"]
+    everyone = ["alloy", "api", "backup", "database", "door", "web"]
+    # Alloy reads the server's numbers once a minute.
+    deadline = time.monotonic() + 80
+    while True:
+        words, parts = json.loads(docker("exec", setup.cloud, "python", "-c", SEEN).stdout)
+        missing = [word for word in wanted if word not in words]
+        if not missing and parts == everyone:
+            break
+        expect(time.monotonic() < deadline, f"Grafana did not get {missing or 'all parts'}, only {parts}")
+        time.sleep(2)
+    for private in (secret, "synthetic", "pg_sleep", "owner@example.com"):
+        expect(private not in words, "A private value went to Grafana")
+    limit = json.loads(docker("inspect", f"{setup.name}-alloy-1").stdout)[0]
+    expect(not limit["State"]["OOMKilled"] and limit["RestartCount"] == 0, "Alloy needs more memory than it may use")
+
+
 def check_restart(setup):
     """Everything answers again after all parts restart."""
     names = [f"{setup.name}-door-caddy-1", *setup.app("ps", "--format", "{{.Name}}").stdout.split()]
@@ -330,7 +386,7 @@ def main():
         setup = Setup(Path(scratch))
         try:
             setup.start()
-            for check in (check_pages, check_sign_in_limit, check_separation, check_backup, check_restart):
+            for check in (check_pages, check_sign_in_limit, check_separation, check_backup, check_monitoring, check_restart):
                 check(setup)
                 print(f"PASS: {check.__doc__}")
         except (OSError, RuntimeError, subprocess.SubprocessError, json.JSONDecodeError) as error:

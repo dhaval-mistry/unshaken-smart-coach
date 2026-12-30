@@ -74,11 +74,14 @@ flowchart LR
 3. Put `restored_X` in `.env`, in `POSTGRES_DB` and `BACKEND_CONTAINER_DATABASE_URL`.
 4. Run `docker compose up -d`.
 
-**Missing backup:** Grafana gets the newest copy's age in seconds. Trouble is no number, or more than 26 hours (story 122):
+**Missing backup:** you get an email when the newest copy is older than 26 hours. See [the alerts](../docs/setup/grafana-alerts.md).
 
-```promql
-min(last_over_time(unshaken_backup_age_seconds[1h])) > 93600
-```
+## What Grafana gets
+
+- **Numbers** of the server and each part: processor, memory and disk. Also the database's size, its connections and the age of the newest backup.
+- **Database log:** the code of an error, and the time and table of a query slower than half a second. Never the query's text or values.
+- **Server log:** only errors, such as a part stopped for using too much memory. Never sign-in tries.
+- Alloy gets no control of Docker, and no password of the database.
 
 ## Test it on your computer
 
@@ -86,5 +89,5 @@ min(last_over_time(unshaken_backup_age_seconds[1h])) > 93600
 uv run --no-project python scripts/verify_front_door.py
 ```
 
-It takes about two minutes. It starts a separate copy with made-up data and pretend storage, checks who can reach what, makes and restores a backup, and removes it all.
+It takes about two minutes. It starts a separate copy with made-up data and pretend storage, checks who can reach what, makes and restores a backup, reads what a pretend Grafana gets, and removes it all.
 It can't test real HTTPS certificates or the real storage. That happens on the server.
