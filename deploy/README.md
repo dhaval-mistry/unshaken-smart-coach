@@ -1,6 +1,6 @@
 # The live server
 
-One server runs UNShaken and WayHall. See the [hosting design](../docs/design/hosting.md) for the whole plan.
+One server runs UNShaken and WayHall. See the [hosting design](../docs/design/hosting.md) for the whole plan, and [go live](go-live.md) for the steps.
 **Nothing is live yet.** So far this runs only as a test on your computer.
 
 ```mermaid
@@ -18,6 +18,7 @@ flowchart LR
 
 | File | What it does |
 |---|---|
+| [setup.sh](setup.sh) | Sets up the server, or updates it. Safe to run again |
 | [front-door/compose.yaml](front-door/compose.yaml) | Opens ports 80 and 443, and makes one network for each app |
 | [front-door/Caddyfile](front-door/Caddyfile) | Sends each web address to its app, and gets the HTTPS certificates |
 | [compose.live.yaml](compose.live.yaml) | Changes UNShaken for the server: no open ports, less memory, small logs |

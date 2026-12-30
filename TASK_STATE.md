@@ -522,4 +522,6 @@
 - #122: On the live server Alloy also sends the numbers and errors of the server and the database (`observability/alloy/server.alloy`).
   A fourth dashboard and six email alerts are in `observability/`. The owner still has to add them to Grafana Cloud in #123.
 - Changed by the owner on 2026-12-29: UNShaken goes live first, WayHall later, and WayHall's logs stay out of Grafana.
-- Next: #123. The AI coach waits for the owner.
+- #123: `deploy/setup.sh` sets up or updates the server, and `deploy/go-live.md` has the steps. Tested on a temporary Ubuntu 24.04 with a
+  restart. The owner approved creating the server and the backup storage on 2026-12-29. They still sign in to AWS and type all keys.
+- Next: create the server, then go live for the owner only. The AI coach waits for the owner.
