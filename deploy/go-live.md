@@ -56,7 +56,7 @@ It asks for your values, shows the database plan, and takes about 5 minutes.
 
 | Wrong | Do |
 |---|---|
-| Web address | `rm deploy/front-door/.env` |
+| Web address | Remove the `UNSHAKEN_ADDRESS` line with `nano deploy/front-door/.env` |
 | Google ID, secret or email | `sudo rm ~/.unshaken/authentication.live.json` |
 | Backup or Grafana value | Remove its line with `nano .env`. Leave the other lines alone |
 
@@ -84,7 +84,7 @@ It makes a backup before it changes the database, and asks you first. If you say
 
 ## Go back to an older version
 
-Use the commit that worked before:
+Use the commit that worked before. `git reflog` shows the versions this server had:
 
 ```bash
 git checkout OLD_COMMIT
@@ -97,4 +97,4 @@ If the update also changed the database, the older version can't read it. Then f
 2. In `.env`, change the line to `POSTGRES_DB='restored_X'`, with the name it told you.
 3. Run the two commands above. What was saved after the update is only in the newer database.
 
-Later, `git checkout main` brings you to the newest version again.
+Later, `git checkout main`, `git pull` and `bash deploy/setup.sh` bring you to the newest version again.
