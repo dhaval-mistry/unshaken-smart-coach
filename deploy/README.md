@@ -1,7 +1,7 @@
 # The live server
 
 One server runs UNShaken and WayHall. See the [hosting design](../docs/design/hosting.md) for the whole plan, and [go live](go-live.md) for the steps.
-**Nothing is live yet.** So far this runs only as a test on your computer.
+**Live since 2026-12-30.** Both apps run on it. UNShaken is open only to people on the owner's list.
 
 ```mermaid
 flowchart LR
@@ -66,7 +66,7 @@ flowchart LR
 - A missed night is made up within 15 minutes after the server is back.
 - Old copies go only after a new one is saved.
 - **Never attach the storage to the server in Lightsail.** Then WayHall could open it too. Only the backup part gets the key.
-- Turn on versioning for the storage. In story 123 we test that a deleted copy can really be brought back.
+- Turn on versioning for the storage. **Not tested yet:** that a deleted copy can really be brought back.
 
 **Use the restored database** (here `restored_X`):
 

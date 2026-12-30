@@ -1,7 +1,15 @@
 # Hosting: one server for UNShaken and WayHall
 
-Approved by the owner on 2026-12-29. Nothing has been created on the server yet.
-**Changed the same day by the owner:** UNShaken goes first and WayHall moves later. WayHall's logs, metrics and traces do not go to Grafana.
+Approved by the owner on 2026-12-29. **Both apps are live on this server since 2026-12-30.**
+
+| Part | Now |
+|---|---|
+| UNShaken | Live, only for the owner |
+| WayHall | Live, without a password. Its logs, metrics and traces do not go to Grafana |
+| Backups | Every night. A full restore worked |
+| Dashboard | In Grafana Cloud |
+| Email alerts | Later, the owner's choice |
+| WayHall's old servers | Still run as the way back, until 2027-01-06 at least |
 
 ```mermaid
 flowchart TB
@@ -27,9 +35,11 @@ flowchart TB
 | HTTPS, Grafana Cloud free plan, building the apps on GitHub | $0 |
 | **Both apps** | **$13, plus Bedrock use** |
 
-WayHall costs about $21 a month today. While both servers run during the move, you pay for both.
+WayHall's old servers cost about $21 a month. You pay for both until the old ones are deleted.
 
 ## Memory (2,048 MB)
+
+This was the plan. With both apps live, a full Stock Lens run used 54% of the server's memory at most.
 
 | Part | Expected at its busiest | Hard limit |
 |---|---|---|
@@ -66,20 +76,22 @@ WayHall costs about $21 a month today. While both servers run during the move, y
 | Server and containers | New | New: processor, memory, disk | A server has none |
 
 - Logs never hold names, emails, workout values, or WayHall questions and answers.
-- You get an email when a site is down, memory or disk is nearly full, or a backup is missing.
+- Later, you get an email when a site is down, memory or disk is nearly full, or a backup is missing.
 
 ## Backups
 
-Every night, a copy of the database goes to private storage outside the server. We keep 14 days, and deleted copies can be brought back. We test a full restore **before** you go live, then every 3 months. If the server is lost, you lose one day at most, as long as the last backup worked. That is why a missing backup sends you an email.
+Every night, a copy of the database goes to private storage outside the server. We keep 14 days, and deleted copies can be brought back. A full restore worked on 2026-12-29. We test it again every 3 months. If the server is lost, you lose one day at most, as long as the last backup worked. Until the email alerts exist, look at the backup's age in Grafana.
 
 ## Steps
+
+Steps 1 to 5 are done. Step 6 runs until 2027-01-06.
 
 ```mermaid
 flowchart TD
     A["1. Code and tests on your computer"] --> B{"Your yes"}
     B --> C["2. Create the server and backups"]
     C --> D["3. UNShaken live, only for you"]
-    D --> E["Later: 4. Test WayHall on a temporary address, with a password"]
+    D --> E["4. Test WayHall on a temporary address"]
     E --> F{"Your yes"}
     F --> G["5. You switch the WayHall record"]
     G --> H["6. WayHall fine for 7 days"]
@@ -88,7 +100,6 @@ flowchart TD
 ```
 
 - **Going back:** put the old WayHall record back. The old server keeps running until step 7.
-- **At the switch**, WayHall may show an error for a few minutes while it gets its HTTPS certificate.
 - **Before step 7**, we copy the saved Stock Lens reports, because deleting the old server deletes them. We also check if the old QueryQuest site still runs.
 
 **Later, as separate work:** the UNShaken door in the WayHall hall. Before friends join UNShaken: a license, a privacy note and a way to delete an account.
