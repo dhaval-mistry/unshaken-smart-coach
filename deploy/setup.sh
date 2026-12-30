@@ -156,6 +156,7 @@ docker compose up -d --wait
 docker compose up -d --wait --no-deps --force-recreate backend caddy alloy
 docker compose -f deploy/front-door/compose.yaml up -d --force-recreate
 
+sh deploy/firewall/check.sh || echo "PROBLEM: the firewall check above did not pass. The apps run, but tell the developer."
 if docker compose exec -T backup backup list >/dev/null 2>&1 </dev/null; then
   echo "The backup storage answers."
 else

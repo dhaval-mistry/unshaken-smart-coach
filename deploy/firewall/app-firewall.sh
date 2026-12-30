@@ -10,7 +10,8 @@ rules -A APPS -d 169.254.169.254 -j DROP
 # The server's own SSH. Apps may still use SSH to other computers.
 rules -A APPS -p tcp --dport 22 -m addrtype --dst-type LOCAL -j DROP
 
-# Docker's networks. The owner's SSH comes in another way, so it still works.
+# Docker's normal networks. A network with IPv6 or its own bridge name is not covered.
+# The owner's SSH comes in another way, so it still works.
 for network in br-+ docker0; do
   rules -C PREROUTING -i "$network" -j APPS 2>/dev/null || rules -I PREROUTING -i "$network" -j APPS
 done
