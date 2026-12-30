@@ -34,17 +34,19 @@ We use Grafana Cloud since 2026-12-28. It is optional and off until you turn it 
 To send the data somewhere else later, change one file: `observability/alloy/export.alloy`. The app stays the same.
 
 To set it up and find logs, see [Grafana Cloud setup](../setup/grafana-cloud.md).
-To see if all is well, use the [three dashboards](../setup/grafana-dashboards.md).
+To see if all is well, use the [dashboards](../setup/grafana-dashboards.md).
 
 ## Rules the owner approved
 
 - Never send names, emails, workout values, tokens or database text.
 - Alloy keeps only known values from the React app. From the API it removes only a few secret fields, so the API code must never send private data.
 - If Alloy or Grafana is off, the app still works. Those records may be lost.
-- Only our own app and API send logs. We do not collect Docker or PostgreSQL logs.
+- At home, only our own app and API send logs.
+- The live server also sends its own errors and the database's. A database error is only a code, and a slow query only its time and table.
 - The Grafana Cloud token stays in the private `.env` file. Only Alloy uses it.
 
-Alerts and Docker or PostgreSQL logs need a new decision.
+The live server's logs and the email alerts were approved with the [hosting design](../design/hosting.md) on 2026-12-29.
+The owner does not want WayHall's logs in Grafana.
 
 ## Reusable logging library
 

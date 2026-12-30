@@ -84,7 +84,7 @@ Open [https://localhost:8443](https://localhost:8443) and sign in with Google. S
 ## 6. Grafana Cloud (optional)
 
 The app works without it. To see logs, metrics and traces, follow [Grafana Cloud](grafana-cloud.md),
-then add the [three dashboards](grafana-dashboards.md).
+then add the [dashboards](grafana-dashboards.md).
 
 ## If something goes wrong
 

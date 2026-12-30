@@ -16,7 +16,8 @@ class DashboardTests(unittest.TestCase):
         """Every dashboard has its own ID, and the owner picks the data sources."""
         boards = [json.loads(file.read_text(encoding="utf-8")) for file in FILES]
         self.assertEqual(len({board["uid"] for board in boards}), len(boards))
-        self.assertEqual({board["title"] for board in boards}, {"App health", "API health", "Workout activity"})
+        self.assertEqual({board["title"] for board in boards},
+                         {"App health", "API health", "Workout activity", "Server and database"})
         for board in boards:
             choices = {"${" + item["name"] + "}" for item in board["templating"]["list"]}
             for panel in board["panels"]:

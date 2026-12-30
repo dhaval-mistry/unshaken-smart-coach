@@ -519,4 +519,7 @@
   (`.github/workflows/build.yml`). The server will download them.
 - #121: A small `backup` part on the live server copies the database to private storage every night, keeps 14 days and restores with one
   command (`deploy/backup/`). Tested with pretend storage. The real storage comes in #123, and the missing-backup email in #122.
-- Next: #122. The AI coach waits for the owner.
+- #122: On the live server Alloy also sends the numbers and errors of the server and the database (`observability/alloy/server.alloy`).
+  A fourth dashboard and six email alerts are in `observability/`. The owner still has to add them to Grafana Cloud in #123.
+- Changed by the owner on 2026-12-29: UNShaken goes live first, WayHall later, and WayHall's logs stay out of Grafana.
+- Next: #123. The AI coach waits for the owner.

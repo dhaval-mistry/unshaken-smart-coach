@@ -1,6 +1,7 @@
 # Hosting: one server for UNShaken and WayHall
 
 Approved by the owner on 2026-12-29. Nothing has been created on the server yet.
+**Changed the same day by the owner:** UNShaken goes first and WayHall moves later. WayHall's logs, metrics and traces do not go to Grafana.
 
 ```mermaid
 flowchart TB
@@ -60,7 +61,7 @@ WayHall costs about $21 a month today. While both servers run during the move, y
 | Part | Logs | Metrics | Traces |
 |---|---|---|---|
 | UNShaken web and API | Today | Today | Today |
-| WayHall | New | New | New: page, AI and search steps |
+| WayHall | No | Only its memory and processor, as a part of the server | No |
 | Database | New: errors, slow queries | New: size, connections | Shown as steps in API traces |
 | Server and containers | New | New: processor, memory, disk | A server has none |
 
@@ -77,10 +78,10 @@ Every night, a copy of the database goes to private storage outside the server. 
 flowchart TD
     A["1. Code and tests on your computer"] --> B{"Your yes"}
     B --> C["2. Create the server and backups"]
-    C --> D["3. Test WayHall on a temporary address, with a password"]
-    D --> E{"Your yes"}
-    E --> F["4. You switch the WayHall record"]
-    F --> G["5. UNShaken live, only for you"]
+    C --> D["3. UNShaken live, only for you"]
+    D --> E["Later: 4. Test WayHall on a temporary address, with a password"]
+    E --> F{"Your yes"}
+    F --> G["5. You switch the WayHall record"]
     G --> H["6. WayHall fine for 7 days"]
     H --> I{"Your yes"}
     I --> J["7. Delete the old servers"]
@@ -98,7 +99,7 @@ flowchart TD
 |---|---|
 | Settings for the live address | Work in its own Docker network |
 | Allowed emails | Use the AWS key from a private file |
-| Front door, backups, alerts | Send logs, metrics and traces |
+| Front door, backups, alerts | |
 | Database and server data in Alloy | Drop the CloudFront check |
 
 ## What we need from you
@@ -106,7 +107,7 @@ flowchart TD
 | When | You do |
 |---|---|
 | Step 2 | Sign in to AWS. Create the limited key and enter all passwords and keys on the server |
-| Step 3 | Add a GoDaddy record for the temporary address |
-| Step 4 | Change the WayHall record in GoDaddy |
-| Step 5 | Add the `unshaken` record. Create a Google sign-in client with `https://unshaken.mahantai.com/api/v1/auth/google/callback` |
+| Step 3 | Add the `unshaken` record. Create a Google sign-in client with `https://unshaken.mahantai.com/api/v1/auth/google/callback` |
+| Step 4 | Add a GoDaddy record for the temporary address |
+| Step 5 | Change the WayHall record in GoDaddy |
 | Step 7 | Say yes to each deletion |

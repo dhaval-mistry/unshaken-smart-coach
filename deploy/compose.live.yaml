@@ -1,10 +1,12 @@
 # UNShaken on the live server. Use it after compose.yaml and compose.auth.yaml.
 # Nothing here opens a port: visitors come through deploy/front-door.
+# cgroup_parent gives each part its name in Grafana.
 x-logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 
 services:
   # GitHub builds the images. The server only downloads them.
   backend:
+    cgroup_parent: usc-api.slice
     image: ghcr.io/dhaval-mistry/unshaken-api:${UNSHAKEN_VERSION:?Set UNSHAKEN_VERSION to the full commit to run}
     build: !reset null
     command: !override
@@ -24,6 +26,7 @@ services:
     logging: *logging
 
   caddy:
+    cgroup_parent: usc-web.slice
     image: ghcr.io/dhaval-mistry/unshaken-web:${UNSHAKEN_VERSION:?Set UNSHAKEN_VERSION to the full commit to run}
     build: !reset null
     network_mode: !reset null
@@ -42,18 +45,45 @@ services:
       - ${USC_EXERCISE_PICTURES:?Set USC_EXERCISE_PICTURES to the folder with the pictures}:/exercise/pictures:ro
 
   postgres:
+    cgroup_parent: usc-database.slice
     container_name: !reset null
     ports: !reset []
     mem_limit: 256m
     logging: *logging
+    volumes:
+      - database_log:/var/log/database
+    # Log errors and slow queries for Alloy, without the values people entered.
+    command:
+      - postgres
+      - -clogging_collector=on
+      - -clog_destination=jsonlog
+      - -clog_directory=/var/log/database
+      - -clog_filename=%H.log
+      - -clog_rotation_age=60
+      - -clog_truncate_on_rotation=on
+      - -clog_min_duration_statement=${SLOW_QUERY_MS:-500}
+      - -clog_parameter_max_length=0
+      - -clog_min_error_statement=panic
+      - -clog_error_verbosity=terse
+      - -clog_checkpoints=off
 
   alloy:
+    cgroup_parent: usc-alloy.slice
+    # It may read the numbers of all parts. It gets no control of Docker.
+    cgroup: host
+    security_opt: [no-new-privileges:true]
     ports: !reset []
     mem_limit: 256m
     logging: *logging
+    volumes:
+      - ./observability/alloy/server.alloy:/etc/alloy/server.alloy:ro
+      - database_log:/var/log/database:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+      - /var/log/journal:/var/log/journal:ro
 
-  # Copies the database to private storage every night. See deploy/README.md.
+  # Copies the database to private storage every night, and reports its size. See deploy/README.md.
   backup:
+    cgroup_parent: usc-backup.slice
     image: ghcr.io/dhaval-mistry/unshaken-backup:${UNSHAKEN_VERSION:?Set UNSHAKEN_VERSION to the full commit to run}
     restart: unless-stopped
     init: true
@@ -89,5 +119,8 @@ networks:
 
 # The front door keeps the certificates, so these are not used here.
 volumes:
+  # In memory, so it stays small. User 70 is PostgreSQL.
+  database_log:
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=16m,uid=70,gid=70,mode=0755" }
   local_auth_caddy_data: !reset null
   local_auth_caddy_config: !reset null
