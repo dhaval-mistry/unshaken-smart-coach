@@ -23,6 +23,7 @@ flowchart LR
 | [front-door/Caddyfile](front-door/Caddyfile) | Sends each web address to its app, and gets the HTTPS certificates |
 | [compose.live.yaml](compose.live.yaml) | Changes UNShaken for the server: no open ports, less memory, small logs |
 | [web.Caddyfile](web.Caddyfile) | UNShaken's own web server, behind the front door |
+| [firewall/](firewall/app-firewall.sh) | Stops the apps from reaching the server's own SSH and AWS sign-in |
 | [backup/](backup/backup.sh) | Copies the database to private storage every night, and brings a copy back |
 
 ## Good to know
@@ -30,6 +31,7 @@ flowchart LR
 - [GitHub builds the app](../.github/workflows/README.md). The server only downloads it. Use only a commit whose GitHub run is green.
 - An app without a web address stays closed.
 - WayHall can't reach UNShaken's API or database directly, because they share no network. It can only open the public page, like any visitor.
+- If someone breaks into an app, two firewall rules keep them away from the server's own SSH and its AWS sign-in. The rules start before the apps, also after a restart.
 - Each part has a memory limit, so one app can't take everything.
 - The sign-in limit counts the visitor's real address. The front door replaces any address a visitor claims. Not checked on the real server yet (issue 51).
 - In GoDaddy, add only an **A** record. With an AAAA record, Docker may hide visitors' real addresses.
@@ -89,7 +91,8 @@ The old database stays, so you can go back the same way.
 
 ```powershell
 uv run --no-project python scripts/verify_front_door.py
+uv run --no-project python scripts/verify_firewall.py
 ```
 
-It takes about two minutes. It starts a separate copy with made-up data and pretend storage, checks who can reach what, makes and restores a backup, reads what a pretend Grafana gets, and removes it all.
+The second one checks the firewall rules in half a minute. The first takes about two minutes. It starts a separate copy with made-up data and pretend storage, checks who can reach what, makes and restores a backup, reads what a pretend Grafana gets, and removes it all.
 It can't test real HTTPS certificates or the real storage. That happens on the server.

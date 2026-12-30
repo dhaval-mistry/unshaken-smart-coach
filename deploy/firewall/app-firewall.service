@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep the apps away from the server's SSH and AWS sign-in
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/app-firewall
+
+[Install]
+WantedBy=multi-user.target

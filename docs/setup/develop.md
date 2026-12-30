@@ -21,7 +21,7 @@ Tests never use your real database. They make a temporary one and remove it.
 | Web app | Docker only | The command below |
 | Docker files, dashboards or scripts | uv | `uv run --no-project python -m unittest discover -s tests` |
 | `local/auth/` | uv and Docker | `uv run --no-project python scripts/verify_auth_proxy.py`, and the next one |
-| `deploy/` | uv and Docker | `uv run --no-project python scripts/verify_front_door.py` |
+| `deploy/` | uv and Docker | `uv run --no-project python scripts/verify_front_door.py`, then the same with `verify_firewall.py` |
 
 ```powershell
 docker run --rm -v "${PWD}/frontend:/app" -v "${PWD}/libs:/libs:ro" -v unshaken-web-modules:/app/node_modules -w /app node:24-alpine sh -c "npm ci && npm run check && npm test"

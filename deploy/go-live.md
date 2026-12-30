@@ -66,6 +66,7 @@ It asks for your values, shows the database plan, and takes about 5 minutes.
 - [ ] `docker compose exec backup backup now`, then `docker compose exec backup backup restore` works.
 - [ ] A deleted copy can be brought back: delete a test copy in the bucket, show its versions, and restore it.
 - [ ] The sign-in limit counts your real address, not the server's own (issue 51).
+- [ ] An app can't reach the server's AWS sign-in: `docker run --rm alpine nc -z -w 3 169.254.169.254 80 && echo OPEN || echo closed` says `closed`.
 - [ ] After `sudo reboot`, the app opens again by itself.
 - [ ] Grafana shows the server. Add the [dashboard](../docs/setup/grafana-dashboards.md) and the [email alerts](../docs/setup/grafana-alerts.md), and see that a test email arrives.
 - [ ] The app on your own computer no longer sends to Grafana, so the numbers don't mix: run `docker compose stop alloy` there, then remove `COMPOSE_PROFILES` from its `.env`.
