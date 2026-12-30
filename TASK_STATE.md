@@ -528,5 +528,7 @@
   account, backup and restore, a restart, closed ports, and the dashboard.
 - WayHall runs on the same server since 2026-12-30. A full Stock Lens run used 54% of the server's
   memory at most. The old WayHall servers still run as the way back.
+- #133: Two firewall rules keep the apps away from the server's own SSH and AWS sign-in (`deploy/firewall/`). Tested on a temporary Ubuntu
+  24.04 with restarts. Not on the live server yet: the owner runs `deploy/setup.sh` there after the merge.
 - Next: #51 on the real server; bring back a deleted backup copy; after 2027-01-06 delete the old WayHall servers, each with the owner's
   yes. Later: email alerts. The AI coach waits for the owner.

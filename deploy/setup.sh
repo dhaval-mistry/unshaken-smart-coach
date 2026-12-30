@@ -53,6 +53,12 @@ if ! docker info >/dev/null 2>&1; then
   echo "Docker is installed. Close this window, open a new one, and run this script again."
   exit 0
 fi
+# The apps must not reach the server's own SSH or AWS sign-in.
+sudo install -m 755 deploy/firewall/app-firewall.sh /usr/local/sbin/app-firewall
+sudo install -m 644 deploy/firewall/app-firewall.service /etc/systemd/system/app-firewall.service
+sudo systemctl daemon-reload
+sudo systemctl enable -q app-firewall
+sudo systemctl restart app-firewall
 if ! grep -q '^/swapfile ' /etc/fstab; then
   sudo rm -f /swapfile
   sudo fallocate -l 2G /swapfile
@@ -150,6 +156,7 @@ docker compose up -d --wait
 docker compose up -d --wait --no-deps --force-recreate backend caddy alloy
 docker compose -f deploy/front-door/compose.yaml up -d --force-recreate
 
+sh deploy/firewall/check.sh || echo "PROBLEM: the firewall check above did not pass. The apps run, but tell the developer."
 if docker compose exec -T backup backup list >/dev/null 2>&1 </dev/null; then
   echo "The backup storage answers."
 else

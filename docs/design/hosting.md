@@ -64,6 +64,7 @@ This was the plan. With both apps live, a full Stock Lens run used 54% of the se
 | **Any Google account could join UNShaken.** Google's test-user list does not block apps that only ask for name and email | **New: a list of allowed emails in our API.** Only you at first |
 | The stored AWS key leaks | It can only do what WayHall's server role does today: its Bedrock models, the Digital Twin chat and web search. Replaced every 90 days |
 | Open ports | Only 80 and 443 are open to everyone. Port 22 is open only to the Lightsail console, which you use to reach the server. The database is never open |
+| Someone breaks into an app | Two firewall rules keep every app away from the server's own SSH and AWS sign-in |
 | Fake visitor addresses get around the sign-in limit | The API trusts only our front door. Not checked on the real server yet (issue 51) |
 
 ## What you see in Grafana
