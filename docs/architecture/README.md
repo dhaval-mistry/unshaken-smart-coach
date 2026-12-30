@@ -79,4 +79,4 @@ Details: [database design](../database/design.md),
 | How the API runs in Docker | [Backend container](backend-container.md) |
 | Where the code is | [Code map](overview.md) |
 
-**Not built yet:** the AI coach, nutrition, and hosting.
+**Not built yet:** the AI coach and nutrition.

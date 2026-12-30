@@ -1,5 +1,7 @@
 # Email alerts for the live server
 
+**Not added yet.** The owner chose to do this later, so no emails are sent today.
+
 ```mermaid
 flowchart LR
     S[Live server] -->|numbers every minute| G[Grafana Cloud] -->|something is wrong| E[Email to you]

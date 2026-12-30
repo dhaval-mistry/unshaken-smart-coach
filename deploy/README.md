@@ -1,7 +1,7 @@
 # The live server
 
 One server runs UNShaken and WayHall. See the [hosting design](../docs/design/hosting.md) for the whole plan, and [go live](go-live.md) for the steps.
-**Nothing is live yet.** So far this runs only as a test on your computer.
+**Both apps are live:** UNShaken since 2026-12-29, WayHall since 2026-12-30. UNShaken is open only to people on the owner's list.
 
 ```mermaid
 flowchart LR
@@ -31,7 +31,7 @@ flowchart LR
 - An app without a web address stays closed.
 - WayHall can't reach UNShaken's API or database directly, because they share no network. It can only open the public page, like any visitor.
 - Each part has a memory limit, so one app can't take everything.
-- The sign-in limit counts the visitor's real address. The front door replaces any address a visitor claims.
+- The sign-in limit counts the visitor's real address. The front door replaces any address a visitor claims. Not checked on the real server yet (issue 51).
 - In GoDaddy, add only an **A** record. With an AAAA record, Docker may hide visitors' real addresses.
 
 ## Private files on the server
@@ -66,7 +66,7 @@ flowchart LR
 - A missed night is made up within 15 minutes after the server is back.
 - Old copies go only after a new one is saved.
 - **Never attach the storage to the server in Lightsail.** Then WayHall could open it too. Only the backup part gets the key.
-- Turn on versioning for the storage. In story 123 we test that a deleted copy can really be brought back.
+- Turn on versioning for the storage. **Not tested yet:** that a deleted copy can really be brought back.
 
 **Use the restored database** (here `restored_X`):
 
@@ -75,7 +75,7 @@ flowchart LR
 
 The old database stays, so you can go back the same way.
 
-**Missing backup:** you get an email when the newest copy is older than 26 hours. See [the alerts](../docs/setup/grafana-alerts.md).
+**Missing backup:** later, you get an email when the newest copy is older than 26 hours. Until then, look at the backup's age in Grafana. See [the alerts](../docs/setup/grafana-alerts.md).
 
 ## What Grafana gets
 
