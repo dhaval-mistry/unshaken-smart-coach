@@ -39,7 +39,7 @@ flowchart LR
 | File | Holds |
 |---|---|
 | `deploy/front-door/.env` | The two web addresses: `UNSHAKEN_ADDRESS` and `WAYHALL_ADDRESS` |
-| `.env` in the main folder | UNShaken's own settings and passwords, `UNSHAKEN_VERSION`: the commit to run, and the storage values: `BACKUP_BUCKET`, `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET`, and `BACKUP_REGION` if it isn't `us-west-2` |
+| `.env` in the main folder | UNShaken's own settings and passwords, `UNSHAKEN_VERSION`: the commit to run, and the storage values: `BACKUP_BUCKET`, `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET`, and `BACKUP_REGION` if it isn't `us-east-2` |
 | The Google settings file | Google values and allowed emails. User `10001` must own it, or sign-in stays off |
 
 After a change to a Caddyfile, use `docker compose up -d --force-recreate caddy`. A plain `up -d` keeps the old rules.

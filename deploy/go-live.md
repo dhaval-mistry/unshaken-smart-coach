@@ -7,7 +7,7 @@ flowchart LR
 
 The owner types all passwords and keys, and only on the server. Never in a chat, an issue or Git.
 
-## 1. AWS Lightsail, region Oregon (us-west-2)
+## 1. AWS Lightsail, region Ohio (us-east-2)
 
 | Create | Choose | A month |
 |---|---|---|
