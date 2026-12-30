@@ -1,11 +1,11 @@
 # Hosting: one server for UNShaken and WayHall
 
-Approved by the owner on 2026-12-29. **Both apps are live on this server since 2026-12-30.**
+Approved by the owner on 2026-12-29. **Both apps are live on this server:** UNShaken since 2026-12-29, WayHall since 2026-12-30.
 
 | Part | Now |
 |---|---|
 | UNShaken | Live, only for the owner |
-| WayHall | Live, without a password. Its logs, metrics and traces do not go to Grafana |
+| WayHall | Live. Its logs, metrics and traces do not go to Grafana |
 | Backups | Every night. A full restore worked |
 | Dashboard | In Grafana Cloud |
 | Email alerts | Later, the owner's choice |
@@ -64,7 +64,7 @@ This was the plan. With both apps live, a full Stock Lens run used 54% of the se
 | **Any Google account could join UNShaken.** Google's test-user list does not block apps that only ask for name and email | **New: a list of allowed emails in our API.** Only you at first |
 | The stored AWS key leaks | It can only do what WayHall's server role does today: its Bedrock models, the Digital Twin chat and web search. Replaced every 90 days |
 | Open ports | Only 80 and 443 are open to everyone. Port 22 is open only to the Lightsail console, which you use to reach the server. The database is never open |
-| Fake visitor addresses get around the sign-in limit | The API trusts only our front door. Tested as part of issue 51 |
+| Fake visitor addresses get around the sign-in limit | The API trusts only our front door. Not checked on the real server yet (issue 51) |
 
 ## What you see in Grafana
 
@@ -80,7 +80,7 @@ This was the plan. With both apps live, a full Stock Lens run used 54% of the se
 
 ## Backups
 
-Every night, a copy of the database goes to private storage outside the server. We keep 14 days, and deleted copies can be brought back. A full restore worked on 2026-12-29. We test it again every 3 months. If the server is lost, you lose one day at most, as long as the last backup worked. Until the email alerts exist, look at the backup's age in Grafana.
+Every night, a copy of the database goes to private storage outside the server. We keep 14 days. It should be possible to bring back a deleted copy, but this is not tested yet. A full restore worked on 2026-12-29. We test it again every 3 months. If the server is lost, you lose one day at most, as long as the last backup worked. Until the email alerts exist, look at the backup's age in Grafana.
 
 ## Steps
 

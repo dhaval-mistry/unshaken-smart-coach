@@ -511,7 +511,7 @@
 - Still to decide by the owner: a license, before sharing the project.
 - #116: Narrow pages (Exercises, how-to, add exercise, finish, profile) are centered on a wide screen. Styles only.
 - Hosting design approved 2026-12-29: `docs/design/hosting.md`. UNShaken and WayHall share one Lightsail server. Stories: #118 to #123
-  here, and #1 to #3 in AIFrameworkHub. Both apps are live since 2026-12-30.
+  here, and #1 to #3 in AIFrameworkHub. UNShaken is live since 2026-12-29, WayHall since 2026-12-30.
 - #118: A list of allowed emails in the private settings file. Sign-in stays off on a real web address without it. No database change.
 - #119: The front door and live settings are in `deploy/`, tested with `scripts/verify_front_door.py`. The shared part of the web server's
   settings moved to `local/auth/app.caddy`. #51 stays open until the real server is checked in #123.
@@ -526,7 +526,7 @@
   restart. The server and the backup storage exist since
   2026-12-29, in Ohio (us-east-2). UNShaken is live there for the owner only. Checked on the real server: sign-in, a refused Google
   account, backup and restore, a restart, closed ports, and the dashboard.
-- WayHall runs on the same server since 2026-12-30, without a password (the owner's choice). A full Stock Lens run used 54% of the server's
+- WayHall runs on the same server since 2026-12-30. A full Stock Lens run used 54% of the server's
   memory at most. The old WayHall servers still run as the way back.
 - Next: #51 on the real server; bring back a deleted backup copy; after 2027-01-06 delete the old WayHall servers, each with the owner's
   yes. Later: email alerts. The AI coach waits for the owner.
