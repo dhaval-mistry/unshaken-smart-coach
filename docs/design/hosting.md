@@ -6,7 +6,7 @@ Approved by the owner on 2026-12-29. Nothing has been created on the server yet.
 ```mermaid
 flowchart TB
     V["Phone or web"] -->|HTTPS| F
-    subgraph S["One Lightsail server in Oregon: 2 GB, Docker"]
+    subgraph S["One Lightsail server in Ohio: 2 GB, Docker"]
         F["Front door: Caddy"] -->|WayHall address| W["WayHall"]
         F -->|unshaken.mahantai.com| U["UNShaken web"]
         U --> A["UNShaken API"]

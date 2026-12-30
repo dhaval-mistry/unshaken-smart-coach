@@ -1,6 +1,6 @@
 # The live server
 
-One server runs UNShaken and WayHall. See the [hosting design](../docs/design/hosting.md) for the whole plan.
+One server runs UNShaken and WayHall. See the [hosting design](../docs/design/hosting.md) for the whole plan, and [go live](go-live.md) for the steps.
 **Nothing is live yet.** So far this runs only as a test on your computer.
 
 ```mermaid
@@ -18,6 +18,7 @@ flowchart LR
 
 | File | What it does |
 |---|---|
+| [setup.sh](setup.sh) | Sets up the server, or updates it. Safe to run again |
 | [front-door/compose.yaml](front-door/compose.yaml) | Opens ports 80 and 443, and makes one network for each app |
 | [front-door/Caddyfile](front-door/Caddyfile) | Sends each web address to its app, and gets the HTTPS certificates |
 | [compose.live.yaml](compose.live.yaml) | Changes UNShaken for the server: no open ports, less memory, small logs |
@@ -38,7 +39,7 @@ flowchart LR
 | File | Holds |
 |---|---|
 | `deploy/front-door/.env` | The two web addresses: `UNSHAKEN_ADDRESS` and `WAYHALL_ADDRESS` |
-| `.env` in the main folder | UNShaken's own settings and passwords, `UNSHAKEN_VERSION`: the commit to run, and the storage values: `BACKUP_BUCKET`, `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET`, and `BACKUP_REGION` if it isn't `us-west-2` |
+| `.env` in the main folder | UNShaken's own settings and passwords, `UNSHAKEN_VERSION`: the commit to run, and the storage values: `BACKUP_BUCKET`, `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET`, and `BACKUP_REGION` if it isn't `us-east-2` |
 | The Google settings file | Google values and allowed emails. User `10001` must own it, or sign-in stays off |
 
 After a change to a Caddyfile, use `docker compose up -d --force-recreate caddy`. A plain `up -d` keeps the old rules.
@@ -69,10 +70,10 @@ flowchart LR
 
 **Use the restored database** (here `restored_X`):
 
-1. Give the app its rights: `docker compose exec -T postgres psql -U ADMIN -d restored_X < scripts/app-login.sql`
-2. Only on a new server: set the app login's password, as the top of that file says.
-3. Put `restored_X` in `.env`, in `POSTGRES_DB` and `BACKEND_CONTAINER_DATABASE_URL`.
-4. Run `docker compose up -d`.
+1. In `.env`, change the line to `POSTGRES_DB='restored_X'`.
+2. Run `bash deploy/setup.sh`. It gives the app its rights and starts it with that database.
+
+The old database stays, so you can go back the same way.
 
 **Missing backup:** you get an email when the newest copy is older than 26 hours. See [the alerts](../docs/setup/grafana-alerts.md).
 

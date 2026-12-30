@@ -8,7 +8,7 @@ umask 077
 
 STORE="store:${BACKUP_BUCKET:?Set BACKUP_BUCKET}/database"
 KEEP_DAYS=14
-NIGHT=$((9 * 3600))   # 09:00 UTC, which is 1 or 2 at night in Oregon
+NIGHT=$((9 * 3600))   # 09:00 UTC, which is 4 or 5 in the morning in Ohio
 DAY=86400
 
 # The file being copied holds real data, so it never stays here.
