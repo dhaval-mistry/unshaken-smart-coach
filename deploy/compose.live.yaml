@@ -71,6 +71,7 @@ services:
     cgroup_parent: usc-alloy.slice
     # It may read the numbers of all parts. It gets no control of Docker.
     cgroup: host
+    security_opt: [no-new-privileges:true]
     ports: !reset []
     mem_limit: 256m
     logging: *logging

@@ -13,7 +13,8 @@ flowchart LR
 | Memory is above 85% | 10 minutes |
 | The disk is above 80% | 10 minutes |
 | The database does not answer | 10 minutes |
-| The newest backup is older than 26 hours, or nobody can see the backups | At once |
+| The newest backup is older than 26 hours | At once |
+| Nobody can see the backups, or none was made yet | 1 hour |
 
 ## Add them once, when the server is live
 

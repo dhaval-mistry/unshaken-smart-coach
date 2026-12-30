@@ -62,9 +62,11 @@ SEEN = r"""
 import json, re
 kept = open("/tmp/seen", "rb").read()
 words = " ".join(word.decode() for word in re.findall(rb"[ -~]{4,}", kept))
-# Before each name comes its length.
-parts = {kept[at.end():at.end() + kept[at.end() - 1]].decode() for at in re.finditer(rb"part\x12.\n.", kept, re.S)}
-print(json.dumps([words, sorted(parts)]))
+def values(label):
+    # Before each value comes its length.
+    found = re.finditer(label + rb"\x12.\n.", kept, re.S)
+    return sorted({kept[at.end():at.end() + kept[at.end() - 1]].decode() for at in found})
+print(json.dumps([words, values(b"part"), values(b"mountpoint")]))
 """
 
 
@@ -342,23 +344,25 @@ def check_monitoring(setup):
     """Grafana gets the server, its parts and the database, but no private value."""
     secret = "Private-Value-47"
     setup.sql(f"SELECT pg_sleep(0.6), '{secret}' FROM users;")
+    setup.sql(f"SELECT pg_sleep(0.6), 'mail from {secret.lower()}';")
     setup.app("exec", "-T", "postgres", "psql", "-U", "fixture", "-d", setup.database, "-c",
               f"SELECT '{secret}'::int;", check=False)
     wanted = ["node_load1", "node_memory_MemAvailable_bytes", "node_filesystem_avail_bytes", "node_cpu_seconds_total",
               "container_memory_working_set_bytes", "container_cpu_usage_seconds_total", "unshaken.database.size",
-              "unshaken.database.connections", "unshaken.backup.age", "unshaken-database", "ms SELECT users",
+              "unshaken.database.connections", "unshaken.backup.age", "unshaken-database", "ms SELECT users", "ms SELECT other",
               "ERROR: code 22P02", "database system is ready"]
     everyone = ["alloy", "api", "backup", "database", "door", "web"]
     # Alloy reads the server's numbers once a minute.
     deadline = time.monotonic() + 80
     while True:
-        words, parts = json.loads(docker("exec", setup.cloud, "python", "-c", SEEN).stdout)
+        words, parts, disks = json.loads(docker("exec", setup.cloud, "python", "-c", SEEN).stdout)
         missing = [word for word in wanted if word not in words]
         if not missing and parts == everyone:
             break
         expect(time.monotonic() < deadline, f"Grafana did not get {missing or 'all parts'}, only {parts}")
         time.sleep(2)
-    for private in (secret, "synthetic", "pg_sleep", "owner@example.com"):
+    expect(disks == ["/var/lib/alloy"], f"Not only the server's disk is counted: {disks}")
+    for private in (secret, secret.lower(), "private", "synthetic", "pg_sleep", "owner@example.com"):
         expect(private not in words, "A private value went to Grafana")
     limit = json.loads(docker("inspect", f"{setup.name}-alloy-1").stdout)[0]
     expect(not limit["State"]["OOMKilled"] and limit["RestartCount"] == 0, "Alloy needs more memory than it may use")

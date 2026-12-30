@@ -34,6 +34,13 @@ class AlertTests(unittest.TestCase):
         sent = {name.replace(".", "_") + units[unit] for name, unit in re.findall(r"report (unshaken\S+) (\S+)", backup)}
         self.assertEqual(set(re.findall(r"\bunshaken_\w+", rules)) - sent, set())
 
+    def test_slow_queries_can_name_every_table(self):
+        """Only known table names pass, so a new table must be added to the list."""
+        schema = (ROOT / "backend/app/db/schema.py").read_text(encoding="utf-8")
+        alloy = (ROOT / "observability/alloy/server.alloy").read_text(encoding="utf-8")
+        listed = re.search(r"\?P<table>([a-z_|]+)\)", alloy)[1].split("|")
+        self.assertEqual(set(listed), set(re.findall(r'sa\.Table\(\s*"(\w+)"', schema)))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -82,6 +82,7 @@ flowchart LR
 - **Database log:** the code of an error, and the time and table of a query slower than half a second. Never the query's text or values.
 - **Server log:** only errors, such as a part stopped for using too much memory. Never sign-in tries.
 - Alloy gets no control of Docker, and no password of the database.
+- The full database log stays on the server, in memory, for up to a day: `docker compose exec postgres ls /var/log/database`. It can hold private values. If its 16 MB are full, the database keeps working, but new errors are not logged until the next day.
 
 ## Test it on your computer
 

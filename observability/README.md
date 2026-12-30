@@ -8,5 +8,5 @@
 | `dashboards/` | Four dashboards to import into Grafana |
 | `alerts/` | The email alerts, and made-up numbers that test them |
 
-Read [how it works](../docs/architecture/observability.md), [how to turn it on](../docs/setup/grafana-cloud.md)
+Read [how it works](../docs/architecture/observability.md), [how to turn it on](../docs/setup/grafana-cloud.md),
 [the dashboards](../docs/setup/grafana-dashboards.md) and [the alerts](../docs/setup/grafana-alerts.md).
