@@ -249,7 +249,7 @@ def retry_true(check):
 
 
 def check_backup(setup):
-    """Make up for a missed night, keep 14 days, restore a copy, and report its age."""
+    """Back up a missed night but never an empty app, keep 14 days, restore a copy, and report its age."""
     def backup(*args, **kwargs):
         return setup.app("exec", "-T", "backup", "backup", *args, **kwargs)
 
@@ -260,14 +260,20 @@ def check_backup(setup):
         return setup.app("logs", "--no-color", "backup").stdout
 
     expect(retry_true(lambda: "backup storage does not answer" in logs()), "Missing storage went unnoticed")
-    old, kept = (f"unshaken-{(datetime.now(timezone.utc) - timedelta(days=days)):%Y%m%dT%H%M%SZ}.dump"
-                 for days in (15, 13))
+    old, kept, future = (f"unshaken-{(datetime.now(timezone.utc) - timedelta(days=days)):%Y%m%dT%H%M%SZ}.dump"
+                 for days in (15, 13, -100))
     docker("run", "-d", "--name", setup.storage, "--network", f"{setup.name}_default", "--entrypoint", "sh",
-           setup.backup_image, "-c", f"mkdir -p /tmp/s/copies/database && cd /tmp/s/copies/database && touch {old} {kept}"
+           setup.backup_image, "-c", f"mkdir -p /tmp/s/copies/database && cd /tmp/s/copies/database && touch {old} {kept} {future}"
            " && exec rclone serve s3 /tmp/s --addr :8080 --auth-key fixture,synthetic-key")
+    expect(retry_true(lambda: "the database has no users" in logs()), "An empty app went unnoticed")
+    expect(copies() == [old, kept, future], "An empty app was backed up, or a good copy was removed")
+    # A copy left by a sudden stop goes away at the next start.
+    setup.app("exec", "-T", "backup", "touch", "/tmp/tmp.left")
+    setup.app("restart", "backup")
+    setup.sql("INSERT INTO users (display_name, preferred_weight_unit, status) VALUES ('Fixture', 'kg', 'active');")
     expect(retry_true(lambda: "old backup removed" in logs()), "The missed night was not made up")
     found = copies()
-    expect(len(found) == 2 and found[0] == kept, "The wrong backups were kept")
+    expect(len(found) == 3 and found[0] == kept and found[2] == future, "The wrong backups were kept")
     # A few more rounds must not make more copies.
     time.sleep(5)
     expect(copies() == found, "More than one backup was made for one night")

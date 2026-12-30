@@ -60,12 +60,21 @@ flowchart LR
 | Bring back another copy | `docker compose exec backup backup restore NAME` |
 
 - **Restore never changes the database in use.** It makes a new one and tells you its name.
-- To use the new one: run [app-login.sql](../scripts/app-login.sql) on it, put its name in `.env` (`POSTGRES_DB` and `BACKEND_CONTAINER_DATABASE_URL`), then `docker compose up -d`.
+- **On a new server,** run `backup list` first and restore by NAME. Do it before anyone signs in.
+- A database without users is never copied, so an empty one can't replace the good copies.
 - A missed night is made up within 15 minutes after the server is back.
 - Old copies go only after a new one is saved.
 - **Never attach the storage to the server in Lightsail.** Then WayHall could open it too. Only the backup part gets the key.
-- Turn on versioning for the storage, so a deleted copy can be brought back.
-- For the email about a missing backup, Grafana gets the copy's age in seconds. Trouble is no number, or more than 26 hours (story 122):
+- Turn on versioning for the storage. In story 123 we test that a deleted copy can really be brought back.
+
+**Use the restored database** (here `restored_X`):
+
+1. Give the app its rights: `docker compose exec -T postgres psql -U ADMIN -d restored_X < scripts/app-login.sql`
+2. Only on a new server: set the app login's password, as the top of that file says.
+3. Put `restored_X` in `.env`, in `POSTGRES_DB` and `BACKEND_CONTAINER_DATABASE_URL`.
+4. Run `docker compose up -d`.
+
+**Missing backup:** Grafana gets the newest copy's age in seconds. Trouble is no number, or more than 26 hours (story 122):
 
 ```promql
 min(last_over_time(unshaken_backup_age_seconds[1h])) > 93600
