@@ -8,24 +8,32 @@ umask 077
 private=$HOME/.unshaken
 settings=$private/authentication.live.json
 door=deploy/front-door/.env
-version=${UNSHAKEN_VERSION:-$(git rev-parse HEAD)}
+# Saved in .env only at the end, so a stopped update never starts the new version later.
+UNSHAKEN_VERSION=${UNSHAKEN_VERSION:-$(git rev-parse HEAD)}
+export UNSHAKEN_VERSION
 if [ "$(id -u)" = 0 ]; then echo "Run this as the normal user, not as root." >&2; exit 1; fi
 
 step() { printf '\n== %s\n' "$*"; }
-value() { sed -n "s/^$2='\(.*\)'\$/\1/p" "$1"; }
+stop() { echo "$*" >&2; exit 1; }
+# Reads NAME='value', and also NAME=value if somebody typed it that way.
+value() { sed -n "s/^$2=//p" "$1" | tail -n 1 | sed "s/^'\(.*\)'\$/\1/; s/^\"\(.*\)\"\$/\1/"; }
 # put FILE NAME VALUE replaces one line, and leaves the others alone.
 put() {
-  case $3 in *"'"*) echo "$2 must not contain a ' sign." >&2; exit 1 ;; esac
+  case $3 in *"'"* | *\\) stop "$2 must not contain a ' sign, or end with a \\ sign." ;; esac
   sed -i "/^$2=/d" "$1"
   printf "%s='%s'\n" "$2" "$3" >>"$1"
+}
+# question TEXT [hidden] repeats until there is an answer.
+question() {
+  answer=
+  while [ -z "$answer" ]; do
+    if [ "${2:-}" = hidden ]; then read -rsp "$1 (hidden): " answer; echo; else read -rp "$1: " answer; fi
+  done
 }
 # ask FILE NAME QUESTION [hidden] asks only when the value is missing.
 ask() {
   if [ -n "$(value "$1" "$2")" ]; then return; fi
-  answer=
-  while [ -z "$answer" ]; do
-    if [ "${4:-}" = hidden ]; then read -rsp "$3 (hidden): " answer; echo; else read -rp "$3: " answer; fi
-  done
+  question "$3" "${4:-}"
   put "$1" "$2" "$answer"
 }
 sql() { docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -qAt -U unshaken -d "$(value .env POSTGRES_DB)" "$@"; }
@@ -39,14 +47,17 @@ if ! command -v docker >/dev/null; then
     sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
   sudo apt-get update -q
   sudo apt-get install -yq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-  sudo usermod -aG docker "$USER"
 fi
 if ! docker info >/dev/null 2>&1; then
+  sudo usermod -aG docker "$(id -un)"
   echo "Docker is installed. Close this window, open a new one, and run this script again."
   exit 0
 fi
-if [ ! -e /swapfile ]; then
-  sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile >/dev/null
+if ! grep -q '^/swapfile ' /etc/fstab; then
+  sudo rm -f /swapfile
+  sudo fallocate -l 2G /swapfile
+  sudo chmod 600 /swapfile
+  sudo mkswap /swapfile >/dev/null
   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
   sudo swapon /swapfile || echo "The reserve memory starts after the next restart."
 fi
@@ -55,14 +66,22 @@ step "2 of 6  Private settings"
 mkdir -p "$private"
 install -d -m 755 "$private/pictures"
 touch .env "$door"
-ask "$door" UNSHAKEN_ADDRESS "Web address, without https://"
+ask "$door" UNSHAKEN_ADDRESS "Web address, such as app.example.com"
+address=$(value "$door" UNSHAKEN_ADDRESS)
+if [[ ! $address =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]]; then
+  sed -i '/^UNSHAKEN_ADDRESS=/d' "$door"
+  stop "Type only the name, in small letters, without https:// or a / sign. Run this script again."
+fi
 ask .env BACKUP_BUCKET "Name of the backup storage"
 ask .env BACKUP_KEY_ID "Backup storage: access key ID"
 ask .env BACKUP_KEY_SECRET "Backup storage: secret access key" hidden
 ask .env GRAFANA_CLOUD_OTLP_ENDPOINT "Grafana Cloud: OTLP endpoint"
 ask .env GRAFANA_CLOUD_INSTANCE_ID "Grafana Cloud: instance ID"
 ask .env GRAFANA_CLOUD_TOKEN "Grafana Cloud: token" hidden
-if [ -z "$(value .env POSTGRES_PASSWORD)" ]; then
+if [ -z "$(value .env POSTGRES_PASSWORD)" ] || [ -z "$(value .env APP_PASSWORD)" ] || [ -z "$(value .env POSTGRES_DB)" ]; then
+  if docker volume inspect unshaken-smart-coach_postgres_data >/dev/null 2>&1; then
+    stop "The database exists, but .env lost POSTGRES_PASSWORD, APP_PASSWORD or POSTGRES_DB. Put the old lines back first."
+  fi
   put .env POSTGRES_USER unshaken
   put .env POSTGRES_DB unshaken_smart_coach
   put .env APP_PASSWORD "$(openssl rand -hex 24)"
@@ -74,12 +93,13 @@ put .env COMPOSE_FILE compose.yaml:compose.auth.yaml:deploy/compose.live.yaml
 put .env COMPOSE_PROFILES observability
 put .env USC_LOCAL_AUTH_FILE "$settings"
 put .env USC_EXERCISE_PICTURES "$private/pictures"
-put .env UNSHAKEN_VERSION "$version"
-if ! sudo test -e "$settings"; then
-  read -rp "Google client ID: " google_id
-  read -rsp "Google client secret (hidden): " google_secret; echo
-  read -rp "Your Google email. Only this account can sign in: " email
-  ORIGIN="https://$(value "$door" UNSHAKEN_ADDRESS)" ID=$google_id SECRET=$google_secret EMAIL=$email python3 -c '
+# Asks again when the file is gone, or was made for another web address.
+if ! sudo grep -qF "\"https://$address\"" "$settings" 2>/dev/null; then
+  question "Google client ID"; google_id=$answer
+  question "Google client secret" hidden; google_secret=$answer
+  question "Your Google email. Only this account can sign in"; email=$answer
+  sudo rm -f "$settings.new"
+  ORIGIN="https://$address" ID=$google_id SECRET=$google_secret EMAIL=$email python3 -c '
 import json, os
 print(json.dumps({"origin": os.environ["ORIGIN"], "google_client_id": os.environ["ID"].strip(),
                   "google_client_secret": os.environ["SECRET"].strip(), "allowed_emails": [os.environ["EMAIL"].strip()]}))
@@ -90,8 +110,8 @@ print(json.dumps({"origin": os.environ["ORIGIN"], "google_client_id": os.environ
   sudo mv "$settings.new" "$settings"
 fi
 
-step "3 of 6  Download version ${version:0:7}"
-docker compose pull -q
+step "3 of 6  Download version ${UNSHAKEN_VERSION:0:7}"
+docker compose pull -q || stop "This version is not ready. Is its GitHub run green? Nothing was changed."
 docker compose -f deploy/front-door/compose.yaml up -d --quiet-pull
 
 step "4 of 6  Database"
@@ -99,7 +119,7 @@ docker compose up -d --wait postgres
 DATABASE_URL="postgresql://unshaken:$(value .env POSTGRES_PASSWORD)@postgres:5432/$(value .env POSTGRES_DB)"
 export DATABASE_URL
 admin() { docker compose run --rm --no-deps -T -e DATABASE_URL "$@"; }
-plan=$(admin backend unshaken-db plan </dev/null)
+plan=$(admin backend unshaken-db plan </dev/null) || stop "$plan" "If you went back to an older version, see \"Go back\" in deploy/go-live.md."
 if [[ $plan != *'"planned_migrations": []'* ]]; then
   if [[ $plan != *'"current_revision": "base"'* ]] && [ "$(sql -c 'SELECT count(*) FROM users' </dev/null)" != 0 ]; then
     echo "Making a backup before the database changes."
@@ -107,7 +127,7 @@ if [[ $plan != *'"planned_migrations": []'* ]]; then
   fi
   sed '/^Target/d' <<<"$plan"
   read -rp "Update the database like this? Type yes: " answer
-  if [ "$answer" != yes ]; then echo "Stopped. The database did not change."; exit 1; fi
+  if [ "$answer" != yes ]; then stop "Stopped. The database did not change, and the old version keeps running."; fi
   admin backend unshaken-db upgrade --approve-target "$(sed -n 's/^Target confirmation token: //p' <<<"$plan")" </dev/null | tail -n 1
 fi
 sql <scripts/app-login.sql
@@ -124,9 +144,10 @@ fi
 unset DATABASE_URL
 
 step "6 of 6  Start"
+put .env UNSHAKEN_VERSION "$UNSHAKEN_VERSION"
 docker compose up -d --wait
-# These read their rules only when they start.
-docker compose up -d --wait --no-deps --force-recreate caddy alloy
+# These read their files only when they start.
+docker compose up -d --wait --no-deps --force-recreate backend caddy alloy
 docker compose -f deploy/front-door/compose.yaml up -d --force-recreate
 
 if docker compose exec -T backup backup list >/dev/null 2>&1 </dev/null; then
@@ -134,7 +155,6 @@ if docker compose exec -T backup backup list >/dev/null 2>&1 </dev/null; then
 else
   echo "PROBLEM: the backup storage does not answer. Check the BACKUP_ lines in .env, then run this script again."
 fi
-address=$(value "$door" UNSHAKEN_ADDRESS)
 for _ in $(seq 20); do
   if [ "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "https://$address/api/v1/auth/session")" = 401 ]; then
     echo "UNShaken is live: https://$address"

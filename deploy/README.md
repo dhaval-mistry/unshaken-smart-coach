@@ -70,10 +70,10 @@ flowchart LR
 
 **Use the restored database** (here `restored_X`):
 
-1. Give the app its rights: `docker compose exec -T postgres psql -U ADMIN -d restored_X < scripts/app-login.sql`
-2. Only on a new server: set the app login's password, as the top of that file says.
-3. Put `restored_X` in `.env`, in `POSTGRES_DB` and `BACKEND_CONTAINER_DATABASE_URL`.
-4. Run `docker compose up -d`.
+1. In `.env`, change the line to `POSTGRES_DB='restored_X'`.
+2. Run `bash deploy/setup.sh`. It gives the app its rights and starts it with that database.
+
+The old database stays, so you can go back the same way.
 
 **Missing backup:** you get an email when the newest copy is older than 26 hours. See [the alerts](../docs/setup/grafana-alerts.md).
 

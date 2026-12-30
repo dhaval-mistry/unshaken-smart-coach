@@ -15,13 +15,13 @@ The owner types all passwords and keys, and only on the server. Never in a chat,
 | Fixed address | Attach it to the server | $0 while attached |
 | Backup storage (bucket) | 5 GB, private, **versioning on** | $1 |
 
-- **Firewall of the server:** 80 and 443 open to everyone. 22 only for the Lightsail browser window. Nothing else. IPv6 off.
+- **Firewall of the server** (the **Networking** tab): add HTTPS 443, which is closed at first. Keep HTTP 80. For SSH 22, allow only the Lightsail browser. Nothing else. IPv6 off.
 - **Never attach the bucket to the server.**
 - The owner makes the bucket's access key: open the bucket, then **Permissions > Access keys > Create access key**. Keep the page open for step 4.
 
 ## 2. GoDaddy
 
-Add one record: type **A**, name `unshaken`, value = the server's fixed address. No AAAA record.
+For the domain `mahantai.com`, add one record: type **A**, name `unshaken`, value = the server's fixed address. No AAAA record.
 
 ## 3. Google
 
@@ -50,16 +50,25 @@ cd unshaken
 bash deploy/setup.sh
 ```
 
-It asks for your values, shows the database plan, and takes about 5 minutes. If you typed something wrong, remove that line from `.env` and run it again. For the Google values, use `sudo rm ~/.unshaken/authentication.live.json`.
+It asks for your values, shows the database plan, and takes about 5 minutes.
+
+**Typed something wrong?** Do this, then run the script again. It asks only for what is missing.
+
+| Wrong | Do |
+|---|---|
+| Web address | `rm deploy/front-door/.env` |
+| Google ID, secret or email | `sudo rm ~/.unshaken/authentication.live.json` |
+| Backup or Grafana value | Remove its line with `nano .env`. Leave the other lines alone |
 
 ## 5. Check before you use it
 
 - [ ] You can sign in. Another Google account sees "isn't invited yet".
 - [ ] `docker compose exec backup backup now`, then `docker compose exec backup backup restore` works.
-- [ ] A deleted copy can be brought back from the bucket's versions.
+- [ ] A deleted copy can be brought back: delete a test copy in the bucket, show its versions, and restore it.
+- [ ] The sign-in limit counts your real address, not the server's own (issue 51).
 - [ ] After `sudo reboot`, the app opens again by itself.
-- [ ] Grafana shows the server. Add the [dashboard](../docs/setup/grafana-dashboards.md) and the [email alerts](../docs/setup/grafana-alerts.md).
-- [ ] The app on your own computer no longer sends to Grafana, so the numbers don't mix: remove `COMPOSE_PROFILES` from its `.env`.
+- [ ] Grafana shows the server. Add the [dashboard](../docs/setup/grafana-dashboards.md) and the [email alerts](../docs/setup/grafana-alerts.md), and see that a test email arrives.
+- [ ] The app on your own computer no longer sends to Grafana, so the numbers don't mix: run `docker compose stop alloy` there, then remove `COMPOSE_PROFILES` from its `.env`.
 
 ## Update to a newer version
 
@@ -71,4 +80,21 @@ git pull
 bash deploy/setup.sh
 ```
 
-It makes a backup before it changes the database, and asks you first.
+It makes a backup before it changes the database, and asks you first. If you say no, the old version keeps running.
+
+## Go back to an older version
+
+Use the commit that worked before:
+
+```bash
+git checkout OLD_COMMIT
+bash deploy/setup.sh
+```
+
+If the update also changed the database, the older version can't read it. Then first bring back the copy that was made before the update:
+
+1. `docker compose exec backup backup list`, then `docker compose exec backup backup restore NAME`
+2. In `.env`, change the line to `POSTGRES_DB='restored_X'`, with the name it told you.
+3. Run the two commands above. What was saved after the update is only in the newer database.
+
+Later, `git checkout main` brings you to the newest version again.
