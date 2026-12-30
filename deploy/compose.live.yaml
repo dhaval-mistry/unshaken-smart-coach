@@ -52,6 +52,34 @@ services:
     mem_limit: 256m
     logging: *logging
 
+  # Copies the database to private storage every night. See deploy/README.md.
+  backup:
+    image: ghcr.io/dhaval-mistry/unshaken-backup:${UNSHAKEN_VERSION:?Set UNSHAKEN_VERSION to the full commit to run}
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 64m
+    logging: *logging
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${POSTGRES_DB:-unshaken_smart_coach}
+      PGUSER: ${POSTGRES_USER:-unshaken}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      # Only this part gets the storage key. Never attach the storage to the server in Lightsail:
+      # then every app on the server could open it.
+      BACKUP_BUCKET: ${BACKUP_BUCKET:?Set BACKUP_BUCKET to the name of the backup storage}
+      RCLONE_CONFIG_STORE_TYPE: s3
+      RCLONE_CONFIG_STORE_PROVIDER: AWS
+      RCLONE_CONFIG_STORE_REGION: ${BACKUP_REGION:-us-west-2}
+      RCLONE_CONFIG_STORE_NO_CHECK_BUCKET: "true"
+      RCLONE_CONFIG_STORE_ACCESS_KEY_ID: ${BACKUP_KEY_ID:?Set BACKUP_KEY_ID}
+      RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY: ${BACKUP_KEY_SECRET:?Set BACKUP_KEY_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 networks:
   default:
     ipam: { config: [{ subnet: 10.90.3.0/27, ip_range: 10.90.3.16/28 }] }

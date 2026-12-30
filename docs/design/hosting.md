@@ -38,7 +38,8 @@ WayHall costs about $21 a month today. While both servers run during the move, y
 | PostgreSQL | 120 (52 measured when quiet) | 256 |
 | Alloy, with the new server and database data | 200 (59 measured today) | 256 |
 | Front door and UNShaken web | 40 (14 measured for one) | 128 |
-| **Total** | **about 1,360, so about 690 free** | **1,996 with Linux, so it still fits** |
+| Backup, busy for a moment at night | under 64 | 64 |
+| **Total** | **about 1,420, so about 630 free** | **2,060 with Linux. The swap file covers the last 12** |
 
 - A 2 GB swap file is the reserve. One app that reaches its limit restarts without stopping the other.
 - **Move to 4 GB ($24)** if memory stays above 85% for 10 minutes, or an app is stopped for using too much.

@@ -3,7 +3,7 @@
 ```mermaid
 flowchart LR
     A[Pull request] --> B[Run all tests]
-    C[Merge to main] --> D[Run all tests] --> E[Build the API and web images] --> F[The server can download them]
+    C[Merge to main] --> D[Run all tests] --> E[Build the API, web and backup images] --> F[The server can download them]
 ```
 
 - [build.yml](build.yml) does all of this. If a test fails, no image is built.
