@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -107,6 +107,55 @@ test('sign out works after signing in again in another tab', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
   expect(await screen.findByRole('link', { name: 'Continue with Google' })).toBeTruthy()
   expect(sent(fetch, '/auth/logout')[1]!.headers).toMatchObject({ 'X-CSRF-Token': 'newer-proof' })
+})
+
+test('I can ask to delete my account, after a question', async () => {
+  const fetch = open('/profile', {
+    'GET /auth/onboarding': [NO], 'GET /auth/session': [SESSION],
+    'POST /profile/delete-request': [{ status: 503, body: {} }, { status: 204 }],
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete my account' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Keep my account' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(sent(fetch, '/profile/delete-request')).toHaveLength(0)
+
+  await userEvent.click(screen.getByRole('button', { name: 'Delete my account' }))
+  const yes = within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete my account' })
+  await userEvent.click(yes)
+  expect((await screen.findByRole('alert')).textContent).toContain('Please try again')
+  await userEvent.click(yes)
+  expect((await screen.findByRole('status')).textContent).toContain('was sent')
+  expect(screen.getByRole('link', { name: 'Continue with Google' })).toBeTruthy()
+  expect(sent(fetch, '/profile/delete-request')[1]!.headers).toMatchObject({ 'X-CSRF-Token': 'session-proof' })
+})
+
+test.each<[string, number, string]>([
+  ['another account signed in from another tab: nothing is deleted', 403, 'nothing was deleted'],
+  ['the sign-in ended: the app does not say it worked', 401, "can't tell if your delete request was sent"],
+])('asking to delete when %s', async (_, status, message) => {
+  const fetch = open('/profile', {
+    'GET /auth/onboarding': [NO], 'GET /auth/session': [SESSION],
+    'POST /profile/delete-request': [{ status, body: {} }],
+  })
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete my account' }))
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete my account' }))
+  expect((await screen.findByRole('alert')).textContent).toContain(message)
+  expect(sent(fetch, '/profile/delete-request')).toHaveLength(1)
+})
+
+test('the owner has no delete button', async () => {
+  open('/profile', {
+    'GET /auth/onboarding': [NO], 'GET /people': [{ status: 200, body: { items: [] } }],
+    'GET /auth/session': [{ status: 200, body: { display_name: 'Jamie', preferred_weight_unit: 'lb', csrf_token: 'session-proof', is_owner: true } }],
+  })
+  expect(await screen.findByRole('button', { name: 'Sign out' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Delete my account' })).toBeNull()
+})
+
+test('someone who comes back is told their request was cancelled', async () => {
+  const fetch = open('/auth/welcome-back', { 'GET /auth/onboarding': [NO], 'GET /auth/session': [SESSION] })
+  expect((await screen.findByText(/^Welcome back, Jamie/)).textContent).toContain('delete request was cancelled')
+  expect(fetch.router.state.location.pathname).toBe('/')
 })
 
 test.each<[string, Reply, string]>([

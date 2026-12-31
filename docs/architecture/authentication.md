@@ -122,6 +122,20 @@ Verify invalid input, missing authentication/CSRF, two-user isolation and
 unchanged workout history. Account identity, email, avatar and other settings
 need separate decisions.
 
+## Deleting an account
+
+```mermaid
+flowchart LR
+    A[Active] -->|Delete my account| B[Disabled, with the date]
+    B -->|signs in again| A
+```
+
+- `POST /api/v1/profile/delete-request` disables the account, saves the date and ends every session. All data stays.
+- Signing in again makes it active, clears the date and opens `/auth/welcome-back`.
+- An account that is disabled without a date can't come back this way.
+- The owner is refused, so they can't lock themselves out.
+- Deleting for good is the owner's step, and is not built yet.
+
 ## Future providers
 
 Apple sign-in, provider-specific credentials and notifications, and account linking

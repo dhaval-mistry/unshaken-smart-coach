@@ -34,8 +34,9 @@ export function Privacy() {
       <h2>On your device</h2>
       <p>One cookie keeps you signed in. The browser also remembers small things, such as light or dark. Nothing follows you to other sites.</p>
       <h2>Have your data removed</h2>
-      <p>Ask the person who gave you the link to UNShaken. Private backups can hold it for some time after that.</p>
-      <p className="muted small">Last changed on December 30, 2026.</p>
+      <p>Open your Profile and choose <strong>Delete my account</strong>. You are signed out, and your account is switched off. Your data stays until the person who runs the app deletes it. They see your request and its date.</p>
+      <p>Changed your mind? Sign in again before then, and everything is back. After it is deleted, private backups can hold it for some time.</p>
+      <p className="muted small">Last changed on December 31, 2026.</p>
       <Link className="button" to="/">Back</Link>
     </main>
   )

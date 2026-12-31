@@ -47,6 +47,7 @@ SIGN_IN = (
     "/api/v1/auth/identities/apple/link",
     "/api/v1/auth/apple/notifications",
     "/api/v1/profile",
+    "/api/v1/profile/delete-request",
     "/api/v1/people",
 )
 TRAINING = (
@@ -80,6 +81,7 @@ SETTINGS = Settings(
     services=frozenset({"unshaken-backend", "unshaken-script", "unshaken-demo"}),
     operations=frozenset({
         "database", "lookup", "request", "script", "demo",
+        "account.delete_request", "account.return",
         "exercise.browse", "exercise.create", "exercise.read", "exercise.search", "exercise.select",
         "people.list", "profile.update", "progress.body.save", "progress.database",
         "progress.entry.delete", "progress.entry.save", "progress.read", "provider.resolve", "provider.search",
