@@ -1,17 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { ApiError } from '../api/client'
+import { api, ApiError } from '../api/client'
 import { signOut, type Preferences, type Session } from '../api/session'
 import { Ask } from '../components/Ask'
 import { LookChoice } from '../components/LookChoice'
 import { UnitChoice } from '../components/UnitChoice'
 import { saveProblem, useSession } from '../session'
 import { PeopleLink } from './People'
+import type { SignInProblem } from './SignIn'
 
 export function Profile({ session, onSaved, onSignedOut, onStale }: {
   session: Session
   onSaved: (saved: Preferences) => void
-  onSignedOut: () => void
+  onSignedOut: (why?: SignInProblem) => void
   onStale: () => void
 }) {
   const { send } = useSession()
@@ -60,11 +61,14 @@ export function Profile({ session, onSaved, onSignedOut, onStale }: {
     setBusy(true)
     setAskProblem('')
     try {
-      await send('/profile/delete-request', { method: 'POST' })
-      onSignedOut()
+      // Not `send`: it would try again with the newest sign-in, which can be another account.
+      await api('/profile/delete-request', { method: 'POST', csrfToken: session.csrf_token })
+      onSignedOut('delete-asked')
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return onSignedOut()
-      setAskProblem(saveProblem(error, "That didn't work. Your account is unchanged. Please try again."))
+      if (error instanceof ApiError && error.status === 401) return onSignedOut('delete-unsure')
+      setAskProblem(error instanceof ApiError && error.status === 403
+        ? 'Someone signed in again in another tab, so nothing was deleted. Reload this page, check the name, and try again.'
+        : saveProblem(error, "That didn't work. Please try again."))
       setBusy(false)
     }
   }

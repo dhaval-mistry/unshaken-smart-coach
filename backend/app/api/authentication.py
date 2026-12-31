@@ -344,7 +344,7 @@ async def update_profile(request: Request, values: ProfilePatch):
 async def ask_to_delete(request: Request):
     """Disable the caller's account until the owner deletes it. Signing in again brings it back."""
     from app.api.lookups import _get_database_resources
-    from app.db.auth_storage import request_deletion
+    from app.db.auth_storage import lock_person, request_deletion
     from app.db.readiness import DatabaseWorkUnavailable
 
     started = time.monotonic()
@@ -357,6 +357,7 @@ async def ask_to_delete(request: Request):
 
             def write(connection):
                 """Check the session and disable its person in one transaction."""
+                lock_person(connection, token_hash(token))
                 profile = resolve_session(connection, token)
                 if profile is None:
                     raise HTTPException(401)

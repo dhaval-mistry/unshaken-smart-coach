@@ -69,8 +69,8 @@ function Main() {
   }
 
   const saved = (changes: Preferences) => setState({ ...state, session: { ...state.session, ...changes } })
-  const signedOut = () => {
-    setProblem(undefined)
+  const signedOut = (why?: SignInProblem) => {
+    setProblem(why)
     setState({ step: 'signed-out' })
     void navigate('/', { replace: true })
   }

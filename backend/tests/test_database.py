@@ -1107,6 +1107,31 @@ def test_asking_to_delete_disables_only_the_caller_and_keeps_their_data(engine, 
             s.workout_sessions.c.id == workout)).scalar_one() == who['user_id']
 
 
+def test_two_devices_asking_to_delete_at_once_never_block_each_other(engine, exercise_api):
+    """One asks. The other finds itself signed out, not a database error."""
+    from app.auth.sessions import csrf_token, new_token, token_hash
+
+    browser, other, headers, _ = exercise_api
+    path = '/api/v1/profile/delete-request'
+    for _ in range(8):
+        with engine.begin() as c:
+            tokens = [_google_session_for_test(c, 'Two devices'), new_token()]
+            first = c.execute(sa.select(s.auth_sessions).where(
+                s.auth_sessions.c.token_hash == token_hash(tokens[0]))).mappings().one()
+            c.execute(s.auth_sessions.insert().values(
+                token_hash=token_hash(tokens[1]), user_id=first['user_id'], identity_id=first['identity_id']))
+
+        def ask(pair):
+            """Send the request from one device."""
+            client, token = pair
+            client.cookies.clear()
+            client.cookies.set('__Host-unshaken_session', token)
+            return client.post(path, headers={**headers, 'X-CSRF-Token': csrf_token(token)}).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(ask, zip((browser, other), tokens))) == [204, 401]
+
+
 def test_an_active_account_never_has_a_delete_request(engine):
     """Coming back must always clear the date."""
     rejects(engine, lambda c: c.execute(s.users.update().where(s.users.c.id == user(c)).values(

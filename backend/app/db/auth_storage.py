@@ -15,12 +15,19 @@ def update_profile_preferences(connection: Connection, user_id, values):
     ).values(**values).returning(users.c.display_name, users.c.preferred_weight_unit)).mappings().one_or_none()
 
 
+def lock_person(connection: Connection, digest: bytes) -> None:
+    """Hold this session's person first, so two devices asking at once wait instead of blocking each other."""
+    from app.db.schema import auth_sessions, users
+
+    connection.execute(sa.select(users.c.id).join(auth_sessions, auth_sessions.c.user_id == users.c.id).where(
+        auth_sessions.c.token_hash == digest).with_for_update(of=users, key_share=True))
+
+
 def request_deletion(connection: Connection, user_id) -> None:
     """Disable the account, remember when, and sign the person out everywhere. Their data stays."""
     from app.db.schema import auth_sessions, users
 
     now = sa.func.clock_timestamp()
-    # The person first: a sign-in at the same moment waits, or is signed out below.
     connection.execute(users.update().where(users.c.id == user_id, users.c.status == 'active').values(
         status='disabled', deletion_requested_at=now))
     connection.execute(auth_sessions.update().where(
