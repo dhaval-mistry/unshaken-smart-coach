@@ -4,7 +4,7 @@ Approved by the owner on 2026-12-29. **Both apps are live on this server:** UNSh
 
 | Part | Now |
 |---|---|
-| UNShaken | Live, only for the owner |
+| UNShaken | Live. Anyone can sign in with Google |
 | WayHall | Live. Its logs, metrics and traces do not go to Grafana |
 | Backups | Every night. A full restore worked, and so did bringing back a deleted file |
 | Dashboard | In Grafana Cloud |
