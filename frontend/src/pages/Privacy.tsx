@@ -1,7 +1,10 @@
+import { useEffect } from 'react'
 import { Link } from 'react-router'
 
 /** Anyone can read this, also without signing in. Keep it true when the app changes. */
 export function Privacy() {
+  // The link to it is at the bottom of other pages.
+  useEffect(() => { document.documentElement.scrollTop = 0 }, [])
   return (
     <main className="page privacy">
       <h1>Privacy</h1>
@@ -10,6 +13,7 @@ export function Privacy() {
       <ul>
         <li>The ID number Google gives us for your account, so we know it's you next time.</li>
         <li>The name you type, and your choice of pounds or kilograms.</li>
+        <li>When you joined and last signed in.</li>
         <li>Your templates, workouts and the exercises you add.</li>
         <li>For a short time, a scrambled form of your internet address, to limit sign-in attempts.</li>
       </ul>

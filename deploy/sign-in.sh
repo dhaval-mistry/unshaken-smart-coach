@@ -28,8 +28,8 @@ sudo chown 10001:10001 "$settings.new"
 sudo chmod 400 "$settings.new"
 sudo mv "$settings.new" "$settings"
 
-# They read the file only when they start.
-docker compose up -d --wait --no-deps --force-recreate backend caddy
+# They read the file only when they start. If that fails, the check below still tells the truth.
+docker compose up -d --wait --no-deps --force-recreate backend caddy || echo "The restart had a problem." >&2
 # Ask the running app itself, so this never claims more than what is true.
 now=$(docker compose exec -T backend python -c '
 from app.auth.settings import load_auth_settings
