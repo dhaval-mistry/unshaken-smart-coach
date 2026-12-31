@@ -40,7 +40,21 @@ def _asked(settings, name):
 def test_without_a_list_everyone_may_sign_in_on_this_computer(load):
     settings = load()
     assert settings.allows(None) and settings.allows("a@example.com")
-    assert _asked(settings, "scope") == ["openid"] and _asked(settings, "prompt") is None
+    assert _asked(settings, "scope") == ["openid email"] and _asked(settings, "prompt") is None
+    assert not settings.is_owner("a@example.com") and not settings.is_owner(None)
+
+
+@pytest.mark.parametrize("values", [{}, {"open_to_everyone": True}])
+def test_only_the_first_email_on_the_list_is_the_owner(load, values):
+    settings = load(origin="https://app.example.com",
+                    allowed_emails=[" Owner@Example.com ", "kate@example.com"], **values)
+    assert settings.is_owner("OWNER@example.com")
+    for other in (None, "", "kate@example.com", "owner@example.com.evil.test", "\u212aate@example.com"):
+        assert not settings.is_owner(other)
+
+
+def test_the_settings_file_cannot_name_an_owner_beside_the_list(load):
+    assert not load(owner_email="other@example.com").is_owner("other@example.com")
 
 
 def test_with_a_list_only_those_emails_may_sign_in(load):
@@ -55,10 +69,10 @@ def test_with_a_list_only_those_emails_may_sign_in(load):
 
 
 @pytest.mark.parametrize("values", [{}, {"allowed_emails": ["owner@example.com"]}])
-def test_open_to_everyone_lets_all_in_and_asks_for_no_email(load, values):
+def test_open_to_everyone_lets_all_in(load, values):
     settings = load(origin="https://app.example.com", open_to_everyone=True, **values)
     assert settings.allows(None) and settings.allows("stranger@example.com")
-    assert _asked(settings, "scope") == ["openid"] and _asked(settings, "prompt") is None
+    assert _asked(settings, "scope") == ["openid email"] and _asked(settings, "prompt") is None
 
 
 def test_closing_again_follows_the_list(load):

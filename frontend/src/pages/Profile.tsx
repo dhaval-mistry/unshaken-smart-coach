@@ -5,6 +5,7 @@ import { signOut, type Preferences, type Session } from '../api/session'
 import { LookChoice } from '../components/LookChoice'
 import { UnitChoice } from '../components/UnitChoice'
 import { saveProblem, useSession } from '../session'
+import { PeopleLink } from './People'
 
 export function Profile({ session, onSaved, onSignedOut, onStale }: {
   session: Session
@@ -68,6 +69,7 @@ export function Profile({ session, onSaved, onSignedOut, onStale }: {
         <button className="button primary" disabled={busy}>Save</button>
       </form>
       <LookChoice />
+      {session.is_owner && <PeopleLink />}
       <button className="button" disabled={busy} onClick={leave}>Sign out</button>
       <Link className="quiet-link" to="/privacy">Privacy</Link>
     </div>

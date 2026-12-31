@@ -62,8 +62,10 @@ Then recreate the backend and Caddy so the API reads it.
 
 - **Open to everyone:** add `"open_to_everyone": true`. Then the list is kept but not used. On the server, run `bash deploy/sign-in.sh open`, and `closed` to use the list again.
 - On a real web address, sign-in stays off without a list or that choice. On `localhost`, both are optional.
-- The app asks Google for the email only when it uses the list. It compares the
-  email and never saves or logs it. Accounts are still found by Google's ID, never by email.
+- The app saves the email Google proved, and updates it at every sign-in. It never logs it.
+  Accounts are still found by Google's ID, never by email.
+- **The first email on the list is the owner.** Only that person sees who has registered: name, email,
+  join date and last sign-in. The server refuses everyone else.
 - Taking an email off the list stops new sign-ins. An open session ends within 8 hours,
   and someone already on the welcome form has 5 minutes to finish it.
 - If sign-in stays off, look for `authentication_settings_unusable` in the API's log. It means

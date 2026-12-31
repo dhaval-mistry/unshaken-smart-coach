@@ -47,6 +47,7 @@ SIGN_IN = (
     "/api/v1/auth/identities/apple/link",
     "/api/v1/auth/apple/notifications",
     "/api/v1/profile",
+    "/api/v1/people",
 )
 TRAINING = (
     "/api/v1/exercises",
@@ -75,7 +76,7 @@ SETTINGS = Settings(
     operations=frozenset({
         "database", "lookup", "request", "script", "demo",
         "exercise.browse", "exercise.create", "exercise.read", "exercise.search", "exercise.select",
-        "profile.update", "provider.resolve", "provider.search",
+        "people.list", "profile.update", "provider.resolve", "provider.search",
         "workout.active", "workout.cancel", "workout.database", "workout.exercise.add",
         "workout.exercise.remove", "workout.finish", "workout.history.detail", "workout.history.list",
         "workout.performance.list", "workout.set.complete", "workout.set.remove", "workout.sets.add",

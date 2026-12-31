@@ -33,7 +33,7 @@ docker compose up -d --wait --no-deps --force-recreate backend caddy || echo "Th
 # Ask the running app itself, so this never claims more than what is true.
 now=$(docker compose exec -T backend python -c '
 from app.auth.settings import load_auth_settings
-print("closed" if load_auth_settings().needs_email else "open")
+print("closed" if load_auth_settings().list_only else "open")
 ' 2>/dev/null </dev/null || true)
 if [ "$now" != "$who" ]; then
   echo "PROBLEM: sign-in is not $who. Run bash deploy/setup.sh, then this command again." >&2

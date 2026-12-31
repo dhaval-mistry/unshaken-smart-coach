@@ -74,7 +74,7 @@ def resolve_session(connection: Connection, token: str):
             session.created_at + sa.text("interval '8 hours'") > now,
             session.last_seen_at + sa.text("interval '30 minutes'") > now,
         ).values(last_seen_at=sa.func.greatest(session.last_seen_at, now)).returning(
-            user.id, user.display_name, user.preferred_weight_unit, session.identity_id,
+            user.id, user.display_name, user.preferred_weight_unit, session.identity_id, identity.email_at_login,
         )
     ).mappings().one_or_none()
 

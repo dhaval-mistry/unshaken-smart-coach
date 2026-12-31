@@ -24,6 +24,8 @@ class AuthSettings:
     allowed_emails: frozenset[str] | None = field(default=None, repr=False)
     # Lets every Google account in, and keeps the list for closing again.
     open_to_everyone: bool = False
+    # The first email on the list. Only this person sees who has registered.
+    owner_email: str | None = field(default=None, repr=False)
 
     def callback(self, provider: str) -> str:
         """Return the single registered callback for the selected provider."""
@@ -32,21 +34,27 @@ class AuthSettings:
         return f"{self.origin}/api/v1/auth/{provider}/callback"
 
     @property
-    def needs_email(self) -> bool:
-        """Only a list needs the email. Otherwise the app never asks for it."""
+    def list_only(self) -> bool:
+        """Say whether only the people on the list may sign in."""
         return self.allowed_emails is not None and not self.open_to_everyone
 
     def allows(self, email: str | None) -> bool:
         """Check a verified email against the list, if there is one to follow."""
-        if not self.needs_email:
-            return True
-        # Some foreign letters turn into English ones when compared, so refuse them.
-        return email is not None and email.isascii() and _plain(email) in self.allowed_emails
+        return not self.list_only or _matches(email, self.allowed_emails)
+
+    def is_owner(self, email: str | None) -> bool:
+        """Check a verified email against the owner's. Without a list, nobody is the owner."""
+        return self.owner_email is not None and _matches(email, {self.owner_email})
 
 
 def _plain(email: str) -> str:
     """Ignore capital letters and outer spaces when comparing emails."""
     return email.strip().casefold()
+
+
+def _matches(email: str | None, emails) -> bool:
+    """Some foreign letters turn into English ones when compared, so refuse them."""
+    return email is not None and email.isascii() and _plain(email) in emails
 
 
 def _email_list(values) -> frozenset[str]:
@@ -69,8 +77,11 @@ def load_auth_settings() -> AuthSettings:
             version: base64.b64decode(key, validate=True)
             for version, key in values.get("encryption_keys", {}).items()
         }
+        values["owner_email"] = None
         if "allowed_emails" in values:
-            values["allowed_emails"] = _email_list(values["allowed_emails"])
+            emails = values["allowed_emails"]
+            values["allowed_emails"] = _email_list(emails)
+            values["owner_email"] = _plain(emails[0])
         settings = AuthSettings(**values)
         origin = urlsplit(settings.origin)
         if (origin.scheme != "https" or not origin.hostname or origin.username

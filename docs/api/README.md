@@ -15,6 +15,7 @@ flowchart LR
 | Finish my first sign-in | `GET` and `POST /api/v1/auth/onboarding` | |
 | Sign out | `POST /api/v1/auth/logout` | |
 | Change my name or unit | `PATCH /api/v1/profile` | |
+| See who has registered | `GET /api/v1/people` | Only the owner |
 | **Fill a form** with types and body parts | `GET /api/v1/exercise-categories`, `GET /api/v1/body-parts` | [Shared rules](foundation.md#lists-for-forms) |
 | **Find exercises** | `GET /api/v1/exercises` | [Exercises](exercises.md) |
 | See how to do one | `GET /api/v1/exercises/{id}` | |

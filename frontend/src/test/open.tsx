@@ -5,7 +5,7 @@ import { App } from '../App'
 
 export type Reply = { status: number; body?: unknown } | 'offline'
 export const NO: Reply = { status: 401, body: { error: { code: 'unauthorized', request_id: 'r1' } } }
-export const SESSION: Reply = { status: 200, body: { display_name: 'Jamie', preferred_weight_unit: 'lb', csrf_token: 'session-proof' } }
+export const SESSION: Reply = { status: 200, body: { display_name: 'Jamie', preferred_weight_unit: 'lb', csrf_token: 'session-proof', is_owner: false } }
 export const SIGNED_IN: Record<string, Reply[]> = { 'GET /auth/onboarding': [NO], 'GET /auth/session': [SESSION] }
 
 export const NO_WORKOUT: Reply = { status: 404, body: { error: { code: 'not_found', request_id: 'r2' } } }

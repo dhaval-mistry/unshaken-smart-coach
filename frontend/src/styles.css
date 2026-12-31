@@ -244,6 +244,9 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .page.privacy { max-width: 620px; margin: 0 auto; padding: 32px 24px 48px; }
 .privacy h2 { margin-top: 12px; font-size: 20px; line-height: 26px; }
 .privacy ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 22px; }
+.people-link, .people-link span { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sorting { display: flex; align-items: flex-end; gap: 12px; }
+.sorting .field { flex: 1; min-width: 0; }
 .hero { margin: 28px 0 16px; font-size: 44px; line-height: 48px; letter-spacing: -0.03em; }
 
 /* Signed-in screens: phone first */

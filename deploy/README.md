@@ -44,6 +44,8 @@ flowchart LR
 | Everyone with a Google account | `bash deploy/sign-in.sh open` |
 | Only the emails on my list | `bash deploy/sign-in.sh closed` |
 
+To see who has registered, sign in with the first email on the list and open **Profile > People**.
+
 After closing, people who joined keep their data, but can't sign in unless they are on the list.
 
 ## Private files on the server
@@ -52,7 +54,7 @@ After closing, people who joined keep their data, but can't sign in unless they 
 |---|---|
 | `deploy/front-door/.env` | The two web addresses: `UNSHAKEN_ADDRESS` and `WAYHALL_ADDRESS` |
 | `.env` in the main folder | UNShaken's own settings and passwords, `UNSHAKEN_VERSION`: the commit to run, and the storage values: `BACKUP_BUCKET`, `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET`, and `BACKUP_REGION` if it isn't `us-east-2` |
-| The Google settings file | Google values, allowed emails, and whether sign-in is open to everyone. User `10001` must own it, or sign-in stays off |
+| The Google settings file | Google values, allowed emails with yours first, and whether sign-in is open to everyone. User `10001` must own it, or sign-in stays off |
 
 After a change to a Caddyfile, use `docker compose up -d --force-recreate caddy`. A plain `up -d` keeps the old rules.
 

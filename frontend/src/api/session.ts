@@ -2,7 +2,7 @@ import { api, ApiError } from './client'
 
 export type WeightUnit = 'lb' | 'kg'
 export type Preferences = { display_name: string; preferred_weight_unit: WeightUnit }
-export type Session = Preferences & { csrf_token: string }
+export type Session = Preferences & { csrf_token: string; is_owner: boolean }
 
 export type SignInState =
   | { step: 'signed-out' }
