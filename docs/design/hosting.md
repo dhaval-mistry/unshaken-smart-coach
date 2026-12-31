@@ -6,10 +6,10 @@ Approved by the owner on 2026-12-29. **Both apps are live on this server:** UNSh
 |---|---|
 | UNShaken | Live, only for the owner |
 | WayHall | Live. Its logs, metrics and traces do not go to Grafana |
-| Backups | Every night. A full restore worked |
+| Backups | Every night. A full restore worked, and so did bringing back a deleted file |
 | Dashboard | In Grafana Cloud |
 | Email alerts | Later, the owner's choice |
-| WayHall's old servers | Still run as the way back, until 2027-01-06 at least |
+| WayHall's old server | Deleted on 2026-12-30 |
 
 ```mermaid
 flowchart TB
@@ -35,7 +35,7 @@ flowchart TB
 | HTTPS, Grafana Cloud free plan, building the apps on GitHub | $0 |
 | **Both apps** | **$13, plus Bedrock use** |
 
-WayHall's old servers cost about $21 a month. You pay for both until the old ones are deleted.
+WayHall's old server cost about $21 a month. It is deleted.
 
 ## Memory (2,048 MB)
 
@@ -65,7 +65,7 @@ This was the plan. With both apps live, a full Stock Lens run used 54% of the se
 | The stored AWS key leaks | It can only do what WayHall's server role does today: its Bedrock models, the Digital Twin chat and web search. Replaced every 90 days |
 | Open ports | Only 80 and 443 are open to everyone. Port 22 is open only to the Lightsail console, which you use to reach the server. The database is never open |
 | Someone breaks into an app | Two firewall rules keep every app away from the server's own SSH and AWS sign-in |
-| Fake visitor addresses get around the sign-in limit | The API trusts only our front door. Not checked on the real server yet (issue 51) |
+| Fake visitor addresses get around the sign-in limit | The API trusts only our front door. Checked on the live server on 2026-12-30. |
 
 ## What you see in Grafana
 
@@ -81,11 +81,11 @@ This was the plan. With both apps live, a full Stock Lens run used 54% of the se
 
 ## Backups
 
-Every night, a copy of the database goes to private storage outside the server. We keep 14 days. It should be possible to bring back a deleted copy, but this is not tested yet. A full restore worked on 2026-12-29. We test it again every 3 months. If the server is lost, you lose one day at most, as long as the last backup worked. Until the email alerts exist, look at the backup's age in Grafana.
+Every night, a copy of the database goes to private storage outside the server. We keep 14 days. The storage keeps old versions, so a deleted copy can be brought back: this worked with a test file on 2026-12-30. A full restore worked on 2026-12-29. We test it again every 3 months. If the server is lost, you lose one day at most, as long as the last backup worked. Until the email alerts exist, look at the backup's age in Grafana.
 
 ## Steps
 
-Steps 1 to 5 are done. Step 6 runs until 2027-01-06.
+All steps are done. The owner chose to delete the old server on 2026-12-30, without waiting the 7 days.
 
 ```mermaid
 flowchart TD
@@ -100,8 +100,8 @@ flowchart TD
     I --> J["7. Delete the old servers"]
 ```
 
-- **Going back:** put the old WayHall record back. The old server keeps running until step 7.
-- **Before step 7**, we copy the saved Stock Lens reports, because deleting the old server deletes them. We also check if the old QueryQuest site still runs.
+- **Going back** to the old server is no longer possible. WayHall's repository still has the code to build it again.
+- **Before step 7**, the saved Stock Lens reports were copied. The old QueryQuest site was already gone.
 
 **Later, as separate work:** the UNShaken door in the WayHall hall. Before friends join UNShaken: a license, a privacy note and a way to delete an account.
 

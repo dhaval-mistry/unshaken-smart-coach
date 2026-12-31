@@ -33,7 +33,7 @@ flowchart LR
 - WayHall can't reach UNShaken's API or database directly, because they share no network. It can only open the public page, like any visitor.
 - If someone breaks into an app, two firewall rules keep them away from the server's own SSH and its AWS sign-in. The rules start before the apps, also after a restart.
 - Each part has a memory limit, so one app can't take everything.
-- The sign-in limit counts the visitor's real address. The front door replaces any address a visitor claims. Not checked on the real server yet (issue 51).
+- The sign-in limit counts the visitor's real address. The front door replaces any address a visitor claims. Checked on the live server on 2026-12-30.
 - In GoDaddy, add only an **A** record. With an AAAA record, Docker may hide visitors' real addresses.
 
 ## Private files on the server
@@ -68,7 +68,19 @@ flowchart LR
 - A missed night is made up within 15 minutes after the server is back.
 - Old copies go only after a new one is saved.
 - **Never attach the storage to the server in Lightsail.** Then WayHall could open it too. Only the backup part gets the key.
-- Turn on versioning for the storage. **Not tested yet:** that a deleted copy can really be brought back.
+- Turn on versioning for the storage. Then a copy deleted by mistake can be brought back.
+
+**Bring back a deleted copy:** the first command shows the old versions. In the second, put the name you need in place of `OLD` and its normal name in place of `NAME`. Keep `.dump` at the end.
+
+- `OLD`: `unshaken-20261230T091444Z-v2026-12-30-091500-000.dump`
+- `NAME`: `unshaken-20261230T091444Z.dump`
+
+```bash
+docker compose exec backup sh -c 'rclone lsf --s3-versions "store:$BACKUP_BUCKET/database/"'
+docker compose exec backup sh -c 'rclone copyto --s3-versions "store:$BACKUP_BUCKET/database/OLD" "store:$BACKUP_BUCKET/database/NAME"'
+```
+
+Then run `docker compose exec backup backup restore NAME` the same day. A copy older than 14 days is removed again after the next backup.
 
 **Use the restored database** (here `restored_X`):
 
