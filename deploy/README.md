@@ -68,7 +68,14 @@ flowchart LR
 - A missed night is made up within 15 minutes after the server is back.
 - Old copies go only after a new one is saved.
 - **Never attach the storage to the server in Lightsail.** Then WayHall could open it too. Only the backup part gets the key.
-- Turn on versioning for the storage. **Not tested yet:** that a deleted copy can really be brought back.
+- Turn on versioning for the storage. Then a copy deleted by mistake can be brought back.
+
+**Bring back a deleted copy:** the first command shows the old versions. Put the name you need in place of `OLD`, and the same name without the `-v...` part in place of `NAME`.
+
+```bash
+docker compose exec backup sh -c 'rclone lsf --s3-versions "store:$BACKUP_BUCKET/database/"'
+docker compose exec backup sh -c 'rclone copyto --s3-versions "store:$BACKUP_BUCKET/database/OLD" "store:$BACKUP_BUCKET/database/NAME"'
+```
 
 **Use the restored database** (here `restored_X`):
 

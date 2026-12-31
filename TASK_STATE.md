@@ -514,11 +514,11 @@
   here, and #1 to #3 in AIFrameworkHub. UNShaken is live since 2026-12-29, WayHall since 2026-12-30.
 - #118: A list of allowed emails in the private settings file. Sign-in stays off on a real web address without it. No database change.
 - #119: The front door and live settings are in `deploy/`, tested with `scripts/verify_front_door.py`. The shared part of the web server's
-  settings moved to `local/auth/app.caddy`. #51 stays open until the real server is checked in #123.
+  settings moved to `local/auth/app.caddy`. #51 was checked on the live server on 2026-12-30: the sign-in limit counts each visitor's own address, and forged addresses don't help.
 - #120: GitHub runs all tests on each pull request. After a merge to main it builds two images, marked with the commit
   (`.github/workflows/build.yml`). The server will download them.
 - #121: A small `backup` part on the live server copies the database to private storage every night, keeps 14 days and restores with one
-  command (`deploy/backup/`). Tested with pretend storage. On the live server a real backup and a full restore worked. Not tested: bringing back a deleted copy.
+  command (`deploy/backup/`). Tested with pretend storage. On the live server a real backup, a full restore and bringing back a deleted test file worked.
 - #122: On the live server Alloy also sends the numbers and errors of the server and the database (`observability/alloy/server.alloy`).
   A fourth dashboard and six email alerts are in `observability/`. The dashboard is in Grafana Cloud. The owner chose to add the alerts later.
 - Changed by the owner on 2026-12-29: UNShaken goes live first, WayHall later, and WayHall's logs stay out of Grafana.
@@ -527,8 +527,8 @@
   2026-12-29, in Ohio (us-east-2). UNShaken is live there for the owner only. Checked on the real server: sign-in, a refused Google
   account, backup and restore, a restart, closed ports, and the dashboard.
 - WayHall runs on the same server since 2026-12-30. A full Stock Lens run used 54% of the server's
-  memory at most. The old WayHall servers still run as the way back.
+  memory at most. The old WayHall server was deleted on 2026-12-30.
 - #133: Two firewall rules keep the apps away from the server's own SSH and AWS sign-in (`deploy/firewall/`). Tested on a temporary Ubuntu
-  24.04 with restarts. Not on the live server yet: the owner runs `deploy/setup.sh` there after the merge.
-- Next: #51 on the real server; bring back a deleted backup copy; after 2027-01-06 delete the old WayHall servers, each with the owner's
-  yes. Later: email alerts. The AI coach waits for the owner.
+  24.04 with restarts. On the live server since 2026-12-30: `deploy/firewall/check.sh` said `OK` for every network.
+- Next: a design against bots and attacks, for the owner's approval; then what UNShaken needs before friends join: a license, a privacy
+  note and a way to delete an account. Later: email alerts. The AI coach waits for the owner.

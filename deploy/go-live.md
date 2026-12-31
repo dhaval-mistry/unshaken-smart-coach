@@ -64,8 +64,8 @@ It asks for your values, shows the database plan, and takes about 5 minutes.
 
 - [ ] You can sign in. Another Google account sees "isn't invited yet".
 - [ ] `docker compose exec backup backup now`, then `docker compose exec backup backup restore` works.
-- [ ] A deleted copy can be brought back: delete a test copy in the bucket, show its versions, and restore it.
-- [ ] The sign-in limit counts your real address, not the server's own (issue 51).
+- [ ] A deleted file can be brought back: put a test file in the storage, delete it, and [bring it back](README.md#backups).
+- [ ] The sign-in limit counts each visitor's own address: open `/api/v1/auth/google/start` 11 times on the computer until it says "Try again later". A phone on mobile data can still open Google's page.
 - [ ] An app can't reach the server's own SSH or AWS sign-in: `sh deploy/firewall/check.sh` says `OK` for every network.
 - [ ] After `sudo reboot`, the app opens again by itself.
 - [ ] Grafana shows the server. Add the [dashboard](../docs/setup/grafana-dashboards.md) and the [email alerts](../docs/setup/grafana-alerts.md), and see that a test email arrives.
