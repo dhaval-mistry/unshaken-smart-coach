@@ -63,6 +63,7 @@ export function People() {
         {data && !person && <p role="alert">This person isn't here any more.</p>}
         {person && (
           <OnePerson
+            key={person.id}
             person={person}
             onChanged={() => { setNotice('Something changed for this person, so nothing was deleted. Look again before you delete.'); reload() }}
             onDeleted={() => { setNotice(`${person.display_name} was deleted.`); reload(); void navigate('/people', { replace: true }) }}

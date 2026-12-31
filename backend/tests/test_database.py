@@ -707,6 +707,18 @@ def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path,
             connection.execute(s.users.update().where(s.users.c.id == before["id"]).values(status="disabled"))
         assert sign_in(later).headers["location"] == "/auth/error"
         assert person()["status"] == "disabled"
+
+        # Deleted for good: the same Google account starts again as a new person.
+        from app.db.people import delete_person
+
+        with app_engine(engine).begin() as connection:
+            assert delete_person(connection, before["id"], None) == "deleted"
+        again = TestClient(app, base_url=origin, follow_redirects=False, client=("127.0.0.8", 12345))
+        assert sign_in(again).headers["location"] == f"{origin}/auth/complete"
+        assert again.get("/api/v1/auth/session").status_code == 401
+        proof = {"Origin": origin, "X-CSRF-Token": again.get("/api/v1/auth/onboarding").json()["csrf_token"]}
+        assert again.post("/api/v1/auth/onboarding", json=data, headers=proof).status_code == 200
+        assert person()["id"] != before["id"]
         if exporter is not None:
             assert {
                 "HTTP GET /api/v1/auth/google/callback",

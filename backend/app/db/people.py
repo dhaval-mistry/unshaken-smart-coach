@@ -29,7 +29,8 @@ def delete_person(connection: Connection, person, seen_request) -> str:
 
     `seen_request` is the request date the owner saw. If it changed since, nothing is deleted.
     """
-    # Waits for anything the person is saving right now, and stops new changes.
+    # Stops new changes. If the person saves or signs in at this very moment, the database may refuse one
+    # of the two. Then that one changes nothing, and trying again works.
     row = connection.execute(sa.select(users.c.deletion_requested_at).where(
         users.c.id == person).with_for_update()).one_or_none()
     if row is None:
