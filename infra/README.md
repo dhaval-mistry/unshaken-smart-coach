@@ -1,5 +1,4 @@
 # Infrastructure
 
-Local container and future cloud infrastructure configuration will live here.
-The root `compose.yaml` remains at the repository root so local setup commands
-stay short and discoverable.
+This folder is empty. The live server's files are in [`deploy/`](../deploy/README.md),
+and the local setup is `compose.yaml` in the main folder.
