@@ -125,7 +125,7 @@ def test_schema_and_seed_contract(engine):
     with engine.connect() as c:
         inspector=sa.inspect(c)
         assert set(inspector.get_table_names())==set(s.metadata.tables)|{"alembic_version"}
-        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==149
+        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==150
         # The human-readable dictionary is an independent nullability contract.
         import re
         design=(Path(__file__).resolve().parents[2]/'docs/database/design.md').read_text(encoding='utf-8')
@@ -156,7 +156,7 @@ def test_schema_and_seed_contract(engine):
             assert {i.name for i in table.indexes}<=actual_indexes
             assert {i.name for i in table.constraints if isinstance(i,sa.CheckConstraint) and i.name is not None} <= {
                 i["name"] for i in inspector.get_check_constraints(table.name)}
-        assert MigrationContext.configure(c).get_current_revision()=="0011_simple_types"
+        assert MigrationContext.configure(c).get_current_revision()=="0012_onboarding_email"
         cats=c.execute(sa.select(s.exercise_categories).order_by(s.exercise_categories.c.sort_order)).mappings().all()
         assert [x["name"] for x in cats]==["Barbell","Dumbbell","Kettlebell","Cable","Machine","Bodyweight","Resistance Band","Duration","Reps Only","Other","Assisted Bodyweight","Cardio","Small Equipment"]
         assert [x["id"] for x in cats]==[1,2,9,11,12,4,10,8,6,3,5,7,13]
@@ -216,7 +216,7 @@ def test_plan_and_repeat_upgrade_are_read_only_at_head(engine):
     """No migration/seed recreation at head and stale approval tokens fail."""
     with engine.connect() as c:
         details,token=migration_plan(c,database_url())
-        assert details["current_revision"]=="0011_simple_types" and details["planned_migrations"]==[]
+        assert details["current_revision"]=="0012_onboarding_email" and details["planned_migrations"]==[]
         count=c.execute(sa.select(sa.func.count()).select_from(s.exercise_categories)).scalar_one()
     config=alembic_config()
     config.attributes["disposable_test"]=True
@@ -246,7 +246,7 @@ def test_fresh_downgrade_upgrade_and_seed_conflict(engine,monkeypatch):
         with pytest.raises(RuntimeError,match="cannot be undone"):
             command.downgrade(cfg,"base")
         with database_engine(url).connect() as c:
-            assert MigrationContext.configure(c).get_current_revision()=="0011_simple_types"
+            assert MigrationContext.configure(c).get_current_revision()=="0012_onboarding_email"
     url=new_disposable_database(engine,"older_rollback")
     with monkeypatch.context() as patch:
         patch.setenv("DATABASE_URL",url.render_as_string(hide_password=False))
@@ -580,7 +580,8 @@ def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path,
                    and "HttpOnly" in cookie and "SameSite=lax" in cookie for cookie in cookies)
         current = browser.get("/api/v1/auth/session")
         assert current.status_code == 200, current.text
-        assert set(current.json()) == {"display_name", "preferred_weight_unit", "csrf_token"}
+        assert set(current.json()) == {"display_name", "preferred_weight_unit", "csrf_token", "is_owner"}
+        assert current.json()["is_owner"] is False
         assert current.json()["preferred_weight_unit"] == "lb"
         assert current.headers["cache-control"] == "no-store"
         def sign_in(target):
@@ -662,6 +663,25 @@ def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path,
         returning = TestClient(app, base_url=origin, follow_redirects=False, client=("127.0.0.5", 12345))
         assert sign_in(returning).headers["location"] == "/auth/not-invited"
         assert "__Host-unshaken_session" not in returning.cookies
+
+        # The email is kept from the first sign-in, follows every later one, and must be proven.
+        def saved():
+            with engine.connect() as connection:
+                return connection.execute(sa.select(
+                    s.user_identities.c.email_at_login, s.user_identities.c.email_verified,
+                ).where(s.user_identities.c.subject == subject)).one()
+
+        assert saved() == ("Owner@example.com", True)
+        app.state.authentication.settings = replace(
+            invited_only, open_to_everyone=True, owner_email="owner@example.com")
+        assert guest.get("/api/v1/auth/session").json()["is_owner"] is True
+        later = TestClient(app, base_url=origin, follow_redirects=False, client=("127.0.0.7", 12345))
+        for claims, expected in (({"email": "new@example.com", "email_verified": True}, ("new@example.com", True)),
+                                 ({"email": "owner@example.com", "email_verified": False}, (None, None))):
+            email = claims
+            assert sign_in(later).headers["location"] == f"{origin}/auth/complete"
+            assert saved() == expected
+            assert later.get("/api/v1/auth/session").json()["is_owner"] is False
         if exporter is not None:
             assert {
                 "HTTP GET /api/v1/auth/google/callback",
@@ -945,7 +965,7 @@ def test_profile_patch_updates_only_caller_preferences_and_preserves_history(eng
     assert unit.status_code == 200, unit.text
     assert unit.json() == {'display_name': 'Updated Synthetic Name', 'preferred_weight_unit': 'lb'}
     current = browser.get(session_path).json()
-    assert current == {**unit.json(), 'csrf_token': headers['X-CSRF-Token']}
+    assert current == {**unit.json(), 'csrf_token': headers['X-CSRF-Token'], 'is_owner': False}
     both = browser.patch(path, headers=headers, json={'display_name': 'Synthetic Edit', 'preferred_weight_unit': 'kg'})
     assert both.status_code == 200 and both.json() == {'display_name': 'Synthetic Edit', 'preferred_weight_unit': 'kg'}
     assert other.get(session_path).json() == other_before
@@ -985,6 +1005,44 @@ def test_profile_patch_rejects_invalid_data_and_unverified_sessions(engine, exer
     for token in (disabled, expired):
         browser.cookies.set('__Host-unshaken_session', token)
         assert browser.patch(path, headers={**headers, 'X-CSRF-Token': csrf_token(token)}, json=edit).status_code == 401
+
+
+def test_only_the_owner_reads_who_has_registered(engine, exercise_api, monkeypatch):
+    """Give the owner names, emails and dates. Give everyone else nothing."""
+    from dataclasses import replace
+    from app.auth.sessions import token_hash
+    from app.main import app
+
+    browser, other, _, _ = exercise_api
+    path = '/api/v1/people'
+    monkeypatch.setattr(app.state.authentication, 'settings', replace(
+        app.state.authentication.settings, owner_email='owner@example.com'))
+
+    def give(client, email):
+        """Save a proven email for the person signed in to this browser."""
+        token = client.cookies.get('__Host-unshaken_session')
+        with engine.begin() as c:
+            c.execute(s.user_identities.update().where(s.user_identities.c.id == sa.select(
+                s.auth_sessions.c.identity_id).where(s.auth_sessions.c.token_hash == token_hash(token)).scalar_subquery(),
+            ).values(email_at_login=email, email_verified=True, last_login_at=sa.func.now()))
+
+    assert browser.get(path).status_code == 403  # No email is saved yet.
+    give(browser, 'Owner@example.com')
+    give(other, 'friend@example.com')
+    refused = other.get(path)
+    assert refused.status_code == 403 and 'example.com' not in refused.text
+    listed = browser.get(path)
+    assert listed.status_code == 200, listed.text
+    people = listed.json()['items']
+    with engine.connect() as c:
+        assert len(people) == c.execute(sa.select(sa.func.count()).select_from(s.user_identities).where(
+            s.user_identities.c.provider == 'google')).scalar_one()
+    assert all(set(p) == {'display_name', 'email', 'joined_at', 'last_sign_in_at', 'is_you'} for p in people)
+    assert [p['joined_at'] for p in people] == sorted((p['joined_at'] for p in people), reverse=True)
+    assert [p['email'] for p in people if p['is_you']] == ['Owner@example.com']
+    assert 'friend@example.com' in [p['email'] for p in people]
+    browser.cookies.clear()
+    assert browser.get(path).status_code == 401
 
 
 def test_profile_patch_documents_openapi_and_safe_telemetry():

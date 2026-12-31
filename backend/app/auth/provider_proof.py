@@ -27,7 +27,7 @@ class VerifiedIdentity:
     provider: str
     issuer: str
     subject: str
-    # Only compared with the allowed list. Never saved or logged.
+    # Set only when the provider proved it. Saved at sign-in, never logged.
     email: str | None = field(default=None, repr=False)
 
 

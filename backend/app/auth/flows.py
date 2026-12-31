@@ -42,7 +42,7 @@ class AuthenticationBusy(RuntimeError):
 
 def create_transaction(
     c: Connection, *, provider: str, purpose: str, binding: str, state: str,
-    nonce: str, user_id=None, issuer=None, subject=None, link_session_hash=None,
+    nonce: str, user_id=None, issuer=None, subject=None, email=None, link_session_hash=None,
 ) -> None:
     """Bind a five-minute flow to a browser and fixed completion destination."""
     # Serialize admission briefly across workers without waiting behind calls.
@@ -60,7 +60,7 @@ def create_transaction(
     c.execute(auth_transactions.insert().values(
         binding_hash=token_hash(binding), state_hash=token_hash(state),
         nonce_hash=token_hash(nonce), provider=provider, purpose=purpose,
-        user_id=user_id, verified_issuer=issuer, verified_subject=subject,
+        user_id=user_id, verified_issuer=issuer, verified_subject=subject, verified_email=email,
         link_session_hash=link_session_hash,
         return_path="/auth/complete", expires_at=sa.func.statement_timestamp() + FIVE_MINUTES,
     ))
@@ -115,6 +115,11 @@ def _require_live_apple_proof(c: Connection, issuer: str, subject: str) -> None:
         raise AuthenticationFailed("Identity unavailable")
 
 
+def _proven(email: str | None) -> dict:
+    """Save an email only when the provider proved it. Otherwise forget the old one."""
+    return {"email_at_login": email, "email_verified": True if email else None}
+
+
 def finish_login(c: Connection, result: ExchangeResult, binding: str,
                  settings: AuthSettings, providers: Providers, *, previous_session: str | None = None):
     """Issue a session to an existing identity or begin browser-bound onboarding."""
@@ -150,7 +155,7 @@ def finish_login(c: Connection, result: ExchangeResult, binding: str,
                     revoke_apple_identity(c, identity.issuer, identity.subject)
                     return "revoked", None
         c.execute(user_identities.update().where(ids.id == current["id"]).values(
-            last_login_at=sa.func.clock_timestamp()))
+            last_login_at=sa.func.clock_timestamp(), **_proven(identity.email)))
         return "session", replace_session(c, current["user_id"], current["id"], previous_session)
 
     if identity.provider == "apple" and result.refresh_token is None:
@@ -158,7 +163,7 @@ def finish_login(c: Connection, result: ExchangeResult, binding: str,
     state = new_token()
     create_transaction(
         c, provider=identity.provider, purpose="onboarding", binding=binding, state=state,
-        nonce=new_token(), issuer=identity.issuer, subject=identity.subject,
+        nonce=new_token(), issuer=identity.issuer, subject=identity.subject, email=identity.email,
     )
     if result.refresh_token is not None:
         version = settings.active_key_version
@@ -203,7 +208,7 @@ def finish_onboarding(
     ).returning(users.c.id)).scalar_one()
     identity = c.execute(insert(user_identities).values(
         user_id=owner, provider=tx["provider"], issuer=tx["verified_issuer"],
-        subject=tx["verified_subject"], last_login_at=tx["created_at"],
+        subject=tx["verified_subject"], last_login_at=tx["created_at"], **_proven(tx["verified_email"]),
     ).on_conflict_do_nothing(
         index_elements=[user_identities.c.provider, user_identities.c.issuer,
                         user_identities.c.subject],

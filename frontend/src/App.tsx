@@ -9,6 +9,7 @@ import { Exercises, MakeExercise } from './pages/Exercises'
 import { FinishWorkout } from './pages/FinishWorkout'
 import { History } from './pages/History'
 import { HowTo } from './pages/HowTo'
+import { People } from './pages/People'
 import { Privacy } from './pages/Privacy'
 import { Profile } from './pages/Profile'
 import { SignIn, type SignInProblem } from './pages/SignIn'
@@ -90,6 +91,7 @@ function Main() {
           <Route path="history" element={<History />} />
           <Route path="history/:id" element={<History />} />
           <Route path="profile" element={<Profile session={state.session} onSaved={saved} onSignedOut={signedOut} onStale={load} />} />
+          {state.session.is_owner && <Route path="people" element={<People />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

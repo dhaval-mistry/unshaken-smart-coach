@@ -12,6 +12,7 @@ export function Privacy() {
       <h2>What we keep</h2>
       <ul>
         <li>The ID number Google gives us for your account, so we know it's you next time.</li>
+        <li>Your email from Google. It is updated each time you sign in.</li>
         <li>The name you type, and your choice of pounds or kilograms.</li>
         <li>When you joined and last signed in.</li>
         <li>Your templates, workouts and the exercises you add.</li>
@@ -20,14 +21,14 @@ export function Privacy() {
       <h2>What we don't keep</h2>
       <ul>
         <li>Your Google password. We never see it.</li>
-        <li>Your email. While only invited people can join, we check it when you sign in, then forget it.</li>
+        <li>Your Google contacts, calendar, mail or anything else from your Google account.</li>
       </ul>
       <h2>Who sees it</h2>
       <ul>
         <li>Other users can't see your data. We don't sell it, and there are no ads.</li>
-        <li>The person who runs the app can reach the database, to keep it working.</li>
+        <li>The person who runs the app sees a list with your name, your email, and when you joined and last signed in. They can also reach the database, to keep it working.</li>
         <li>It is stored on a server at Amazon Web Services in the United States, with private backups.</li>
-        <li>Technical records, such as errors, speed and how often a feature is used, go to Grafana Cloud. They never hold names or what you lifted.</li>
+        <li>Technical records, such as errors, speed and how often a feature is used, go to Grafana Cloud. They never hold names, emails or what you lifted.</li>
       </ul>
       <h2>On your device</h2>
       <p>One cookie keeps you signed in. The browser also remembers small things, such as light or dark. Nothing follows you to other sites.</p>

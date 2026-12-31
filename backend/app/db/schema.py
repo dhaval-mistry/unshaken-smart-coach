@@ -301,6 +301,7 @@ auth_transactions = sa.Table(
     sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
     sa.Column("consumed_at", sa.DateTime(timezone=True)),
     sa.Column("link_session_hash", sa.LargeBinary),
+    sa.Column("verified_email", sa.String(320)),
     sa.CheckConstraint("link_session_hash IS NULL OR (purpose = 'link' AND octet_length(link_session_hash) = 32)"),
     sa.CheckConstraint("octet_length(binding_hash) = 32"),
     sa.CheckConstraint("octet_length(state_hash) = 32"),
@@ -310,6 +311,7 @@ auth_transactions = sa.Table(
     sa.CheckConstraint("left(return_path, 1) = '/' AND left(return_path, 2) <> '//' AND strpos(return_path, chr(92)) = 0 AND return_path !~ '[[:cntrl:]]'"),
     sa.CheckConstraint("(purpose = 'onboarding' AND verified_issuer IS NOT NULL AND verified_subject IS NOT NULL AND btrim(verified_issuer) <> '' AND btrim(verified_subject) <> '') OR (purpose <> 'onboarding' AND verified_issuer IS NULL AND verified_subject IS NULL)"),
     sa.CheckConstraint("(purpose = 'link') = (user_id IS NOT NULL)"),
+    sa.CheckConstraint("verified_email IS NULL OR purpose = 'onboarding'", name="ck_auth_transactions_email"),
     sa.CheckConstraint("isfinite(created_at) AND expires_at > created_at AND expires_at <= created_at + interval '5 minutes'"),
     sa.CheckConstraint("consumed_at IS NULL OR (consumed_at >= created_at AND consumed_at < expires_at)"),
 )

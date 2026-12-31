@@ -531,6 +531,10 @@
 - #133: Two firewall rules keep the apps away from the server's own SSH and AWS sign-in (`deploy/firewall/`). Tested on a temporary Ubuntu
   24.04 with restarts. On the live server since 2026-12-30: `deploy/firewall/check.sh` said `OK` for every network.
 - #136: `deploy/sign-in.sh open` lets every Google account in, and `closed` goes back to the owner's list. A public Privacy page (`/privacy`)
-  says what we keep. Not on the live server yet: the owner updates it, opens it and tests with a second Google account.
+  says what we keep. Open on the live server since 2026-12-30, tested with a second Google account.
 - Bot limits, a delete-account button and a license are on hold by the owner.
-- Next: a door to UNShaken in WayHall, and its "How it works" pictures. Later: email alerts. The AI coach waits for the owner.
+- WayHall has a door to UNShaken since 2026-12-30.
+- #138: The app keeps the email Google proved. The owner, the first email on the list, sees who has registered in Profile > People.
+  Adds one column with `0012_onboarding_email`. Not on the live server yet.
+- Next, the owner's idea: a Progress tab with body weight, body fat, muscle and measurements, and a chart. Design it first. Then
+  UNShaken's "How it works" page in WayHall. Later: email alerts. The AI coach waits for the owner.

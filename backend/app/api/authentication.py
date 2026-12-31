@@ -267,11 +267,12 @@ async def apple_callback(request: Request):
 
 @router.get("/session")
 def read_session(request: Request):
-    """Return the minimal session profile and CSRF proof."""
+    """Return the minimal session profile, whether this is the owner, and CSRF proof."""
     token = request.cookies.get(SESSION_COOKIE)
     profile = current_user(request)
     return {"display_name": profile["display_name"],
             "preferred_weight_unit": profile["preferred_weight_unit"],
+            "is_owner": _runtime(request).settings.is_owner(profile["email_at_login"]),
             "csrf_token": csrf_token(token)}
 
 

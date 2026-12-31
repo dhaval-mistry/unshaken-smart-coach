@@ -77,7 +77,7 @@ Sign-in tables are described in [authentication](../architecture/authentication.
 | provider | VARCHAR(20) | Required. Migration `0004` supports Google and Apple identities and preserves existing Microsoft rows. The initial FastAPI release accepts only Google. |
 | issuer | TEXT | Required; validated OIDC issuer. |
 | subject | TEXT | Required; validated subject within issuer. |
-| email_at_login | VARCHAR(320) | Nullable. |
+| email_at_login | VARCHAR(320) | Nullable; the proven email from the last sign-in. |
 | email_verified | BOOLEAN | Nullable if provider does not supply it. |
 | last_login_at | TIMESTAMPTZ | Nullable. |
 | created_at | TIMESTAMPTZ | Required; set when created. |

@@ -68,11 +68,10 @@ class Providers:
                       redirect_uri=self.settings.callback(provider), response_type="code",
                       state=state, nonce=nonce)
         if provider == "google":
-            params["scope"] = "openid"
-            if self.settings.needs_email:
-                # Ask for the email to compare it with the list, and let a refused
-                # person pick another Google account.
-                params.update(scope="openid email", prompt="select_account")
+            params["scope"] = "openid email"
+            if self.settings.list_only:
+                # Let a refused person pick another Google account.
+                params["prompt"] = "select_account"
             params.update(code_challenge=challenge, code_challenge_method="S256")
         else:
             params.update(scope="name email", response_mode="form_post")
