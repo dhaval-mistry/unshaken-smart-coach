@@ -15,7 +15,7 @@ ID = "0f8fad5b-d9cb-469f-a165-70867728950e"
 SHOP = Settings(
     name="shop",
     routes={"/health": None, "/orders": "orders", "/orders/new": "orders",
-            "/orders/{order_id}": "orders", "/orders/{order_id}/pay": "orders"},
+            "/orders/{order_id}": "orders", "/orders/{order_id}/pay": "orders", "/sales/{day}": "orders"},
     failure_categories={"not_found"},
 )
 
@@ -40,10 +40,11 @@ def test_library_does_not_depend_on_the_app():
 @pytest.mark.parametrize(("path", "route"), [
     ("/orders", "/orders"), ("/orders/new", "/orders/new"), (f"/orders/{ID}", "/orders/{order_id}"),
     (f"/orders/{ID}/pay", "/orders/{order_id}/pay"), ("/orders/Jamie", None), (f"/orders/{ID}/x", None),
-    (f"/orders/{ID}\n", None), ("/", None),
+    (f"/orders/{ID}\n", None), ("/", None), ("/sales/2026-12-30", "/sales/{day}"), ("/sales/2026-12-30\n", None),
+    ("/sales/2026-12", None), ("/sales/Jamie", None),
 ])
 def test_only_known_addresses_match(path, route):
-    """An unknown address, or a name in place of an ID, is never sent."""
+    """An unknown address, or a name in place of an ID or a date, is never sent."""
     assert SHOP.match_route(path) == route
 
 

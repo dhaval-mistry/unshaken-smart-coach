@@ -537,5 +537,6 @@
 - #138: The app keeps the email Google proved. The owner, the first email on the list, sees who has registered in Profile > People.
   Live since 2026-12-30.
 - #140, #141, #142: The Progress tab: body numbers by day, a chart, units in lb or kg and inches or cm. Design approved by the owner.
-  `0013_body_progress` adds one table and three fields. A fifth dashboard, `progress.json`. Not on the live server yet.
+  `0013_body_progress` adds one table and three fields. A fifth dashboard, `progress.json`. Live since 2026-12-30.
+  At first the API's request log, count and trace step were missing for addresses with a date. The telemetry library now accepts dates too.
 - Next: UNShaken's "How it works" page in WayHall. Later: email alerts. The AI coach waits for the owner.

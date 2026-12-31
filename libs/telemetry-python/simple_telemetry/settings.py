@@ -5,7 +5,8 @@ from collections.abc import Mapping, Set
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ID = "[0-9a-fA-F-]{36}"
+# What may stand in for a part in braces: a UUID or a date.
+ID_OR_DATE = "(?:[0-9a-fA-F-]{36}|[0-9]{4}-[0-9]{2}-[0-9]{2})"
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,7 @@ class Settings:
     # Actions worth measuring, for example {"order.save"}.
     operations: Set[str] = frozenset()
     # API addresses and their group, for example {"/orders/{order_id}": "orders"}.
-    # A part in braces matches a UUID. Use None to count an address without
+    # A part in braces matches a UUID or a date. Use None to count an address without
     # writing logs and traces for it, for example a health check.
     routes: Mapping[str, str | None] = field(default_factory=dict)
     # Known reasons for a failed request, for example {"not_found"}.
@@ -38,7 +39,7 @@ class Settings:
             return path
         for route in self.routes:
             if "{" in route:
-                pattern = "".join(ID if part.startswith("{") else re.escape(part)
+                pattern = "".join(ID_OR_DATE if part.startswith("{") else re.escape(part)
                                   for part in re.split(r"(\{\w+\})", route))
                 if re.fullmatch(pattern, path):
                     return route
