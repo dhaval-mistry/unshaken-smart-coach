@@ -645,6 +645,15 @@ def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path,
             assert connection.execute(sa.select(sa.func.count()).select_from(s.user_identities).where(
                 s.user_identities.c.subject == subject)).scalar_one() == 0
 
+        # Open to everyone: the list no longer matters, and the email isn't needed.
+        invited_only = app.state.authentication.settings
+        app.state.authentication.settings = replace(invited_only, open_to_everyone=True)
+        email = {}
+        anyone = TestClient(app, base_url=origin, follow_redirects=False, client=("127.0.0.6", 12345))
+        assert sign_in(anyone).headers["location"] == f"{origin}/auth/complete"
+        assert "__Host-unshaken_onboarding" in anyone.cookies
+        app.state.authentication.settings = invited_only
+
         # Someone taken off the list can't sign in again.
         invite = guest.get("/api/v1/auth/onboarding").json()["csrf_token"]
         assert guest.post("/api/v1/auth/onboarding", json=data, headers={

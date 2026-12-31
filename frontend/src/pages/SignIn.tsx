@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { Logo } from '../components/icons'
 
 export type SignInProblem = 'failed' | 'not-invited'
@@ -13,11 +14,13 @@ export function SignIn({ problem }: { problem?: SignInProblem }) {
       <div>
         <Logo width={84} />
         <h1 className="hero">Plan it.<br />Lift it.<br />Log it.</h1>
-        <p className="muted">UNShaken Smart Coach</p>
+        <p>UNShaken Smart Coach</p>
+        <p className="muted">Plan your workouts, log every set, and see how to do each exercise.</p>
       </div>
       <div className="stack">
         {problem && <p role="alert">{MESSAGES[problem]}</p>}
         <a className="button primary" href="/api/v1/auth/google/start">Continue with Google</a>
+        <Link className="quiet-link" to="/privacy">Privacy</Link>
       </div>
     </main>
   )

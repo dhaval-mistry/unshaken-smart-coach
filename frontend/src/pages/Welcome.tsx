@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { ApiError } from '../api/client'
 import { finishSignUp, type WeightUnit } from '../api/session'
 import { Logo } from '../components/icons'
@@ -41,6 +42,7 @@ export function Welcome({ csrfToken, onDone, onExpired }: {
         <UnitChoice unit={unit} onChange={setUnit} />
         {problem && <p role="alert">{problem}</p>}
         <button className="button primary" disabled={saving}>{saving ? 'Saving…' : 'Continue'}</button>
+        <Link className="quiet-link" to="/privacy">Privacy</Link>
       </form>
     </main>
   )

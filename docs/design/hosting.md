@@ -61,7 +61,7 @@ This was the plan. With both apps live, a full Stock Lens run used 54% of the se
 | Risk | What we do |
 |---|---|
 | WayHall is public and has no login | It gets its own network. It can't reach UNShaken, the database or the backups |
-| **Any Google account could join UNShaken.** Google's test-user list does not block apps that only ask for name and email | **New: a list of allowed emails in our API.** Only you at first |
+| **Any Google account could join UNShaken.** Google's test-user list does not block apps that only ask for name and email | A list of allowed emails in our API. The owner can open it to everyone with one command |
 | The stored AWS key leaks | It can only do what WayHall's server role does today: its Bedrock models, the Digital Twin chat and web search. Replaced every 90 days |
 | Open ports | Only 80 and 443 are open to everyone. Port 22 is open only to the Lightsail console, which you use to reach the server. The database is never open |
 | Someone breaks into an app | Two firewall rules keep every app away from the server's own SSH and AWS sign-in |
@@ -103,7 +103,7 @@ flowchart TD
 - **Going back** to the old server is no longer possible. WayHall's repository still has the code to build it again.
 - **Before step 7**, the saved Stock Lens reports were copied. The old QueryQuest site was already gone.
 
-**Later, as separate work:** the UNShaken door in the WayHall hall. Before friends join UNShaken: a license, a privacy note and a way to delete an account.
+**Later, as separate work:** the UNShaken door in the WayHall hall. A license and a way to delete an account, both on hold by the owner.
 
 ## What must change in the code
 

@@ -530,5 +530,7 @@
   memory at most. The old WayHall server was deleted on 2026-12-30.
 - #133: Two firewall rules keep the apps away from the server's own SSH and AWS sign-in (`deploy/firewall/`). Tested on a temporary Ubuntu
   24.04 with restarts. On the live server since 2026-12-30: `deploy/firewall/check.sh` said `OK` for every network.
-- Next: a design against bots and attacks, for the owner's approval; then what UNShaken needs before friends join: a license, a privacy
-  note and a way to delete an account. Later: email alerts. The AI coach waits for the owner.
+- #136: `deploy/sign-in.sh open` lets every Google account in, and `closed` goes back to the owner's list. A public Privacy page (`/privacy`)
+  says what we keep. Not on the live server yet: the owner updates it, opens it and tests with a second Google account.
+- Bot limits, a delete-account button and a license are on hold by the owner.
+- Next: a door to UNShaken in WayHall, and its "How it works" pictures. Later: email alerts. The AI coach waits for the owner.

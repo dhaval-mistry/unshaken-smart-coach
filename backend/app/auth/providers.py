@@ -69,7 +69,7 @@ class Providers:
                       state=state, nonce=nonce)
         if provider == "google":
             params["scope"] = "openid"
-            if self.settings.allowed_emails is not None:
+            if self.settings.needs_email:
                 # Ask for the email to compare it with the list, and let a refused
                 # person pick another Google account.
                 params.update(scope="openid email", prompt="select_account")

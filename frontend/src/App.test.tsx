@@ -14,6 +14,15 @@ test('a visitor sees Google sign-in', async () => {
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+test('anyone can read the privacy page, even when the server is down', async () => {
+  const fetch = open('/privacy', { 'GET /auth/onboarding': [NO], 'GET /auth/session': [NO] })
+  expect(screen.getByRole('heading', { name: 'Privacy' })).toBeTruthy()
+  expect(fetch).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('link', { name: 'Back' }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Privacy' }))
+  expect(screen.getByRole('heading', { name: 'Privacy' })).toBeTruthy()
+})
+
 test('a failed Google sign-in says so', async () => {
   open('/auth/error', { 'GET /auth/onboarding': [NO], 'GET /auth/session': [NO] })
   expect((await screen.findByRole('alert')).textContent).toContain('Please try again')

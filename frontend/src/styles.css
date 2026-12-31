@@ -240,6 +240,10 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .sign-in { padding-top: 48px; text-align: center; }
 .sign-in > :first-child { margin: auto 0; }
 .sign-in .logo { margin: 0 auto; }
+.quiet-link { display: flex; align-items: center; align-self: center; min-height: 44px; padding: 0 16px; font-size: 15px; }
+.privacy { max-width: 620px; margin: 0 auto; padding: 32px 24px 48px; }
+.privacy h2 { margin-top: 12px; font-size: 20px; line-height: 26px; }
+.privacy ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 22px; }
 .hero { margin: 28px 0 16px; font-size: 44px; line-height: 48px; letter-spacing: -0.03em; }
 
 /* Signed-in screens: phone first */
