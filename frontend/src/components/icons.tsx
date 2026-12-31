@@ -11,6 +11,7 @@ export function Logo({ width = 42 }: { width?: number }) {
 const PATHS = {
   workouts: 'M8 12h8M8 7v10M16 7v10M4.5 9.5v5M19.5 9.5v5',
   exercises: 'M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01',
+  progress: 'M4 5v14h16M8 15l3.5-4 3 2.5L20 7',
   history: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17M12 7.5V12l3 2',
   add: 'M12 5v14M5 12h14',
   back: 'M15 5l-7 7 7 7',

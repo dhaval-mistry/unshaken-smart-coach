@@ -109,9 +109,9 @@ function log(level: keyof typeof LEVELS, body: string, attributes: Attributes = 
   })
 }
 
-/** Drops query text and hides IDs, so an address never carries private data. */
+/** Drops query text and hides IDs and dates, so an address never carries private data. */
 export function safePath(path: string) {
-  const clean = path.split(/[?#]/)[0]!.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, '{id}')
+  const clean = path.split(/[?#]/)[0]!.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\b\d{4}-\d{2}-\d{2}\b/gi, '{id}')
   return /^(\/([a-z-]+|\{id\}))*\/?$/.test(clean) ? clean || '/' : 'other'
 }
 

@@ -1,12 +1,13 @@
 # Grafana dashboards
 
-Four pages that answer four questions.
+Five pages that answer five questions.
 
 ```mermaid
 flowchart TB
     Q1[Does the web app work well?] --> D1[App health]
     Q2[Which API calls fail or are slow?] --> D2[API health]
     Q3[Is anyone training?] --> D3[Workout activity]
+    Q5[Is the Progress tab used, and does it work?] --> D5[Progress tab]
     Q4[Is the live server healthy?] --> D4[Server and database]
 ```
 
@@ -15,9 +16,10 @@ flowchart TB
 | **App health** | Requests from the web app, failures, speed, app errors | `app.json` |
 | **API health** | Calls, problems and why, slowest calls | `api.json` |
 | **Workout activity** | Workouts started, finished and cancelled, and sets logged | `workouts.json` |
+| **Progress tab** | How often it is opened, days saved and deleted, speed, problems | `progress.json` |
 | **Server and database** | Processor, memory, disk, backups, database errors and slow queries. Only for the live server | `server.json` |
 
-They never show names, emails, exercises, weights or reps.
+They never show names, emails, exercises, weights, reps or body numbers.
 
 ## Add them to Grafana Cloud
 
@@ -25,7 +27,7 @@ Do this once for each file in `observability/dashboards/`.
 
 1. Open your Grafana and choose **Dashboards > New > Import**.
 2. Upload the file and choose **Import**.
-3. Check the top of the dashboard. **Logs** should end with `-logs`, and **Metrics** in **App health** with `-prom`.
+3. Check the top of the dashboard. **Logs** should end with `-logs`, and **Metrics** in **App health** and **Progress tab** with `-prom`.
 
 ## When something is red
 

@@ -1,7 +1,7 @@
 """This app's names for the shared logging library in `libs/telemetry-python`.
 
 A new API address or action must be added here. Until then it is not followed,
-or it shows as "other". Never add names, emails or workout values.
+or it shows as "other". Never add names, emails, workout values or body numbers.
 """
 
 from pathlib import Path
@@ -69,6 +69,11 @@ TRAINING = (
     "/api/v1/workout-history",
     "/api/v1/workout-history/{session_id}",
 )
+PROGRESS = (
+    "/api/v1/progress",
+    "/api/v1/progress/my-body",
+    "/api/v1/progress/entries/{day}",
+)
 
 SETTINGS = Settings(
     name="unshaken",
@@ -76,7 +81,8 @@ SETTINGS = Settings(
     operations=frozenset({
         "database", "lookup", "request", "script", "demo",
         "exercise.browse", "exercise.create", "exercise.read", "exercise.search", "exercise.select",
-        "people.list", "profile.update", "provider.resolve", "provider.search",
+        "people.list", "profile.update", "progress.body.save", "progress.database",
+        "progress.entry.delete", "progress.entry.save", "progress.read", "provider.resolve", "provider.search",
         "workout.active", "workout.cancel", "workout.database", "workout.exercise.add",
         "workout.exercise.remove", "workout.finish", "workout.history.detail", "workout.history.list",
         "workout.performance.list", "workout.set.complete", "workout.set.remove", "workout.sets.add",
@@ -88,6 +94,7 @@ SETTINGS = Settings(
         **dict.fromkeys(LOOKUPS, "lookup"),
         **dict.fromkeys(SIGN_IN, "authentication"),
         **dict.fromkeys(TRAINING, "exercise"),
+        **dict.fromkeys(PROGRESS, "progress"),
     },
     failure_categories=frozenset({
         "active_workout_exists", "authentication_failed", "authentication_required",

@@ -20,9 +20,34 @@ users = sa.Table(
     sa.Column("status", sa.String(20), nullable=False),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP")),
     sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP"), onupdate=sa.func.clock_timestamp()),
+    sa.Column("length_unit", sa.String(2), nullable=False, server_default=sa.text("'in'")),
+    sa.Column("height_cm", sa.Numeric(5,2), nullable=True),
+    sa.Column("target_weight_kg", sa.Numeric(7,3), nullable=True),
     sa.CheckConstraint("preferred_weight_unit IN ('kg', 'lb')", name="ck_users_1"),
     sa.CheckConstraint("status IN ('active', 'disabled')", name="ck_users_2"),
     sa.CheckConstraint("display_name = btrim(display_name) AND display_name <> ''", name="ck_users_3"),
+    sa.CheckConstraint("length_unit IN ('in', 'cm')", name="ck_users_length_unit"),
+    sa.CheckConstraint("height_cm > 0 AND height_cm <= 300 AND target_weight_kg > 0 AND target_weight_kg <= 1000", name="ck_users_body"),
+)
+
+_SIZES = ("neck_cm", "chest_cm", "bicep_cm", "forearm_cm", "waist_cm", "hips_cm", "thigh_cm", "calf_cm")
+BODY_NUMBERS = ("weight_kg", "body_fat_percent", "muscle_percent", *_SIZES)
+
+# One row per person per day. Always kg and cm; the app shows each person's own units.
+body_entries = sa.Table(
+    "body_entries", metadata,
+    sa.Column("user_id", UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT", onupdate="RESTRICT"), primary_key=True),
+    sa.Column("measured_on", sa.Date, primary_key=True),
+    sa.Column("weight_kg", sa.Numeric(7,3), nullable=True),
+    sa.Column("body_fat_percent", sa.Numeric(5,2), nullable=True),
+    sa.Column("muscle_percent", sa.Numeric(5,2), nullable=True),
+    *(sa.Column(name, sa.Numeric(5,2), nullable=True) for name in _SIZES),
+    sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP")),
+    sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP"), onupdate=sa.func.clock_timestamp()),
+    sa.CheckConstraint(f"num_nonnulls({', '.join(BODY_NUMBERS)}) > 0", name="ck_body_entries_some"),
+    sa.CheckConstraint("weight_kg > 0 AND weight_kg <= 1000", name="ck_body_entries_weight"),
+    sa.CheckConstraint("body_fat_percent > 0 AND body_fat_percent <= 100 AND muscle_percent > 0 AND muscle_percent <= 100", name="ck_body_entries_percent"),
+    sa.CheckConstraint(" AND ".join(f"{name} > 0 AND {name} <= 300" for name in _SIZES), name="ck_body_entries_sizes"),
 )
 
 user_identities = sa.Table(

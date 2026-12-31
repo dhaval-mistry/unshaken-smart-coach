@@ -56,7 +56,7 @@ test('an expired first sign-in goes back to Google', async () => {
 
 test('the menu opens each screen', async () => {
   open('/', { 'GET /auth/onboarding': [NO], 'GET /auth/session': [SESSION] })
-  for (const name of ['Exercises', 'History', 'Workouts']) {
+  for (const name of ['Exercises', 'Progress', 'History', 'Workouts']) {
     await userEvent.click(await screen.findByRole('link', { name }))
     expect(screen.getByRole('heading', { name })).toBeTruthy()
   }

@@ -1,0 +1,119 @@
+import { useRef, useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { ApiError } from '../api/client'
+import { readProgress, type Entry, type MyBody, type NumberKey } from '../api/progress'
+import { Ask } from '../components/Ask'
+import { Icon } from '../components/icons'
+import { Status } from '../components/Status'
+import { Body } from '../progress/Body'
+import { asText, dayBefore, dayWords, fromText, isDay, NUMBERS } from '../progress/numbers'
+import { saveProblem, useLoad, useSession } from '../session'
+
+/** Adds a day, or changes the day in the address. */
+export function AddNumbers() {
+  const { day } = useParams()
+  const { data, problem, reload } = useLoad(readProgress)
+  if (day && !isDay(day)) return <Navigate to="/progress" replace />
+  return (
+    <section className="page library">
+      <div className="bar"><Link to="/progress" className="text-button"><Icon name="back" />Progress</Link></div>
+      <h1>{day ? dayWords(day) : 'Add numbers'}</h1>
+      {data ? <Form key={day ?? 'new'} day={day} entries={data.entries} myBody={data.my_body} /> : <Status problem={problem} reload={reload} />}
+    </section>
+  )
+}
+
+function Form({ day: fixed, entries, myBody }: { day?: string; entries: Entry[]; myBody: MyBody }) {
+  const { send } = useSession()
+  const navigate = useNavigate()
+  const [day, setDay] = useState(fixed ?? dayBefore())
+  // Only what was typed here. Everything else shows what is saved for the day.
+  const [typed, setTyped] = useState<Partial<Record<NumberKey, string>>>({})
+  const [chosen, setChosen] = useState<NumberKey>()
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const boxes = useRef<Partial<Record<NumberKey, HTMLInputElement | null>>>({})
+  const saved = entries.find((entry) => entry.measured_on === day)
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (!isDay(day) || day > dayBefore()) return setProblem('Please choose today or an earlier day.')
+    const body: Partial<Record<NumberKey, number>> = {}
+    for (const { key, name, kind } of NUMBERS) {
+      const value = fromText(typed[key] ?? asText(saved?.[key], kind, myBody), kind, myBody, saved?.[key])
+      if (value === undefined) {
+        setProblem(`Please check ${name.toLowerCase()}. Use a number such as 36 or 36.5.`)
+        return boxes.current[key]?.focus()
+      }
+      if (value !== null) body[key] = value
+    }
+    if (Object.keys(body).length === 0) return setProblem('Fill in at least one number.')
+    await run(() => send(`/progress/entries/${day}`, { method: 'PUT', body }))
+  }
+
+  const remove = () => run(() => send(`/progress/entries/${day}`, { method: 'DELETE' }).catch((error: unknown) => {
+    // Already gone, for example deleted on another device.
+    if (!(error instanceof ApiError && error.status === 404)) throw error
+  }))
+
+  async function run(work: () => Promise<unknown>) {
+    setBusy(true)
+    setProblem('')
+    try {
+      await work()
+      void navigate('/progress')
+    } catch (error) {
+      setProblem(saveProblem(error))
+      setBusy(false)
+    }
+  }
+
+  const box = ({ key, name, kind }: (typeof NUMBERS)[number], label: string) => (
+    <label key={key} className={`measure ${key === chosen ? 'chosen' : ''}`}>{label}
+      <input
+        ref={(input) => { boxes.current[key] = input }}
+        aria-label={kind === 'length' ? `${name} (${length})` : undefined}
+        inputMode="decimal" autoComplete="off" maxLength={8}
+        value={typed[key] ?? asText(saved?.[key], kind, myBody)}
+        onFocus={() => setChosen(kind === 'length' ? key : undefined)}
+        onChange={(event) => { const text = event.target.value; setTyped((before) => ({ ...before, [key]: text })) }}
+      />
+    </label>
+  )
+  const length = myBody.length_unit === 'in' ? 'inches' : 'cm'
+  const labels = { weight: `(${myBody.preferred_weight_unit})`, percent: '(%)', length: '' }
+
+  return (
+    <>
+      <form className="stack" onSubmit={save} noValidate>
+        <div className="stack" inert={busy}>
+          {!fixed && (
+            <label className="field">Date
+              <input type="date" value={day} max={dayBefore()} onChange={(event) => setDay(event.target.value)} />
+            </label>
+          )}
+          {!fixed && saved && <p role="status" className="muted small">You already have numbers for this day. Saving updates them.</p>}
+          <div>{NUMBERS.filter(({ kind }) => kind !== 'length').map((number) => box(number, `${number.name} ${labels[number.kind]}`))}</div>
+          <fieldset className="measures">
+            <legend>Measurements ({length})</legend>
+            <Body chosen={chosen} onChoose={(part) => boxes.current[part]?.focus()} />
+            <div>{NUMBERS.filter(({ kind }) => kind === 'length').map((number) => box(number, number.name))}</div>
+          </fieldset>
+        </div>
+        <p className="muted small">Nothing is required. Fill in only what you know.</p>
+        {problem && !asking && <p role="alert">{problem}</p>}
+        <button className="button primary" disabled={busy}>Save</button>
+        {saved && <button type="button" className="text-button danger" disabled={busy} onClick={() => { setProblem(''); setAsking(true) }}>Delete this day</button>}
+      </form>
+      {/* Outside the form, so its buttons never save. */}
+      {asking && (
+        <Ask
+          title={`Delete ${dayWords(day)}?`} note="All numbers of this day are deleted for good."
+          yes="Delete" no="Keep" busy={busy} problem={problem}
+          onYes={remove} onNo={() => { setProblem(''); setAsking(false) }}
+        />
+      )}
+    </>
+  )
+}

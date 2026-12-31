@@ -75,7 +75,7 @@ test('an app error keeps its type and place, not its message', () => {
 
 test.each([
   ['/', '/'], ['/exercises?q=bench', '/exercises'], [`/history/${ID.toUpperCase()}`, '/history/{id}'],
-  ['/history/Jamie Smith', 'other'], ['/x/123', 'other'],
+  ['/progress/entries/2026-12-30', '/progress/entries/{id}'], ['/history/Jamie Smith', 'other'], ['/x/123', 'other'],
 ])('%s is recorded as %s', (path, safe) => expect(safePath(path)).toBe(safe))
 
 test('having no workout in progress is not an error', async () => {

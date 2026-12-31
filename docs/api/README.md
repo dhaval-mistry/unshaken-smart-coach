@@ -29,5 +29,8 @@ flowchart LR
 | Log a set | `POST /api/v1/workout-sessions/{id}/sets/{set_id}/complete` | |
 | Finish or cancel | `POST /api/v1/workout-sessions/{id}/finish`, `/cancel` | |
 | **See past workouts** | `GET /api/v1/workout-history`, and `/{id}` | |
+| **Open my progress** | `GET /api/v1/progress` | [Progress](progress.md) |
+| Save units, height and target | `PUT /api/v1/progress/my-body` | |
+| Save or delete a day | `PUT` and `DELETE /api/v1/progress/entries/{date}` | |
 
 Two older calls, `GET /api/v1/exercises/search` and `POST /api/v1/provider-exercises`, still exist but the app does not use them.
