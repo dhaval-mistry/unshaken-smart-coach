@@ -128,13 +128,17 @@ need separate decisions.
 flowchart LR
     A[Active] -->|Delete my account| B[Disabled, with the date]
     B -->|signs in again| A
+    A & B -->|the owner deletes| C[Gone, with all their data]
 ```
 
 - `POST /api/v1/profile/delete-request` disables the account, saves the date and ends every session. All data stays.
 - Signing in again makes it active, clears the date and opens `/auth/welcome-back`.
 - An account that is disabled without a date can't come back this way.
 - The owner is refused, so they can't lock themselves out.
-- Deleting for good is the owner's step, and is not built yet.
+- `POST /api/v1/people/{id}/delete` is only for the owner, and can't be undone. It removes the person, their sign-in, workouts,
+  templates, own exercises and body numbers, all or nothing. Shared exercises stay.
+- The owner's page sends the request date it shows. If that changed, for example because the person came back, the answer is `409` and nothing is deleted.
+- After restoring an old backup, delete the person again.
 
 ## Future providers
 

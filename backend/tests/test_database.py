@@ -1062,7 +1062,7 @@ def test_only_the_owner_reads_who_has_registered(engine, exercise_api, monkeypat
     with engine.connect() as c:
         assert len(people) == c.execute(sa.select(sa.func.count()).select_from(s.user_identities).where(
             s.user_identities.c.provider == 'google')).scalar_one()
-    assert all(set(p) == {'display_name', 'email', 'joined_at', 'last_sign_in_at', 'is_you'} for p in people)
+    assert all(set(p) == {'id', 'deletion_requested_at', 'display_name', 'email', 'joined_at', 'last_sign_in_at', 'is_you'} for p in people)
     assert [p['joined_at'] for p in people] == sorted((p['joined_at'] for p in people), reverse=True)
     assert [p['email'] for p in people if p['is_you']] == ['Owner@example.com']
     assert 'friend@example.com' in [p['email'] for p in people]
@@ -1136,6 +1136,147 @@ def test_an_active_account_never_has_a_delete_request(engine):
     """Coming back must always clear the date."""
     rejects(engine, lambda c: c.execute(s.users.update().where(s.users.c.id == user(c)).values(
         deletion_requested_at=sa.func.now())))
+
+
+def _traces(c, person):
+    """Count what is left of a person, in every table that points to people."""
+    left = {}
+    for table in s.metadata.sorted_tables:
+        for column in table.columns:
+            if table is s.users and column.name == 'id' or any(fk.column.table is s.users for fk in column.foreign_keys) \
+                    or table is s.auth_sessions and column.name == 'user_id':
+                left[f'{table.name}.{column.name}'] = c.execute(
+                    sa.select(sa.func.count()).select_from(table).where(column == person)).scalar_one()
+    return left
+
+
+def _full_person(c):
+    """Someone who has used every part of the app. Returns their ID and session."""
+    from app.auth.sessions import new_token, token_hash
+
+    token = _google_session_for_test(c, 'Full person')
+    login = c.execute(sa.select(s.auth_sessions).where(s.auth_sessions.c.token_hash == token_hash(token))).mappings().one()
+    person = login['user_id']
+    c.execute(s.user_identities.update().where(s.user_identities.c.id == login['identity_id']).values(
+        email_at_login='full@example.com', email_verified=True))
+    own = exercise(c, owner=person)
+    made = template(c, owner=person, exercise_id=own)
+    _, _, _, saved_set = session(c, owner=person, ex=own, source=made)
+    complete_set(c, saved_set, person, actual_reps=5)
+    c.execute(s.body_entries.insert().values(user_id=person, measured_on=datetime.now(timezone.utc).date(), weight_kg=80))
+    issuer, subject = c.execute(sa.select(s.user_identities.c.issuer, s.user_identities.c.subject).where(
+        s.user_identities.c.id == login['identity_id'])).one()
+    c.execute(s.auth_transactions.insert().values(
+        binding_hash=token_hash(new_token()), state_hash=token_hash(new_token()), nonce_hash=token_hash(new_token()),
+        provider='google', purpose='onboarding', verified_issuer=issuer, verified_subject=subject,
+        verified_email='full@example.com', return_path='/', expires_at=sa.func.now() + timedelta(minutes=4)))
+    return person, own, token
+
+
+def test_the_owner_deletes_a_person_and_everything_they_own(engine, exercise_api, monkeypatch):
+    """Nothing of the person is left, and nobody else loses anything."""
+    from dataclasses import replace
+    from app.auth.sessions import csrf_token, token_hash
+    from app.main import app
+
+    browser, other, headers, _ = exercise_api
+    monkeypatch.setattr(app.state.authentication, 'settings', replace(
+        app.state.authentication.settings, owner_email='owner@example.com'))
+    owner_token, other_token = (b.cookies.get('__Host-unshaken_session') for b in (browser, other))
+    with engine.begin() as c:
+        owner, neighbour = (c.execute(sa.select(s.auth_sessions.c.user_id).where(
+            s.auth_sessions.c.token_hash == token_hash(t))).scalar_one() for t in (owner_token, other_token))
+        c.execute(s.user_identities.update().where(s.user_identities.c.user_id == owner).values(
+            email_at_login='owner@example.com', email_verified=True))
+        person, own_exercise, _ = _full_person(c)
+        kept, kept_exercise, _ = _full_person(c)
+        before = _traces(c, person)
+        kept_before = _traces(c, kept)
+        shared = c.execute(sa.select(sa.func.count()).select_from(s.exercises)).scalar_one()
+    skipped = {'auth_transactions.user_id'}  # Only used by linking, which is switched off.
+    assert all(count for name, count in before.items() if name not in skipped), before
+
+    path = f'/api/v1/people/{person}/delete'
+    no_request = {'deletion_requested_at': None}
+    other_headers = {**headers, 'X-CSRF-Token': csrf_token(other_token)}
+    assert other.post(path, headers=other_headers, json=no_request).status_code == 403
+    assert browser.post(path, headers={'Origin': headers['Origin']}, json=no_request).status_code == 403
+    assert browser.post(f'/api/v1/people/{owner}/delete', headers=headers, json=no_request).status_code == 403
+    assert browser.post(f'/api/v1/people/{uuid4()}/delete', headers=headers, json=no_request).status_code == 404
+    assert browser.post(path, headers=headers, json={}).status_code == 422
+    with engine.connect() as c:
+        assert _traces(c, person) == before
+
+    # They asked, but the owner's page is older. Then they came back, and it is older again.
+    with engine.begin() as c:
+        c.execute(s.users.update().where(s.users.c.id == person).values(
+            status='disabled', deletion_requested_at=sa.func.clock_timestamp()))
+    stale = browser.post(path, headers=headers, json=no_request)
+    assert stale.status_code == 409 and stale.json()['error']['code'] == 'conflict'
+    listed = {p['id']: p for p in browser.get('/api/v1/people').json()['items']}
+    asked = {'deletion_requested_at': listed[str(person)]['deletion_requested_at']}
+    assert asked['deletion_requested_at'] is not None and listed[str(kept)]['deletion_requested_at'] is None
+    with engine.begin() as c:
+        c.execute(s.users.update().where(s.users.c.id == person).values(status='active', deletion_requested_at=None))
+    assert browser.post(path, headers=headers, json=asked).status_code == 409
+    with engine.begin() as c:
+        assert _traces(c, person) == before
+        c.execute(s.users.update().where(s.users.c.id == person).values(
+            status='disabled', deletion_requested_at=datetime.fromisoformat(asked['deletion_requested_at'])))
+
+    deleted = browser.post(path, headers=headers, json=asked)
+    assert deleted.status_code == 204, deleted.text
+    with engine.connect() as c:
+        assert set(_traces(c, person).values()) == {0}
+        assert _traces(c, kept) == kept_before
+        ids = c.execute(sa.select(s.exercises.c.id)).scalars().all()
+        assert len(ids) == shared - 1 and own_exercise not in ids and kept_exercise in ids
+        # Only the other person's unfinished sign-in is left.
+        assert c.execute(sa.select(sa.func.count()).select_from(s.auth_transactions).where(
+            s.auth_transactions.c.verified_email == 'full@example.com')).scalar_one() == 1
+    assert browser.post(path, headers=headers, json=asked).status_code == 404
+    assert other.get('/api/v1/auth/session').status_code == 200
+
+
+def test_deleting_works_with_years_of_workouts(engine, exercise_api, monkeypatch):
+    """1,000 workouts with 20,000 sets fit in the time one request gets."""
+    from dataclasses import replace
+    from app.auth.sessions import token_hash
+    from app.main import app
+
+    browser, _, headers, _ = exercise_api
+    monkeypatch.setattr(app.state.authentication, 'settings', replace(
+        app.state.authentication.settings, owner_email='owner@example.com'))
+    with engine.begin() as c:
+        c.execute(s.user_identities.update().where(s.user_identities.c.id == sa.select(s.auth_sessions.c.identity_id).where(
+            s.auth_sessions.c.token_hash == token_hash(browser.cookies.get('__Host-unshaken_session'))).scalar_subquery(),
+        ).values(email_at_login='owner@example.com', email_verified=True))
+        person, own, _ = _full_person(c)
+        c.execute(sa.text("""
+            WITH w AS (INSERT INTO workout_sessions (user_id, name_snapshot, status, finished_at)
+                SELECT :person, 'Old workout', 'completed', now() FROM generate_series(1, 1000) RETURNING id),
+            e AS (INSERT INTO session_exercises (session_id, exercise_id, exercise_source_type_snapshot, name_snapshot,
+                    category_snapshot, body_part_snapshot, measurement_kind_snapshot, position)
+                SELECT w.id, :own, 'custom', 'Old', 'Barbell', 'Arms', 'reps', n FROM w, generate_series(1, 5) n RETURNING id)
+            INSERT INTO session_sets (session_exercise_id, set_number, status)
+                SELECT e.id, n, 'skipped' FROM e, generate_series(1, 4) n"""), {'person': person, 'own': own})
+    gone = browser.post(f'/api/v1/people/{person}/delete', headers=headers, json={'deletion_requested_at': None})
+    assert gone.status_code == 204, gone.text
+
+
+def test_a_failed_delete_keeps_the_whole_person(engine, exercise_api):
+    """All or nothing."""
+    from app.db.people import delete_person
+
+    with engine.begin() as c:
+        person, _, _ = _full_person(c)
+        before = _traces(c, person)
+    with pytest.raises(RuntimeError):
+        with app_engine(engine).begin() as c:
+            assert delete_person(c, person, None) == 'deleted'
+            raise RuntimeError('stopped just before saving')
+    with engine.connect() as c:
+        assert _traces(c, person) == before
 
 
 def test_profile_patch_documents_openapi_and_safe_telemetry():

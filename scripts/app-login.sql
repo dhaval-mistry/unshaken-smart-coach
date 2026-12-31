@@ -15,6 +15,9 @@ GRANT INSERT, UPDATE ON public.users, public.user_identities, public.exercises,
   public.session_exercises, public.session_sets, public.body_entries, public.auth_sessions, public.auth_transactions,
   public.auth_source_windows, public.apple_revocation_credentials,
   public.apple_onboarding_credentials, public.apple_revoked_proofs TO usc_runtime;
+-- Deleting a person removes everything they own.
+GRANT DELETE ON public.users, public.user_identities, public.exercises, public.workout_templates,
+  public.auth_sessions, public.apple_revocation_credentials TO usc_runtime;
 GRANT DELETE ON public.template_exercises, public.workout_sessions,
   public.session_exercises, public.session_sets, public.body_entries, public.auth_transactions,
   public.auth_source_windows, public.apple_onboarding_credentials TO usc_runtime;
