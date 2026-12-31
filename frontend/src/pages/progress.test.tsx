@@ -117,6 +117,26 @@ test('nothing is sent when the day is gone or can not be read again', async () =
   expect(sent(fetch, '/progress/entries/2026-12-26')).toEqual([])
 })
 
+test('the last number can not be emptied when another device removed the rest', async () => {
+  const day = { measured_on: '2026-12-30', weight_kg: 82.554 }
+  const fetch = start('/progress/2026-12-30', { 'GET /progress': [progress(BODY, [{ ...day, neck_cm: 38.1 }]), progress(BODY, [day])] })
+  await userEvent.clear(await screen.findByLabelText('Weight (lb)'))
+  await press('Save')
+  expect((await screen.findByRole('alert')).textContent).toBe('Fill in at least one number.')
+  expect(sent(fetch, '/progress/entries/2026-12-30')).toEqual([])
+})
+
+test('typing over a kept number no longer says it was kept', async () => {
+  start('/progress/add')
+  const date = await screen.findByLabelText('Date')
+  fireEvent.change(date, { target: { value: '2026-12-01' } })
+  await userEvent.type(screen.getByLabelText('Weight (lb)'), '150')
+  fireEvent.change(date, { target: { value: '2026-10-15' } })
+  expect(screen.getByText(/We kept its weight/)).toBeTruthy()
+  await userEvent.type(screen.getByLabelText('Weight (lb)'), '5')
+  expect(screen.queryByText(/We kept its/)).toBeNull()
+})
+
 test('changing the date never empties or replaces what that day has', async () => {
   const fetch = start('/progress/add', { 'PUT /progress/entries/2026-10-15': [{ status: 200, body: {} }] })
   const date = await screen.findByLabelText('Date')
