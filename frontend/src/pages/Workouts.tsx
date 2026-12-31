@@ -45,7 +45,8 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
   const { data, problem, reload } = useLoad(listTemplates)
   const active = useLoad(readWorkout).data
   const { start, busy, notice } = useStart()
-  const { state } = useLocation() as { state: { saved?: keyof typeof SAVED } | null }
+  const { session } = useSession()
+  const { state } = useLocation() as { state: { saved?: keyof typeof SAVED; welcomeBack?: boolean } | null }
   const own = data?.filter((one) => one.template_type === 'personal') ?? []
   const basic = data?.filter((one) => one.template_type === 'sample') ?? []
   const [showBasic, setShowBasic] = useState(basicShown)
@@ -69,6 +70,9 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
     <div className="split">
       <section className="stack">
         <h1>Workouts</h1>
+        {state?.welcomeBack && (
+          <p role="status" className="note">Welcome back, {session.display_name}. Your account is active again, and your delete request was cancelled.</p>
+        )}
         {state?.saved && <p role="status" className="note">{SAVED[state.saved]}</p>}
         {active && (
           <Link to="/workout" className="active-workout">

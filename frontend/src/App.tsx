@@ -99,6 +99,7 @@ function Main() {
           <Route path="history/:id" element={<History />} />
           <Route path="profile" element={<Profile session={state.session} onSaved={saved} onSignedOut={signedOut} onStale={load} />} />
           {state.session.is_owner && <Route path="people" element={<People />} />}
+          <Route path="auth/welcome-back" element={<Navigate to="/" replace state={{ welcomeBack: true }} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

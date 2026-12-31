@@ -72,6 +72,7 @@ Sign-in tables are described in [authentication](../architecture/authentication.
 | length_unit | VARCHAR(2) | Required; in or cm. Starts as in. |
 | height_cm | NUMERIC(5,2) | Nullable; above 0, up to 300. |
 | target_weight_kg | NUMERIC(7,3) | Nullable; above 0, up to 1000. |
+| deletion_requested_at | TIMESTAMPTZ | Nullable; when the person asked to delete their account. Only on a disabled account. |
 
 ### user_identities
 

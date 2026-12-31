@@ -212,7 +212,7 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .choice { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 0; border: solid var(--line); border-width: 1px 0; }
 .choice input { width: 26px; height: 26px; margin: 0; accent-color: var(--blue); }
 .last { gap: 6px; }
-.last .danger { align-self: center; }
+.last .danger, .quiet-link + .danger { align-self: center; }
 
 /* Exercises, and how to do one */
 .library, .how-to { max-width: 640px; }

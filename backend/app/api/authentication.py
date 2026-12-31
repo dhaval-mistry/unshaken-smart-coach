@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from urllib.parse import parse_qs
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy.exc import SQLAlchemyError
@@ -196,6 +196,7 @@ def _callback(request: Request, provider: str, values: dict):
     state, code = values.get("state"), values.get("code")
     binding = request.cookies.get(_BINDING)
     response = None
+    started = time.monotonic()
     try:
         if not valid_token(state) or not valid_token(binding):
             raise AuthenticationFailed("Invalid authentication flow")
@@ -219,8 +220,12 @@ def _callback(request: Request, provider: str, values: dict):
                 )
         if result == "revoked":
             raise AuthenticationFailed("Identity unavailable")
-        response = RedirectResponse(runtime.settings.origin + transaction["return_path"], 303)
-        if result == "session":
+        returned = result == "returned"
+        if returned:
+            record_operation("account.return", "success", time.monotonic() - started)
+        page = "/auth/welcome-back" if returned else transaction["return_path"]
+        response = RedirectResponse(runtime.settings.origin + page, 303)
+        if returned or result == "session":
             _session_response(token, response)
         else:
             _cookie(response, _ONBOARDING, token, 300, "lax")
@@ -329,6 +334,47 @@ async def update_profile(request: Request, values: ProfilePatch):
             return _database_failure(request)
         finally:
             record_operation("profile.update", outcome, time.monotonic() - started)
+
+
+@profile_router.post(
+    "/profile/delete-request", status_code=204,
+    responses={code: {"model": ErrorResponse, "headers": SHARED_RESPONSE_HEADERS}
+               for code in (401, 403, 500, 503)},
+)
+async def ask_to_delete(request: Request):
+    """Disable the caller's account until the owner deletes it. Signing in again brings it back."""
+    from app.api.lookups import _get_database_resources
+    from app.db.auth_storage import request_deletion
+    from app.db.readiness import DatabaseWorkUnavailable
+
+    started = time.monotonic()
+    outcome = "error"
+    with operation_span("account.delete_request") as span:
+        try:
+            token = _opaque_cookie(request, SESSION_COOKIE)
+            settings = _runtime(request).settings
+            _csrf(request, token, settings.origin)
+
+            def write(connection):
+                """Check the session and disable its person in one transaction."""
+                profile = resolve_session(connection, token)
+                if profile is None:
+                    raise HTTPException(401)
+                # The owner could lock themselves out, and nobody else can delete people.
+                if settings.is_owner(profile["email_at_login"]):
+                    raise HTTPException(403)
+                request_deletion(connection, profile["id"])
+
+            await _get_database_resources(request.app).execute(write, write=True)
+            outcome = "success"
+        except (DatabaseWorkUnavailable, SQLAlchemyError):
+            mark_error(span)
+            return _database_failure(request)
+        finally:
+            record_operation("account.delete_request", outcome, time.monotonic() - started)
+    response = Response(status_code=204)
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=True, httponly=True, samesite="lax")
+    return response
 
 
 @router.post("/onboarding")

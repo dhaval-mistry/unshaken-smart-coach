@@ -532,11 +532,13 @@
   24.04 with restarts. On the live server since 2026-12-30: `deploy/firewall/check.sh` said `OK` for every network.
 - #136: `deploy/sign-in.sh open` lets every Google account in, and `closed` goes back to the owner's list. A public Privacy page (`/privacy`)
   says what we keep. Open on the live server since 2026-12-30, tested with a second Google account.
-- Bot limits, a delete-account button and a license are on hold by the owner.
+- Bot limits and a license are on hold by the owner.
 - WayHall has a door to UNShaken since 2026-12-30.
 - #138: The app keeps the email Google proved. The owner, the first email on the list, sees who has registered in Profile > People.
   Live since 2026-12-30.
 - #140, #141, #142: The Progress tab: body numbers by day, a chart, units in lb or kg and inches or cm. Design approved by the owner.
   `0013_body_progress` adds one table and three fields. A fifth dashboard, `progress.json`. Live since 2026-12-30.
   At first the API's request log, count and trace step were missing for addresses with a date. The telemetry library now accepts dates too.
+- #146: A user can ask to delete their account in Profile. It is disabled, and signing in again brings it back. `0014_deletion_request`
+  adds one field. Not live yet: go live together with #147, where the owner sees the requests and deletes for good.
 - Next: UNShaken's "How it works" page in WayHall. Later: email alerts. The AI coach waits for the owner.

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../api/client'
 import { signOut, type Preferences, type Session } from '../api/session'
+import { Ask } from '../components/Ask'
 import { LookChoice } from '../components/LookChoice'
 import { UnitChoice } from '../components/UnitChoice'
 import { saveProblem, useSession } from '../session'
@@ -19,6 +20,8 @@ export function Profile({ session, onSaved, onSignedOut, onStale }: {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const [saved, setSaved] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [askProblem, setAskProblem] = useState('')
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -53,6 +56,19 @@ export function Profile({ session, onSaved, onSignedOut, onStale }: {
     }
   }
 
+  async function askToDelete() {
+    setBusy(true)
+    setAskProblem('')
+    try {
+      await send('/profile/delete-request', { method: 'POST' })
+      onSignedOut()
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return onSignedOut()
+      setAskProblem(saveProblem(error, "That didn't work. Your account is unchanged. Please try again."))
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="stack narrow">
       <h1>Profile</h1>
@@ -72,6 +88,17 @@ export function Profile({ session, onSaved, onSignedOut, onStale }: {
       {session.is_owner && <PeopleLink />}
       <button className="button" disabled={busy} onClick={leave}>Sign out</button>
       <Link className="quiet-link" to="/privacy">Privacy</Link>
+      {!session.is_owner && (
+        <button className="text-button danger" disabled={busy} onClick={() => { setAskProblem(''); setAsking(true) }}>Delete my account</button>
+      )}
+      {asking && (
+        <Ask
+          title="Delete your account?"
+          note="You will be signed out now. Your data will be removed after the owner reviews your request. Changed your mind? Sign in again before then to keep your account."
+          yes="Delete my account" no="Keep my account" busy={busy} problem={askProblem}
+          onYes={askToDelete} onNo={() => setAsking(false)}
+        />
+      )}
     </div>
   )
 }

@@ -23,11 +23,13 @@ users = sa.Table(
     sa.Column("length_unit", sa.String(2), nullable=False, server_default=sa.text("'in'")),
     sa.Column("height_cm", sa.Numeric(5,2), nullable=True),
     sa.Column("target_weight_kg", sa.Numeric(7,3), nullable=True),
+    sa.Column("deletion_requested_at", sa.DateTime(timezone=True), nullable=True),
     sa.CheckConstraint("preferred_weight_unit IN ('kg', 'lb')", name="ck_users_1"),
     sa.CheckConstraint("status IN ('active', 'disabled')", name="ck_users_2"),
     sa.CheckConstraint("display_name = btrim(display_name) AND display_name <> ''", name="ck_users_3"),
     sa.CheckConstraint("length_unit IN ('in', 'cm')", name="ck_users_length_unit"),
     sa.CheckConstraint("height_cm > 0 AND height_cm <= 300 AND target_weight_kg > 0 AND target_weight_kg <= 1000", name="ck_users_body"),
+    sa.CheckConstraint("deletion_requested_at IS NULL OR status = 'disabled'", name="ck_users_deletion_request"),
 )
 
 _SIZES = ("neck_cm", "chest_cm", "bicep_cm", "forearm_cm", "waist_cm", "hips_cm", "thigh_cm", "calf_cm")

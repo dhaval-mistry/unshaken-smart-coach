@@ -15,6 +15,7 @@ from app.auth.encryption import (
 from app.auth.providers import AppleRefreshRejected, ExchangeResult, Providers
 from app.auth.sessions import create_session, new_token, replace_session, token_hash
 from app.auth.settings import AuthSettings
+from app.db.auth_storage import cancel_deletion
 from app.db.schema import (
     apple_onboarding_credentials,
     apple_revocation_credentials,
@@ -128,14 +129,15 @@ def finish_login(c: Connection, result: ExchangeResult, binding: str,
         _require_live_apple_proof(c, identity.issuer, identity.subject)
     ids, user = user_identities.c, users.c
     current = c.execute(
-        sa.select(ids.id, ids.user_id, ids.provider_revoked_at, user.status)
+        sa.select(ids.id, ids.user_id, ids.provider_revoked_at, user.status, user.deletion_requested_at)
         .join(users, user.id == ids.user_id)
         .where(ids.provider == identity.provider, ids.issuer == identity.issuer,
                ids.subject == identity.subject)
         .with_for_update(of=(user_identities, users))
     ).mappings().one_or_none()
     if current:
-        if current["status"] != "active" or current["provider_revoked_at"] is not None:
+        returning = current["deletion_requested_at"] is not None
+        if (current["status"] != "active" and not returning) or current["provider_revoked_at"] is not None:
             raise AuthenticationFailed("Identity unavailable")
         if result.refresh_token is not None:
             _store_apple(c, settings, current["id"], result.refresh_token)
@@ -156,7 +158,9 @@ def finish_login(c: Connection, result: ExchangeResult, binding: str,
                     return "revoked", None
         c.execute(user_identities.update().where(ids.id == current["id"]).values(
             last_login_at=sa.func.clock_timestamp(), **_proven(identity.email)))
-        return "session", replace_session(c, current["user_id"], current["id"], previous_session)
+        if returning:
+            cancel_deletion(c, current["user_id"])
+        return "returned" if returning else "session", replace_session(c, current["user_id"], current["id"], previous_session)
 
     if identity.provider == "apple" and result.refresh_token is None:
         raise AuthenticationFailed("Restart Apple authorization")

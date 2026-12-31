@@ -15,6 +15,28 @@ def update_profile_preferences(connection: Connection, user_id, values):
     ).values(**values).returning(users.c.display_name, users.c.preferred_weight_unit)).mappings().one_or_none()
 
 
+def request_deletion(connection: Connection, user_id) -> None:
+    """Disable the account, remember when, and sign the person out everywhere. Their data stays."""
+    from app.db.schema import auth_sessions, users
+
+    now = sa.func.clock_timestamp()
+    # The person first: a sign-in at the same moment waits, or is signed out below.
+    connection.execute(users.update().where(users.c.id == user_id, users.c.status == 'active').values(
+        status='disabled', deletion_requested_at=now))
+    connection.execute(auth_sessions.update().where(
+        auth_sessions.c.user_id == user_id, auth_sessions.c.revoked_at.is_(None),
+    ).values(revoked_at=now))
+
+
+def cancel_deletion(connection: Connection, user_id) -> None:
+    """Make an account active again, only if the person had asked to delete it."""
+    from app.db.schema import users
+
+    connection.execute(users.update().where(
+        users.c.id == user_id, users.c.deletion_requested_at.is_not(None),
+    ).values(status='active', deletion_requested_at=None))
+
+
 def admit_auth_source(connection: Connection, digest: bytes) -> bool:
     """Charge one attempt against a five-minute source window."""
     from sqlalchemy.dialects.postgresql import insert

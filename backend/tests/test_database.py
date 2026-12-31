@@ -125,7 +125,7 @@ def test_schema_and_seed_contract(engine):
     with engine.connect() as c:
         inspector=sa.inspect(c)
         assert set(inspector.get_table_names())==set(s.metadata.tables)|{"alembic_version"}
-        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==168
+        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==169
         # The human-readable dictionary is an independent nullability contract.
         import re
         design=(Path(__file__).resolve().parents[2]/'docs/database/design.md').read_text(encoding='utf-8')
@@ -156,7 +156,7 @@ def test_schema_and_seed_contract(engine):
             assert {i.name for i in table.indexes}<=actual_indexes
             assert {i.name for i in table.constraints if isinstance(i,sa.CheckConstraint) and i.name is not None} <= {
                 i["name"] for i in inspector.get_check_constraints(table.name)}
-        assert MigrationContext.configure(c).get_current_revision()=="0013_body_progress"
+        assert MigrationContext.configure(c).get_current_revision()=="0014_deletion_request"
         cats=c.execute(sa.select(s.exercise_categories).order_by(s.exercise_categories.c.sort_order)).mappings().all()
         assert [x["name"] for x in cats]==["Barbell","Dumbbell","Kettlebell","Cable","Machine","Bodyweight","Resistance Band","Duration","Reps Only","Other","Assisted Bodyweight","Cardio","Small Equipment"]
         assert [x["id"] for x in cats]==[1,2,9,11,12,4,10,8,6,3,5,7,13]
@@ -216,7 +216,7 @@ def test_plan_and_repeat_upgrade_are_read_only_at_head(engine):
     """No migration/seed recreation at head and stale approval tokens fail."""
     with engine.connect() as c:
         details,token=migration_plan(c,database_url())
-        assert details["current_revision"]=="0013_body_progress" and details["planned_migrations"]==[]
+        assert details["current_revision"]=="0014_deletion_request" and details["planned_migrations"]==[]
         count=c.execute(sa.select(sa.func.count()).select_from(s.exercise_categories)).scalar_one()
     config=alembic_config()
     config.attributes["disposable_test"]=True
@@ -246,7 +246,7 @@ def test_fresh_downgrade_upgrade_and_seed_conflict(engine,monkeypatch):
         with pytest.raises(RuntimeError,match="cannot be undone"):
             command.downgrade(cfg,"base")
         with database_engine(url).connect() as c:
-            assert MigrationContext.configure(c).get_current_revision()=="0013_body_progress"
+            assert MigrationContext.configure(c).get_current_revision()=="0014_deletion_request"
     url=new_disposable_database(engine,"older_rollback")
     with monkeypatch.context() as patch:
         patch.setenv("DATABASE_URL",url.render_as_string(hide_password=False))
@@ -682,6 +682,31 @@ def test_browser_login_with_signed_google_fixture(engine, monkeypatch, tmp_path,
             assert sign_in(later).headers["location"] == f"{origin}/auth/complete"
             assert saved() == expected
             assert later.get("/api/v1/auth/session").json()["is_owner"] is False
+        # Asking to delete signs out every browser. Signing in again brings the same account back.
+        def person():
+            with engine.connect() as connection:
+                return connection.execute(sa.select(s.users).join(
+                    s.user_identities, s.user_identities.c.user_id == s.users.c.id,
+                ).where(s.user_identities.c.subject == subject)).mappings().one()
+
+        before = person()
+        proof = {"Origin": origin, "X-CSRF-Token": later.get("/api/v1/auth/session").json()["csrf_token"]}
+        assert later.post("/api/v1/profile/delete-request", headers=proof).status_code == 204
+        assert "__Host-unshaken_session" not in later.cookies
+        assert guest.get("/api/v1/auth/session").status_code == 401
+        waiting = person()
+        assert waiting["status"] == "disabled" and waiting["deletion_requested_at"] is not None
+        assert sign_in(later).headers["location"] == f"{origin}/auth/welcome-back"
+        assert later.get("/api/v1/auth/session").status_code == 200
+        assert guest.get("/api/v1/auth/session").status_code == 401
+        assert {**person(), "updated_at": None} == {**before, "updated_at": None}
+        assert sign_in(later).headers["location"] == f"{origin}/auth/complete"
+
+        # Disabled for another reason: signing in doesn't bring it back.
+        with engine.begin() as connection:
+            connection.execute(s.users.update().where(s.users.c.id == before["id"]).values(status="disabled"))
+        assert sign_in(later).headers["location"] == "/auth/error"
+        assert person()["status"] == "disabled"
         if exporter is not None:
             assert {
                 "HTTP GET /api/v1/auth/google/callback",
@@ -1043,6 +1068,49 @@ def test_only_the_owner_reads_who_has_registered(engine, exercise_api, monkeypat
     assert 'friend@example.com' in [p['email'] for p in people]
     browser.cookies.clear()
     assert browser.get(path).status_code == 401
+
+
+def test_asking_to_delete_disables_only_the_caller_and_keeps_their_data(engine, exercise_api, monkeypatch):
+    """Refuse the owner and forged requests. Otherwise disable, save the date and sign out."""
+    from dataclasses import replace
+    from app.auth.sessions import token_hash
+    from app.main import app
+
+    browser, other, headers, _ = exercise_api
+    path, session_path = '/api/v1/profile/delete-request', '/api/v1/auth/session'
+    token = browser.cookies.get('__Host-unshaken_session')
+    with engine.begin() as c:
+        who = c.execute(sa.select(s.auth_sessions).where(
+            s.auth_sessions.c.token_hash == token_hash(token))).mappings().one()
+        c.execute(s.user_identities.update().where(s.user_identities.c.id == who['identity_id']).values(
+            email_at_login='owner@example.com', email_verified=True))
+        _, workout, _, _ = session(c, owner=who['user_id'])
+
+    assert browser.post(path, headers={'Origin': headers['Origin']}).status_code == 403
+    assert browser.post(path, headers={**headers, 'Origin': 'https://example.invalid'}).status_code == 403
+    settings = app.state.authentication.settings
+    monkeypatch.setattr(app.state.authentication, 'settings', replace(settings, owner_email='owner@example.com'))
+    assert browser.post(path, headers=headers).status_code == 403
+    assert browser.get(session_path).status_code == 200
+
+    monkeypatch.setattr(app.state.authentication, 'settings', settings)
+    asked = browser.post(path, headers=headers)
+    assert asked.status_code == 204, asked.text
+    browser.cookies.set('__Host-unshaken_session', token)
+    assert browser.get(session_path).status_code == 401
+    assert browser.post(path, headers=headers).status_code == 401
+    assert other.get(session_path).status_code == 200
+    with engine.connect() as c:
+        person = c.execute(sa.select(s.users).where(s.users.c.id == who['user_id'])).mappings().one()
+        assert person['status'] == 'disabled' and person['deletion_requested_at'] is not None
+        assert c.execute(sa.select(s.workout_sessions.c.user_id).where(
+            s.workout_sessions.c.id == workout)).scalar_one() == who['user_id']
+
+
+def test_an_active_account_never_has_a_delete_request(engine):
+    """Coming back must always clear the date."""
+    rejects(engine, lambda c: c.execute(s.users.update().where(s.users.c.id == user(c)).values(
+        deletion_requested_at=sa.func.now())))
 
 
 def test_profile_patch_documents_openapi_and_safe_telemetry():
