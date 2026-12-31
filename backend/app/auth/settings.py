@@ -22,6 +22,8 @@ class AuthSettings:
     active_key_version: str = ""
     encryption_keys: dict[str, bytes] = field(default_factory=dict, repr=False)
     allowed_emails: frozenset[str] | None = field(default=None, repr=False)
+    # Lets every Google account in, and keeps the list for closing again.
+    open_to_everyone: bool = False
 
     def callback(self, provider: str) -> str:
         """Return the single registered callback for the selected provider."""
@@ -29,9 +31,14 @@ class AuthSettings:
             raise ValueError("Unsupported provider")
         return f"{self.origin}/api/v1/auth/{provider}/callback"
 
+    @property
+    def needs_email(self) -> bool:
+        """Only a list needs the email. Otherwise the app never asks for it."""
+        return self.allowed_emails is not None and not self.open_to_everyone
+
     def allows(self, email: str | None) -> bool:
-        """Check a verified email against the list. Without a list, everyone may sign in."""
-        if self.allowed_emails is None:
+        """Check a verified email against the list, if there is one to follow."""
+        if not self.needs_email:
             return True
         # Some foreign letters turn into English ones when compared, so refuse them.
         return email is not None and email.isascii() and _plain(email) in self.allowed_emails
@@ -70,8 +77,10 @@ def load_auth_settings() -> AuthSettings:
                 or origin.password or origin.path or origin.query or origin.fragment
                 or settings.origin != f"https://{origin.netloc}"
                 or any(char.isspace() for char in settings.origin)
-                # On the internet, any Google account could join without a list.
-                or (origin.hostname != "localhost" and settings.allowed_emails is None)
+                or not isinstance(settings.open_to_everyone, bool)
+                # On the internet, opening to everyone must be a clear choice, never a forgotten list.
+                or (origin.hostname != "localhost" and settings.allowed_emails is None
+                    and not settings.open_to_everyone)
                 or any(len(key) != 32 for key in settings.encryption_keys.values())
                 or not isinstance(settings.google_client_id, str) or not settings.google_client_id
                 or not isinstance(settings.google_client_secret, str) or not settings.google_client_secret):

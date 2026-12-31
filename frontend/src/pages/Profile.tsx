@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { ApiError } from '../api/client'
 import { signOut, type Preferences, type Session } from '../api/session'
 import { LookChoice } from '../components/LookChoice'
@@ -68,6 +69,7 @@ export function Profile({ session, onSaved, onSignedOut, onStale }: {
       </form>
       <LookChoice />
       <button className="button" disabled={busy} onClick={leave}>Sign out</button>
+      <Link className="quiet-link" to="/privacy">Privacy</Link>
     </div>
   )
 }

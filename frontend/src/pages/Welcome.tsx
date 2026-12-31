@@ -41,6 +41,8 @@ export function Welcome({ csrfToken, onDone, onExpired }: {
         <UnitChoice unit={unit} onChange={setUnit} />
         {problem && <p role="alert">{problem}</p>}
         <button className="button primary" disabled={saving}>{saving ? 'Saving…' : 'Continue'}</button>
+        {/* A new tab, so a typed name is not lost. */}
+        <a className="quiet-link" href="/privacy" target="_blank" rel="noreferrer">Privacy</a>
       </form>
     </main>
   )

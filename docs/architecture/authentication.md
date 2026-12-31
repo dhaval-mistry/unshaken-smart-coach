@@ -50,16 +50,19 @@ Google uses a GET callback. Reject replayed or mismatched responses.
 
 ```mermaid
 flowchart LR
-    A[Google proves who you are] --> B{Is your email on the list?}
-    B -- Yes --> C[Sign in]
+    A[Google proves who you are] --> E{Open to everyone?}
+    E -- Yes --> C[Sign in]
+    E -- No --> B{Is your email on the list?}
+    B -- Yes --> C
     B -- No --> D[You see: not invited yet]
 ```
 
 Add the list to the private settings file: `"allowed_emails": ["you@example.com"]`.
 Then recreate the backend and Caddy so the API reads it.
 
-- On a real web address, sign-in stays off without a list. On `localhost`, the list is optional.
-- The app asks Google for the email only when there is a list. It compares the
+- **Open to everyone:** add `"open_to_everyone": true`. Then the list is kept but not used. On the server, run `bash deploy/sign-in.sh open`, and `closed` to use the list again.
+- On a real web address, sign-in stays off without a list or that choice. On `localhost`, both are optional.
+- The app asks Google for the email only when it uses the list. It compares the
   email and never saves or logs it. Accounts are still found by Google's ID, never by email.
 - Taking an email off the list stops new sign-ins. An open session ends within 8 hours,
   and someone already on the welcome form has 5 minutes to finish it.

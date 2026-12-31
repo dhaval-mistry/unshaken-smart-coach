@@ -85,6 +85,8 @@ It makes a backup before it changes the database, and asks you first. If you say
 
 ## Go back to an older version
 
+If sign-in is open to everyone and the older version has no `deploy/sign-in.sh`, first run `bash deploy/sign-in.sh closed`. The older version doesn't know that setting, so nobody could sign in.
+
 Use the commit that worked before. `git reflog` shows the versions this server had:
 
 ```bash

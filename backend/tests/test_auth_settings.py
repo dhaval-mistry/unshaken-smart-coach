@@ -54,8 +54,25 @@ def test_with_a_list_only_those_emails_may_sign_in(load):
     assert "owner@example.com" not in repr(settings).lower()
 
 
+@pytest.mark.parametrize("values", [{}, {"allowed_emails": ["owner@example.com"]}])
+def test_open_to_everyone_lets_all_in_and_asks_for_no_email(load, values):
+    settings = load(origin="https://app.example.com", open_to_everyone=True, **values)
+    assert settings.allows(None) and settings.allows("stranger@example.com")
+    assert _asked(settings, "scope") == ["openid"] and _asked(settings, "prompt") is None
+
+
+def test_closing_again_follows_the_list(load):
+    settings = load(origin="https://app.example.com", open_to_everyone=False,
+                    allowed_emails=["owner@example.com"])
+    assert settings.allows("owner@example.com") and not settings.allows("stranger@example.com")
+    assert _asked(settings, "scope") == ["openid email"]
+
+
 @pytest.mark.parametrize("values", [
     {"origin": "https://app.example.com"},
+    {"origin": "https://app.example.com", "open_to_everyone": False},
+    {"open_to_everyone": "false"}, {"open_to_everyone": 1}, {"open_to_everyone": None},
+    {"open_to_everyone": True, "allowed_emails": []},
     {"allowed_emails": []}, {"allowed_emails": None}, {"allowed_emails": "a@example.com"},
     {"allowed_emails": ["not an email"]}, {"allowed_emails": [1]},
     {"allowed_emails": ["\u212aate@example.com"]},

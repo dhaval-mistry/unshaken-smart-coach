@@ -19,6 +19,7 @@ flowchart LR
 | File | What it does |
 |---|---|
 | [setup.sh](setup.sh) | Sets up the server, or updates it. Safe to run again |
+| [sign-in.sh](sign-in.sh) | Opens sign-in to everyone, or closes it to the owner's list |
 | [front-door/compose.yaml](front-door/compose.yaml) | Opens ports 80 and 443, and makes one network for each app |
 | [front-door/Caddyfile](front-door/Caddyfile) | Sends each web address to its app, and gets the HTTPS certificates |
 | [compose.live.yaml](compose.live.yaml) | Changes UNShaken for the server: no open ports, less memory, small logs |
@@ -36,13 +37,22 @@ flowchart LR
 - The sign-in limit counts the visitor's real address. The front door replaces any address a visitor claims. Checked on the live server on 2026-12-30.
 - In GoDaddy, add only an **A** record. With an AAAA record, Docker may hide visitors' real addresses.
 
+## Who may sign in
+
+| I want | Command on the server |
+|---|---|
+| Everyone with a Google account | `bash deploy/sign-in.sh open` |
+| Only the emails on my list | `bash deploy/sign-in.sh closed` |
+
+After closing, people who joined keep their data, but can't sign in unless they are on the list.
+
 ## Private files on the server
 
 | File | Holds |
 |---|---|
 | `deploy/front-door/.env` | The two web addresses: `UNSHAKEN_ADDRESS` and `WAYHALL_ADDRESS` |
 | `.env` in the main folder | UNShaken's own settings and passwords, `UNSHAKEN_VERSION`: the commit to run, and the storage values: `BACKUP_BUCKET`, `BACKUP_KEY_ID`, `BACKUP_KEY_SECRET`, and `BACKUP_REGION` if it isn't `us-east-2` |
-| The Google settings file | Google values and allowed emails. User `10001` must own it, or sign-in stays off |
+| The Google settings file | Google values, allowed emails, and whether sign-in is open to everyone. User `10001` must own it, or sign-in stays off |
 
 After a change to a Caddyfile, use `docker compose up -d --force-recreate caddy`. A plain `up -d` keeps the old rules.
 

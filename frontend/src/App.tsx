@@ -9,6 +9,7 @@ import { Exercises, MakeExercise } from './pages/Exercises'
 import { FinishWorkout } from './pages/FinishWorkout'
 import { History } from './pages/History'
 import { HowTo } from './pages/HowTo'
+import { Privacy } from './pages/Privacy'
 import { Profile } from './pages/Profile'
 import { SignIn, type SignInProblem } from './pages/SignIn'
 import { Welcome } from './pages/Welcome'
@@ -20,6 +21,11 @@ const PROBLEM_PAGES: Record<string, SignInProblem> = { '/auth/error': 'failed', 
 type State = SignInState | { step: 'loading' } | { step: 'problem'; unreachable: boolean }
 
 export function App() {
+  // Open to everyone, so it never waits for the sign-in check.
+  return useLocation().pathname === '/privacy' ? <Privacy /> : <Main />
+}
+
+function Main() {
   const [state, setState] = useState<State>({ step: 'loading' })
   const [problem, setProblem] = useState(PROBLEM_PAGES[useLocation().pathname])
   const navigate = useNavigate()
