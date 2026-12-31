@@ -143,7 +143,7 @@ live verification.
 | Boundary | Responsibility |
 |---|---|
 | `/api/v1/auth/{provider}/start` and `/callback` | Google-only allowlist; login transaction and code exchange; callbacks never return tokens in redirects |
-| `GET /api/v1/auth/session` | Current user's minimal profile and CSRF token; never raw session/provider tokens |
+| `GET /api/v1/auth/session` | Current user's minimal profile, whether they are the owner, and CSRF token; never raw session/provider tokens |
 | `POST /api/v1/auth/onboarding` | Complete the verified first-login transaction with name and unit |
 | `POST /api/v1/auth/logout` | Revoke current application session |
 

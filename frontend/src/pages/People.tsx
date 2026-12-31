@@ -12,10 +12,12 @@ const SORTS = {
 }
 type Sort = keyof typeof SORTS
 
+const time = (at: string) => (at ? Date.parse(at) : 0)
+
 function sorted(people: Person[], by: Sort, up: boolean) {
   const { value } = SORTS[by]
   const compare = (a: Person, b: Person) =>
-    by === 'name' ? value(a).localeCompare(value(b), undefined, { sensitivity: 'base' }) : Date.parse(value(a) || '0') - Date.parse(value(b) || '0')
+    by === 'name' ? value(a).localeCompare(value(b), undefined, { sensitivity: 'base' }) : time(value(a)) - time(value(b))
   return [...people].sort((a, b) => (up ? compare(a, b) : compare(b, a)))
 }
 
