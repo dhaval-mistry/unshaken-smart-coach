@@ -16,7 +16,7 @@ flowchart TB
 | **App health** | Requests from the web app, failures, speed, app errors | `app.json` |
 | **API health** | Calls, problems and why, slowest calls | `api.json` |
 | **Workout activity** | Workouts started, finished and cancelled, and sets logged | `workouts.json` |
-| **Progress tab** | How often it is opened, days saved and deleted, speed, problems | `progress.json` |
+| **Progress tab** | How often numbers are loaded, saved and deleted, speed, problems | `progress.json` |
 | **Server and database** | Processor, memory, disk, backups, database errors and slow queries. Only for the live server | `server.json` |
 
 They never show names, emails, exercises, weights, reps or body numbers.
@@ -41,6 +41,7 @@ flowchart LR
 ## Good to know
 
 - Change the time at the top right. Grafana Cloud's free plan keeps about 14 days.
+- **Times numbers were loaded** also counts Add numbers and My body, and a check just before each save.
 - **Workouts cancelled** counts both saved and thrown away workouts.
 - If the connection drops and the app tries again, one workout or set can be counted twice.
 - To change a dashboard for good, change its file here too, so it is not lost.

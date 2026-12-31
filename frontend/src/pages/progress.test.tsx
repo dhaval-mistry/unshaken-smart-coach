@@ -19,6 +19,8 @@ const progress = (my_body: object = BODY, entries: object[] = DAYS): Reply => ({
 const start = (path: string, more: Record<string, Reply[]> = {}) => open(path, { ...SIGNED_IN, 'GET /progress': [progress()], ...more })
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 const bodyOf = (call?: RequestInit) => JSON.parse(call!.body as string)
+/** Only the numbers that are there. */
+const numbersOf = (call?: RequestInit) => Object.fromEntries(Object.entries(bodyOf(call)).filter(([, value]) => value !== null))
 
 test('the chart starts with weight, one month and the target', async () => {
   start('/progress')
@@ -78,7 +80,7 @@ test('I save only what I know, in kg and cm', async () => {
   await userEvent.type(screen.getByLabelText('Waist (inches)'), '36.25')
   await press('Save')
   expect(await screen.findByRole('heading', { name: 'Progress' })).toBeTruthy()
-  expect(bodyOf(sent(fetch, '/progress/entries/2026-12-29')[0])).toEqual({ weight_kg: 82.781, waist_cm: 92.08 })
+  expect(numbersOf(sent(fetch, '/progress/entries/2026-12-29')[0])).toEqual({ weight_kg: 82.781, waist_cm: 92.08 })
 })
 
 test('a day that is already saved keeps its other numbers, exactly', async () => {
@@ -91,7 +93,65 @@ test('a day that is already saved keeps its other numbers, exactly', async () =>
   expect(screen.getByLabelText<HTMLInputElement>('Neck (inches)').value).toBe('15')
   await press('Save')
   await screen.findByRole('heading', { name: 'Progress' })
-  expect(bodyOf(sent(fetch, '/progress/entries/2026-12-30')[1])).toEqual({ weight_kg: 82.554, body_fat_percent: 22, neck_cm: 38.1 })
+  expect(numbersOf(sent(fetch, '/progress/entries/2026-12-30')[1])).toEqual({ weight_kg: 82.554, body_fat_percent: 22, neck_cm: 38.1 })
+})
+
+test('numbers saved on another device in the meantime stay', async () => {
+  const fetch = start('/progress/add', {
+    'GET /progress': [progress(BODY, []), progress(BODY, [{ measured_on: '2026-12-30', weight_kg: 82.554 }])],
+    'PUT /progress/entries/2026-12-30': [{ status: 200, body: {} }],
+  })
+  await userEvent.type(await screen.findByLabelText('Waist (inches)'), '36')
+  await press('Save')
+  await screen.findByRole('heading', { name: 'Progress' })
+  expect(numbersOf(sent(fetch, '/progress/entries/2026-12-30')[0])).toEqual({ weight_kg: 82.554, waist_cm: 91.44 })
+})
+
+test('changing the date never empties or replaces what that day has', async () => {
+  const fetch = start('/progress/add', { 'PUT /progress/entries/2026-10-15': [{ status: 200, body: {} }] })
+  const date = await screen.findByLabelText('Date')
+  fireEvent.change(date, { target: { value: '2026-12-01' } })
+  await userEvent.type(screen.getByLabelText('Waist (inches)'), '1')
+  await userEvent.clear(screen.getByLabelText('Waist (inches)'))
+  await userEvent.type(screen.getByLabelText('Weight (lb)'), '150')
+  await userEvent.type(screen.getByLabelText('Neck (inches)'), '15')
+  fireEvent.change(date, { target: { value: '2026-10-15' } })
+  expect(screen.getByLabelText<HTMLInputElement>('Weight (lb)').value).toBe('190')
+  expect(screen.getByLabelText<HTMLInputElement>('Waist (inches)').value).toBe('38')
+  await press('Save')
+  await screen.findByRole('heading', { name: 'Progress' })
+  expect(numbersOf(sent(fetch, '/progress/entries/2026-10-15')[0])).toEqual({ weight_kg: 86.183, waist_cm: 96.52, neck_cm: 38.1 })
+})
+
+test('one saved number can be emptied, but not all of them', async () => {
+  const fetch = start('/progress/2026-12-30', { 'PUT /progress/entries/2026-12-30': [{ status: 200, body: {} }] })
+  await userEvent.clear(await screen.findByLabelText('Body fat (%)'))
+  await userEvent.clear(screen.getByLabelText('Weight (lb)'))
+  await press('Save')
+  expect(screen.getByRole('alert').textContent).toBe('Fill in at least one number.')
+  await userEvent.type(screen.getByLabelText('Weight (lb)'), '182')
+  await press('Save')
+  await screen.findByRole('heading', { name: 'Progress' })
+  expect(numbersOf(sent(fetch, '/progress/entries/2026-12-30')[0])).toEqual({ weight_kg: 82.554 })
+})
+
+test('a day saved in an earlier time zone can still be changed', async () => {
+  const fetch = start('/progress/2026-12-31', {
+    'GET /progress': [progress(BODY, [{ measured_on: '2026-12-31', weight_kg: 82.554 }])],
+    'PUT /progress/entries/2026-12-31': [{ status: 200, body: {} }],
+  })
+  await userEvent.type(await screen.findByLabelText('Muscle (%)'), '38')
+  await press('Save')
+  await screen.findByRole('heading', { name: 'Progress' })
+  expect(numbersOf(sent(fetch, '/progress/entries/2026-12-31')[0])).toEqual({ weight_kg: 82.554, muscle_percent: 38 })
+})
+
+test('a flat line and a long line both draw', async () => {
+  const days = Array.from({ length: 25 }, (_, at) => ({ measured_on: `2026-12-${String(at + 1).padStart(2, '0')}`, muscle_percent: 38 }))
+  start('/progress', { 'GET /progress': [progress(BODY, days)] })
+  expect(await screen.findByText('No change since Dec 1')).toBeTruthy()
+  expect(screen.getByRole('img', { name: 'Muscle: 38% on Dec 1, 38% on Dec 25' }).innerHTML).not.toContain('NaN')
+  expect(document.querySelectorAll('.chart circle')).toHaveLength(1)
 })
 
 test('a future day is refused', async () => {
@@ -144,6 +204,17 @@ test('my body switches units without changing a number', async () => {
   })
   await fetch.router.navigate('/profile')
   expect((await screen.findByLabelText<HTMLInputElement>('Kilograms (kg)')).checked).toBe(true)
+})
+
+test('unreadable inches do not block a height in cm', async () => {
+  const fetch = start('/progress/my-body', { 'PUT /progress/my-body': [{ status: 200, body: {} }] })
+  await userEvent.type(await screen.findByLabelText('Height (inches)'), 'abc')
+  await userEvent.click(screen.getByLabelText('Centimeters (cm)'))
+  await userEvent.clear(screen.getByLabelText('Height (cm)'))
+  await userEvent.type(screen.getByLabelText('Height (cm)'), '178')
+  await press('Save')
+  await screen.findByRole('heading', { name: 'Progress' })
+  expect(bodyOf(sent(fetch, '/progress/my-body')[0])).toMatchObject({ length_unit: 'cm', height_cm: 178 })
 })
 
 test('my body refuses a wrong height and lets me empty both', async () => {

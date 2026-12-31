@@ -33,7 +33,7 @@
   "panels": [
     {
       "id": 1,
-      "title": "Progress opened",
+      "title": "Times numbers were loaded",
       "type": "stat",
       "gridPos": {
         "x": 0,
@@ -85,7 +85,7 @@
     },
     {
       "id": 2,
-      "title": "Days saved",
+      "title": "Saves of a day",
       "type": "stat",
       "gridPos": {
         "x": 6,
@@ -241,7 +241,7 @@
     },
     {
       "id": 5,
-      "title": "Days saved over time",
+      "title": "Saves of a day over time",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
@@ -345,7 +345,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "{service_name=\"unshaken-backend\"} |= \"http.request.completed\" | outcome=\"error\" | http_route=~\"/api/v1/progress.*\" | http_response_status_code != \"401\" | line_format \"{{.http_request_method}} {{.http_route}} {{.http_response_status_code}} {{.failure_category}}\"",
+          "expr": "{service_name=\"unshaken-backend\"} |= \"http.request.completed\" | outcome=\"error\" | (http_route=\"/api/v1/progress\" or http_route=\"/api/v1/progress/my-body\" or http_route=\"/api/v1/progress/entries/{day}\") | http_response_status_code != \"401\" | line_format \"{{.http_request_method}} {{.http_route}} {{.http_response_status_code}} {{.failure_category}}\"",
           "queryType": "range"
         }
       ],

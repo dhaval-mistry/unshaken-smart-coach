@@ -17,7 +17,7 @@ class DashboardTests(unittest.TestCase):
         boards = [json.loads(file.read_text(encoding="utf-8")) for file in FILES]
         self.assertEqual(len({board["uid"] for board in boards}), len(boards))
         self.assertEqual({board["title"] for board in boards},
-                         {"App health", "API health", "Workout activity", "Server and database"})
+                         {"App health", "API health", "Workout activity", "Progress tab", "Server and database"})
         for board in boards:
             choices = {"${" + item["name"] + "}" for item in board["templating"]["list"]}
             for panel in board["panels"]:

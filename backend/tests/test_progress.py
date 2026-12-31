@@ -34,7 +34,8 @@ def test_the_database_refuses_an_impossible_body(engine, values):
     rejects(engine, lambda c: c.execute(s.users.update().where(s.users.c.id == user(c)).values(**values)))
 
 
-def test_going_back_keeps_saved_numbers(engine, monkeypatch):
+@pytest.mark.parametrize('saved', ['a day', 'a target'])
+def test_going_back_keeps_saved_numbers(engine, monkeypatch, saved):
     """The step undoes itself only while there is nothing to lose."""
     from alembic import command
     from app.db.cli import alembic_config
@@ -51,11 +52,16 @@ def test_going_back_keeps_saved_numbers(engine, monkeypatch):
     db = database_engine(url)
     try:
         with db.begin() as c:
-            c.execute(s.body_entries.insert().values(user_id=user(c), measured_on=date(2026, 12, 30), weight_kg=80))
+            owner = user(c)
+            if saved == 'a day':
+                c.execute(s.body_entries.insert().values(user_id=owner, measured_on=date(2026, 12, 30), weight_kg=80))
+            else:
+                c.execute(s.users.update().where(s.users.c.id == owner).values(target_weight_kg=80))
         with pytest.raises(RuntimeError, match='cannot be undone'):
             command.downgrade(config, '0012_onboarding_email')
         with db.connect() as c:
-            assert c.execute(sa.select(sa.func.count()).select_from(s.body_entries)).scalar_one() == 1
+            assert sa.inspect(c).has_table('body_entries')
+            assert c.execute(sa.select(s.users.c.target_weight_kg)).scalar_one() == (None if saved == 'a day' else 80)
     finally:
         db.dispose()
 

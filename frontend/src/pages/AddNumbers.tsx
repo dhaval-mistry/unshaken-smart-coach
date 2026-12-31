@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../api/client'
-import { readProgress, type Entry, type MyBody, type NumberKey } from '../api/progress'
+import { readProgress, type Entry, type MyBody, type NumberKey, type Numbers } from '../api/progress'
 import { Ask } from '../components/Ask'
 import { Icon } from '../components/icons'
 import { Status } from '../components/Status'
@@ -34,22 +34,39 @@ function Form({ day: fixed, entries, myBody }: { day?: string; entries: Entry[];
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
   const boxes = useRef<Partial<Record<NumberKey, HTMLInputElement | null>>>({})
-  const saved = entries.find((entry) => entry.measured_on === day)
+  const savedOn = (list: Entry[], on: string) => list.find((entry) => entry.measured_on === on)
+  const saved = savedOn(entries, day)
+
+  function changeDay(next: string) {
+    const there = savedOn(entries, next)
+    setDay(next)
+    // Typed numbers come along, but never replace or empty what the other day already has.
+    setTyped(Object.fromEntries(Object.entries(typed).filter(([key, text]) => text.trim() && there?.[key as NumberKey] == null)))
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (!isDay(day) || day > dayBefore()) return setProblem('Please choose today or an earlier day.')
-    const body: Partial<Record<NumberKey, number>> = {}
+    // An opened day can be tomorrow here, after a flight west.
+    if (!fixed && (!isDay(day) || day > dayBefore())) return setProblem('Please choose today or an earlier day.')
+    const changes: Numbers = {}
     for (const { key, name, kind } of NUMBERS) {
-      const value = fromText(typed[key] ?? asText(saved?.[key], kind, myBody), kind, myBody, saved?.[key])
+      const text = typed[key]
+      // A box that was empty and still is changes nothing.
+      if (text === undefined || (!text.trim() && saved?.[key] == null)) continue
+      const value = fromText(text, kind, myBody, saved?.[key])
       if (value === undefined) {
         setProblem(`Please check ${name.toLowerCase()}. Use a number such as 36 or 36.5.`)
         return boxes.current[key]?.focus()
       }
-      if (value !== null) body[key] = value
+      changes[key] = value
     }
-    if (Object.keys(body).length === 0) return setProblem('Fill in at least one number.')
-    await run(() => send(`/progress/entries/${day}`, { method: 'PUT', body }))
+    if (!NUMBERS.some(({ key }) => (key in changes ? changes[key] : saved?.[key]) != null)) return setProblem('Fill in at least one number.')
+    await run(async () => {
+      // Saving replaces the whole day, so first get what another device may have added.
+      const now = savedOn((await readProgress()).entries, day)
+      const body = Object.fromEntries(NUMBERS.map(({ key }) => [key, key in changes ? changes[key] : now?.[key] ?? null]))
+      await send(`/progress/entries/${day}`, { method: 'PUT', body })
+    })
   }
 
   const remove = () => run(() => send(`/progress/entries/${day}`, { method: 'DELETE' }).catch((error: unknown) => {
@@ -90,7 +107,7 @@ function Form({ day: fixed, entries, myBody }: { day?: string; entries: Entry[];
         <div className="stack" inert={busy}>
           {!fixed && (
             <label className="field">Date
-              <input type="date" value={day} max={dayBefore()} onChange={(event) => setDay(event.target.value)} />
+              <input type="date" value={day} max={dayBefore()} onChange={(event) => changeDay(event.target.value)} />
             </label>
           )}
           {!fixed && saved && <p role="status" className="muted small">You already have numbers for this day. Saving updates them.</p>}

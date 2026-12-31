@@ -29,7 +29,9 @@ function heightText(cm: number | null, unit: LengthUnit) {
 }
 
 /** Null means empty, undefined means it can't be right. */
-function readHeight({ big, small }: { big: string; small: string }, unit: LengthUnit, saved: number | null): number | null | undefined {
+function readHeight(typed: { big: string; small: string }, unit: LengthUnit, saved: number | null): number | null | undefined {
+  // The inches box is not there for cm.
+  const { big, small } = unit === 'cm' ? { big: typed.big, small: '' } : typed
   if (!big.trim() && !small.trim()) return null
   const before = heightText(saved, unit)
   if (saved !== null && big.trim() === before.big && small.trim() === before.small) return saved
