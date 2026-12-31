@@ -107,6 +107,16 @@ test('numbers saved on another device in the meantime stay', async () => {
   expect(numbersOf(sent(fetch, '/progress/entries/2026-12-30')[0])).toEqual({ weight_kg: 82.554, waist_cm: 91.44 })
 })
 
+test('nothing is sent when the day is gone or can not be read again', async () => {
+  const fetch = start('/progress/2026-12-26', { 'GET /progress': [progress(), 'offline', progress(BODY, [])] })
+  await screen.findByRole('button', { name: 'Delete this day' })
+  await press('Save')
+  expect((await screen.findByRole('alert')).textContent).toMatch(/^Can't connect/)
+  await press('Save')
+  expect(await screen.findByText(/^This day was deleted on another device/)).toBeTruthy()
+  expect(sent(fetch, '/progress/entries/2026-12-26')).toEqual([])
+})
+
 test('changing the date never empties or replaces what that day has', async () => {
   const fetch = start('/progress/add', { 'PUT /progress/entries/2026-10-15': [{ status: 200, body: {} }] })
   const date = await screen.findByLabelText('Date')
@@ -116,6 +126,7 @@ test('changing the date never empties or replaces what that day has', async () =
   await userEvent.type(screen.getByLabelText('Weight (lb)'), '150')
   await userEvent.type(screen.getByLabelText('Neck (inches)'), '15')
   fireEvent.change(date, { target: { value: '2026-10-15' } })
+  expect(screen.getByText(/We kept its weight, not what you typed\.$/)).toBeTruthy()
   expect(screen.getByLabelText<HTMLInputElement>('Weight (lb)').value).toBe('190')
   expect(screen.getByLabelText<HTMLInputElement>('Waist (inches)').value).toBe('38')
   await press('Save')

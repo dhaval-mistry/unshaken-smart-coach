@@ -9,6 +9,9 @@ import { Body } from '../progress/Body'
 import { asText, dayBefore, dayWords, fromText, isDay, NUMBERS } from '../progress/numbers'
 import { saveProblem, useLoad, useSession } from '../session'
 
+/** Another device deleted the rest of the day while this page was open. */
+class NothingLeft extends Error {}
+
 /** Adds a day, or changes the day in the address. */
 export function AddNumbers() {
   const { day } = useParams()
@@ -29,6 +32,7 @@ function Form({ day: fixed, entries, myBody }: { day?: string; entries: Entry[];
   const [day, setDay] = useState(fixed ?? dayBefore())
   // Only what was typed here. Everything else shows what is saved for the day.
   const [typed, setTyped] = useState<Partial<Record<NumberKey, string>>>({})
+  const [kept, setKept] = useState('')
   const [chosen, setChosen] = useState<NumberKey>()
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -39,9 +43,11 @@ function Form({ day: fixed, entries, myBody }: { day?: string; entries: Entry[];
 
   function changeDay(next: string) {
     const there = savedOn(entries, next)
+    const written = NUMBERS.filter(({ key }) => typed[key]?.trim())
     setDay(next)
     // Typed numbers come along, but never replace or empty what the other day already has.
-    setTyped(Object.fromEntries(Object.entries(typed).filter(([key, text]) => text.trim() && there?.[key as NumberKey] == null)))
+    setTyped(Object.fromEntries(written.filter(({ key }) => there?.[key] == null).map(({ key }) => [key, typed[key]])))
+    setKept(written.filter(({ key }) => there?.[key] != null).map(({ name }) => name.toLowerCase()).join(', '))
   }
 
   async function save(event: FormEvent) {
@@ -65,6 +71,7 @@ function Form({ day: fixed, entries, myBody }: { day?: string; entries: Entry[];
       // Saving replaces the whole day, so first get what another device may have added.
       const now = savedOn((await readProgress()).entries, day)
       const body = Object.fromEntries(NUMBERS.map(({ key }) => [key, key in changes ? changes[key] : now?.[key] ?? null]))
+      if (Object.values(body).every((value) => value === null)) throw new NothingLeft()
       await send(`/progress/entries/${day}`, { method: 'PUT', body })
     })
   }
@@ -81,7 +88,7 @@ function Form({ day: fixed, entries, myBody }: { day?: string; entries: Entry[];
       await work()
       void navigate('/progress')
     } catch (error) {
-      setProblem(saveProblem(error))
+      setProblem(error instanceof NothingLeft ? 'This day was deleted on another device. Fill in at least one number to add it again.' : saveProblem(error))
       setBusy(false)
     }
   }
@@ -110,7 +117,7 @@ function Form({ day: fixed, entries, myBody }: { day?: string; entries: Entry[];
               <input type="date" value={day} max={dayBefore()} onChange={(event) => changeDay(event.target.value)} />
             </label>
           )}
-          {!fixed && saved && <p role="status" className="muted small">You already have numbers for this day. Saving updates them.</p>}
+          {!fixed && saved && <p role="status" className="muted small">You already have numbers for this day. Saving updates them.{kept && ` We kept its ${kept}, not what you typed.`}</p>}
           <div>{NUMBERS.filter(({ kind }) => kind !== 'length').map((number) => box(number, `${number.name} ${labels[number.kind]}`))}</div>
           <fieldset className="measures">
             <legend>Measurements ({length})</legend>
