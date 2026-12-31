@@ -175,6 +175,19 @@ def test_every_call_is_recorded_without_the_numbers(exercise_api, monkeypatch):
         assert safe_http_attributes(PROGRESS + route, 'PUT', 200, 'none')['http.route'] == PROGRESS + route
 
 
+def test_saving_and_deleting_a_day_leaves_a_record_without_the_date(exercise_api, monkeypatch):
+    """The real address has a date in it. Grafana must get the request, but not the date."""
+    from simple_telemetry import requests
+
+    logged, counted = [], []
+    monkeypatch.setattr(requests, 'log_http_request', lambda **all: logged.append((all['method'], all['route'], all['status_code'])))
+    monkeypatch.setattr(requests, 'record_http_request', lambda route, method, status, *_: counted.append((method, route, status)))
+    browser, _, headers, _ = exercise_api
+    browser.put(DAY, headers=headers, json={'weight_kg': 80})
+    browser.delete(DAY, headers=headers)
+    assert logged == counted == [('PUT', PROGRESS + '/entries/{day}', 200), ('DELETE', PROGRESS + '/entries/{day}', 204)]
+
+
 def test_a_database_problem_is_said_plainly(exercise_api, monkeypatch):
     browser, _, headers, _ = exercise_api
 

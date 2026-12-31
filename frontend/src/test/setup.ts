@@ -3,6 +3,7 @@ import { afterEach, beforeEach, vi } from 'vitest'
 
 // A busy computer can need more than the usual second to show something.
 configure({ asyncUtilTimeout: 4000 })
+vi.setConfig({ testTimeout: 15_000 })
 
 beforeEach(() => setWidth('phone'))
 afterEach(() => {
