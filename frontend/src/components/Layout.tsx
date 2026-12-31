@@ -11,6 +11,7 @@ export function Layout({ name }: { name: string }) {
         <nav aria-label="Main" className="menu">
           <NavLink to="/" end className={({ isActive }) => (isActive || inWorkouts ? 'active' : '')}><Icon name="workouts" />Workouts</NavLink>
           <NavLink to="/exercises"><Icon name="exercises" />Exercises</NavLink>
+          <NavLink to="/progress"><Icon name="progress" />Progress</NavLink>
           <NavLink to="/history"><Icon name="history" />History</NavLink>
         </nav>
         <Link to="/profile" className="avatar" aria-label="Your profile">

@@ -125,7 +125,7 @@ def test_schema_and_seed_contract(engine):
     with engine.connect() as c:
         inspector=sa.inspect(c)
         assert set(inspector.get_table_names())==set(s.metadata.tables)|{"alembic_version"}
-        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==150
+        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==168
         # The human-readable dictionary is an independent nullability contract.
         import re
         design=(Path(__file__).resolve().parents[2]/'docs/database/design.md').read_text(encoding='utf-8')
@@ -156,7 +156,7 @@ def test_schema_and_seed_contract(engine):
             assert {i.name for i in table.indexes}<=actual_indexes
             assert {i.name for i in table.constraints if isinstance(i,sa.CheckConstraint) and i.name is not None} <= {
                 i["name"] for i in inspector.get_check_constraints(table.name)}
-        assert MigrationContext.configure(c).get_current_revision()=="0012_onboarding_email"
+        assert MigrationContext.configure(c).get_current_revision()=="0013_body_progress"
         cats=c.execute(sa.select(s.exercise_categories).order_by(s.exercise_categories.c.sort_order)).mappings().all()
         assert [x["name"] for x in cats]==["Barbell","Dumbbell","Kettlebell","Cable","Machine","Bodyweight","Resistance Band","Duration","Reps Only","Other","Assisted Bodyweight","Cardio","Small Equipment"]
         assert [x["id"] for x in cats]==[1,2,9,11,12,4,10,8,6,3,5,7,13]
@@ -216,7 +216,7 @@ def test_plan_and_repeat_upgrade_are_read_only_at_head(engine):
     """No migration/seed recreation at head and stale approval tokens fail."""
     with engine.connect() as c:
         details,token=migration_plan(c,database_url())
-        assert details["current_revision"]=="0012_onboarding_email" and details["planned_migrations"]==[]
+        assert details["current_revision"]=="0013_body_progress" and details["planned_migrations"]==[]
         count=c.execute(sa.select(sa.func.count()).select_from(s.exercise_categories)).scalar_one()
     config=alembic_config()
     config.attributes["disposable_test"]=True
@@ -246,7 +246,7 @@ def test_fresh_downgrade_upgrade_and_seed_conflict(engine,monkeypatch):
         with pytest.raises(RuntimeError,match="cannot be undone"):
             command.downgrade(cfg,"base")
         with database_engine(url).connect() as c:
-            assert MigrationContext.configure(c).get_current_revision()=="0012_onboarding_email"
+            assert MigrationContext.configure(c).get_current_revision()=="0013_body_progress"
     url=new_disposable_database(engine,"older_rollback")
     with monkeypatch.context() as patch:
         patch.setenv("DATABASE_URL",url.render_as_string(hide_password=False))

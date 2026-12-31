@@ -12,9 +12,9 @@ GRANT EXECUTE ON FUNCTION public.usc_lock_classifications(integer, integer)
 GRANT INSERT, UPDATE ON public.users, public.user_identities, public.exercises,
   public.provider_exercises, public.custom_exercises, public.workout_templates,
   public.template_exercises, public.template_sets, public.workout_sessions,
-  public.session_exercises, public.session_sets, public.auth_sessions, public.auth_transactions,
+  public.session_exercises, public.session_sets, public.body_entries, public.auth_sessions, public.auth_transactions,
   public.auth_source_windows, public.apple_revocation_credentials,
   public.apple_onboarding_credentials, public.apple_revoked_proofs TO usc_runtime;
 GRANT DELETE ON public.template_exercises, public.workout_sessions,
-  public.session_exercises, public.session_sets, public.auth_transactions,
+  public.session_exercises, public.session_sets, public.body_entries, public.auth_transactions,
   public.auth_source_windows, public.apple_onboarding_credentials TO usc_runtime;

@@ -9,6 +9,7 @@ erDiagram
     users ||--o{ workout_templates : owns
     users ||--o{ workout_sessions : does
     users ||--o{ user_identities : "signs in with"
+    users ||--o{ body_entries : "one row per day"
     exercise_categories ||--o{ exercises : groups
     body_parts ||--o{ exercises : groups
     exercises ||--o| custom_exercises : "made by a user"
@@ -45,6 +46,7 @@ Saves by the same person take turns. Different people never wait for each other.
 - Completed workouts have no edit or delete feature yet.
 - Custom exercises are private to their creator. Shared templates can't use them.
 - Every shared exercise lists the equipment it needs, as the free set names it.
+- Body numbers are kept one row per day. Saving a day again replaces it, and deleting a day is final.
 - Nothing is put under "Other" without the owner's approval.
 
 ## Still open
@@ -67,6 +69,9 @@ Sign-in tables are described in [authentication](../architecture/authentication.
 | status | VARCHAR(20) | Required; active or disabled. |
 | created_at | TIMESTAMPTZ | Required; set when created. |
 | updated_at | TIMESTAMPTZ | Required; updated by the app on every change. |
+| length_unit | VARCHAR(2) | Required; in or cm. Starts as in. |
+| height_cm | NUMERIC(5,2) | Nullable; above 0, up to 300. |
+| target_weight_kg | NUMERIC(7,3) | Nullable; above 0, up to 1000. |
 
 ### user_identities
 
@@ -81,6 +86,28 @@ Sign-in tables are described in [authentication](../architecture/authentication.
 | email_verified | BOOLEAN | Nullable if provider does not supply it. |
 | last_login_at | TIMESTAMPTZ | Nullable. |
 | created_at | TIMESTAMPTZ | Required; set when created. |
+
+### body_entries
+
+| Column | PostgreSQL type | Rules and meaning |
+|---|---|---|
+| user_id | UUID | Required FK users; primary key together with the day. |
+| measured_on | DATE | Required; one row per person per day. |
+| weight_kg | NUMERIC(7,3) | Nullable; above 0, up to 1000. |
+| body_fat_percent | NUMERIC(5,2) | Nullable; above 0, up to 100. |
+| muscle_percent | NUMERIC(5,2) | Nullable; above 0, up to 100. |
+| neck_cm | NUMERIC(5,2) | Nullable; above 0, up to 300. |
+| chest_cm | NUMERIC(5,2) | Nullable; above 0, up to 300. |
+| bicep_cm | NUMERIC(5,2) | Nullable; above 0, up to 300. |
+| forearm_cm | NUMERIC(5,2) | Nullable; above 0, up to 300. |
+| waist_cm | NUMERIC(5,2) | Nullable; above 0, up to 300. |
+| hips_cm | NUMERIC(5,2) | Nullable; above 0, up to 300. |
+| thigh_cm | NUMERIC(5,2) | Nullable; above 0, up to 300. |
+| calf_cm | NUMERIC(5,2) | Nullable; above 0, up to 300. |
+| created_at | TIMESTAMPTZ | Required; set when created. |
+| updated_at | TIMESTAMPTZ | Required; updated by the app on every change. |
+
+A row needs at least one number. Everything is in kg and cm; the app shows each person's own units.
 
 ### exercise_categories
 

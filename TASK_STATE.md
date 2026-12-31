@@ -535,6 +535,7 @@
 - Bot limits, a delete-account button and a license are on hold by the owner.
 - WayHall has a door to UNShaken since 2026-12-30.
 - #138: The app keeps the email Google proved. The owner, the first email on the list, sees who has registered in Profile > People.
-  Adds one column with `0012_onboarding_email`. Not on the live server yet.
-- Next, the owner's idea: a Progress tab with body weight, body fat, muscle and measurements, and a chart. Design it first. Then
-  UNShaken's "How it works" page in WayHall. Later: email alerts. The AI coach waits for the owner.
+  Live since 2026-12-30.
+- #140, #141, #142: The Progress tab: body numbers by day, a chart, units in lb or kg and inches or cm. Design approved by the owner.
+  `0013_body_progress` adds one table and three fields. A fifth dashboard, `progress.json`. Not on the live server yet.
+- Next: UNShaken's "How it works" page in WayHall. Later: email alerts. The AI coach waits for the owner.

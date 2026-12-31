@@ -85,7 +85,7 @@ loki.process "database" {
   }
   stage.regex {
     source     = "text"
-    expression = "(?is)^duration: .*?\\b(?:FROM|INTO|UPDATE|COPY)\\s+\"?(?:public[.])?(?P<table>apple_onboarding_credentials|apple_revocation_credentials|apple_revoked_proofs|auth_sessions|auth_source_windows|auth_transactions|body_parts|custom_exercises|equipment|exercise_categories|exercise_equipment|exercises|provider_exercises|session_exercises|session_sets|template_exercises|template_sets|user_identities|users|workout_sessions|workout_templates)\\b"
+    expression = "(?is)^duration: .*?\\b(?:FROM|INTO|UPDATE|COPY)\\s+\"?(?:public[.])?(?P<table>apple_onboarding_credentials|apple_revocation_credentials|apple_revoked_proofs|auth_sessions|auth_source_windows|auth_transactions|body_entries|body_parts|custom_exercises|equipment|exercise_categories|exercise_equipment|exercises|provider_exercises|session_exercises|session_sets|template_exercises|template_sets|user_identities|users|workout_sessions|workout_templates)\\b"
   }
   // The database's own messages are safe. Messages about a query can hold values, so only their code passes.
   stage.template {

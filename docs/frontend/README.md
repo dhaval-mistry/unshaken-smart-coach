@@ -24,6 +24,8 @@ flowchart LR
     L --> V
     T --> V
     H --- X[Exercises] --> V[How to do it]
+    H --- G[Progress] --> N[Add numbers]
+    G --> B[My body]
     H --- Y[History] --> Z[One workout]
     H --- P[Profile]
 ```
@@ -39,6 +41,7 @@ flowchart LR
 | [#99](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/99) | History at a glance, do it again | Built |
 | [#101](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/101) | Light and dark look | Built |
 | [#103](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/103) | Tell past workouts apart | Built |
+| [#142](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/142) | Progress: body numbers and a chart | Built |
 
 ## Where things are
 

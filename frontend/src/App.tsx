@@ -3,15 +3,18 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { ApiError } from './api/client'
 import { readSignInState, type Preferences, type SignInState } from './api/session'
 import { Layout } from './components/Layout'
+import { AddNumbers } from './pages/AddNumbers'
 import { DoWorkout, InWorkout } from './pages/DoWorkout'
 import { EditTemplate } from './pages/EditTemplate'
 import { Exercises, MakeExercise } from './pages/Exercises'
 import { FinishWorkout } from './pages/FinishWorkout'
 import { History } from './pages/History'
 import { HowTo } from './pages/HowTo'
+import { MyBody } from './pages/MyBody'
 import { People } from './pages/People'
 import { Privacy } from './pages/Privacy'
 import { Profile } from './pages/Profile'
+import { Progress } from './pages/Progress'
 import { SignIn, type SignInProblem } from './pages/SignIn'
 import { Welcome } from './pages/Welcome'
 import { Workouts } from './pages/Workouts'
@@ -88,6 +91,10 @@ function Main() {
           <Route path="exercises" element={<Exercises />} />
           <Route path="exercises/new" element={<MakeExercise />} />
           <Route path="exercises/:id" element={<HowTo home="/exercises" />} />
+          <Route path="progress" element={<Progress />} />
+          <Route path="progress/add" element={<AddNumbers />} />
+          <Route path="progress/my-body" element={<MyBody onSaved={(unit) => saved({ display_name: state.session.display_name, preferred_weight_unit: unit })} />} />
+          <Route path="progress/:day" element={<AddNumbers />} />
           <Route path="history" element={<History />} />
           <Route path="history/:id" element={<History />} />
           <Route path="profile" element={<Profile session={state.session} onSaved={saved} onSignedOut={signedOut} onStale={load} />} />
