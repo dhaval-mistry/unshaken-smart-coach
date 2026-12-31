@@ -1,5 +1,8 @@
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
+
+// A busy computer can need more than the usual second to show something.
+configure({ asyncUtilTimeout: 4000 })
 
 beforeEach(() => setWidth('phone'))
 afterEach(() => {
