@@ -63,7 +63,8 @@ This was the plan. With both apps live, a full Stock Lens run used 54% of the se
 | WayHall is public and has no login | It gets its own network. It can't reach UNShaken, the database or the backups |
 | **Any Google account could join UNShaken.** Google's test-user list does not block apps that only ask for name and email | A list of allowed emails in our API. The owner can open it to everyone with one command |
 | The stored AWS key leaks | It can only do what WayHall's server role does today: its Bedrock models, the Digital Twin chat and web search. Replaced every 90 days |
-| Open ports | Only 80 and 443 are open to everyone. Port 22 is open only to the Lightsail console, which you use to reach the server. The database is never open |
+| Open ports | Only 80 and 443 are open to everyone. Port 22 is open only to the Lightsail console, and during an update to GitHub's one machine. The database is never open |
+| Someone takes over the owner's GitHub account | They could approve an update and reach the server, so two-step sign-in must be on. GitHub keeps no AWS key. See [the update button](../../deploy/update-button.md) |
 | Someone breaks into an app | Two firewall rules keep every app away from the server's own SSH and AWS sign-in |
 | Fake visitor addresses get around the sign-in limit | The API trusts only our front door. Checked on the live server on 2026-12-30. |
 

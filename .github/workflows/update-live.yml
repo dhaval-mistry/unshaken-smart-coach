@@ -1,0 +1,65 @@
+# The update button. It puts the newest version on main live, after the owner approves.
+# See deploy/update-button.md.
+name: Update the live app
+
+on: workflow_dispatch
+
+permissions: {}
+
+concurrency:
+  group: update-live
+  cancel-in-progress: false
+
+jobs:
+  look:
+    name: Show what is new
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      live: ${{ steps.look.outputs.live }}
+      changes: ${{ steps.look.outputs.changes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - id: look
+        run: python3 deploy/update_live.py look
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  update:
+    name: Update the live app
+    needs: look
+    runs-on: ubuntu-latest
+    # GitHub waits here for the owner. Only after the approval can this job get the AWS access.
+    environment:
+      name: live
+      url: https://unshaken.mahantai.com
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE }}
+          aws-region: us-east-2
+          role-duration-seconds: 3600
+          mask-aws-account-id: true
+      - id: update
+        run: python3 deploy/update_live.py update
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_NAME: ${{ secrets.SERVER_NAME }}
+          LIVE: ${{ needs.look.outputs.live }}
+          CHANGES: ${{ needs.look.outputs.changes }}
+      - name: Close the access
+        if: always() && steps.update.outcome != 'skipped'
+        run: python3 deploy/update_live.py close
+        env:
+          SERVER_NAME: ${{ secrets.SERVER_NAME }}

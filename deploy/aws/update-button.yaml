@@ -1,0 +1,66 @@
+# Lets the approved update job in our GitHub repository reach the live server. See deploy/update-button.md.
+# It makes no password or lasting key.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: The UNShaken update button
+
+Parameters:
+  GitHubIsAlreadyInThisAccount:
+    Description: Choose yes only if AWS said that the provider for GitHub already exists.
+    Type: String
+    AllowedValues: ["no", "yes"]
+    Default: "no"
+
+Conditions:
+  AddGitHub: !Equals [!Ref GitHubIsAlreadyInThisAccount, "no"]
+
+Resources:
+  GitHub:
+    Type: AWS::IAM::OIDCProvider
+    Condition: AddGitHub
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  UpdateButton:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Used by GitHub only while it updates UNShaken, after the owner approves
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: sts:AssumeRoleWithWebIdentity
+            Principal:
+              Federated: !If
+                - AddGitHub
+                - !Ref GitHub
+                - !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                # The numbers are GitHub's own for the owner and the repository. A new repository with the same name has others.
+                token.actions.githubusercontent.com:sub: repo:dhaval-mistry@12468229/unshaken-smart-coach@1438041915:environment:live
+      Policies:
+        - PolicyName: update-the-live-server
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Only the server with this tag.
+              - Effect: Allow
+                Action:
+                  - lightsail:GetInstanceAccessDetails
+                  - lightsail:PutInstancePublicPorts
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/update-button: unshaken
+              # AWS can't limit this one to a server. It only reads which ports are open.
+              - Effect: Allow
+                Action: lightsail:GetInstancePortStates
+                Resource: "*"
+
+Outputs:
+  Role:
+    Description: Copy this into GitHub as AWS_ROLE
+    Value: !GetAtt UpdateButton.Arn

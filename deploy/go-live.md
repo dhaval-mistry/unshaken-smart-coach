@@ -73,7 +73,7 @@ It asks for your values, shows the database plan, and takes about 5 minutes.
 
 ## Update to a newer version
 
-Wait until the GitHub run on `main` is green. Then, on the server:
+Use [the button in GitHub](update-button.md). If it doesn't work, wait until the GitHub run on `main` is green. Then, on the server:
 
 ```bash
 cd unshaken
