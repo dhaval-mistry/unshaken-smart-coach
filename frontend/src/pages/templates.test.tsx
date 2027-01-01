@@ -396,13 +396,15 @@ test('an order that is not saved goes back to the last saved one', async () => {
 })
 
 test('a list that changed on another device is loaded again', async () => {
-  open('/', { ...three(ok({ error: { code: 'version_conflict' } }, 409)), [LIST]: [
+  const fetch = open('/', { ...three(ok({ error: { code: 'version_conflict' } }, 409)), [LIST]: [
     ok({ items: [LEGS, PUSH, ARMS], next_cursor: null }), ok({ items: [PUSH, LEGS], next_cursor: null }),
   ] })
   await click('Change order')
   await click('Move Arm Day up')
   expect((await screen.findByRole('alert')).textContent).toMatch(/changed somewhere else/)
   await waitFor(() => expect(names()).toEqual(['Push Day', 'Leg Day']))
+  // The next workout may be the one that is gone.
+  expect(sent(fetch, '/workout-templates/next')).toHaveLength(2)
 })
 
 /** The test browser gives every row no size and knows no fingers, so say where the rows are. */
@@ -477,7 +479,12 @@ test('one template has no order to change', async () => {
 
 const NEXT = 'GET /workout-templates/next'
 const upNext = (template: object | null, last_done_at: string | null = null) => ok({ template, last_done_at })
-const card = () => screen.findByRole('region', { name: 'Next workout' })
+/** The card, once it has its answer. */
+const card = () => waitFor(() => {
+  const found = screen.getByRole('region', { name: 'Next workout' })
+  expect(found.getAttribute('aria-busy')).toBe('false')
+  return found
+})
 
 test('the next workout is above my templates, and starts with one tap', async () => {
   const fetch = open('/', { ...three(), [NEXT]: [upNext(PUSH, new Date(2026, 11, 28, 9).toISOString())], 'POST /workout-sessions': ['offline'] })
@@ -486,9 +493,9 @@ test('the next workout is above my templates, and starts with one tap', async ()
   expect(body(sent(fetch, '/workout-sessions', 'POST')[0])).toEqual({ template_id: 't2' })
 })
 
-test('the next workout says when it is the first time', async () => {
+test('the next workout says when it was never finished', async () => {
   open('/', { ...three(), [NEXT]: [upNext(LEGS)] })
-  expect((await card()).textContent).toContain('Your first time')
+  expect((await card()).textContent).toContain('Not finished yet')
 })
 
 test('no next workout without own templates, during a workout, or when it does not load', async () => {
@@ -499,10 +506,22 @@ test('no next workout without own templates, during a workout, or when it does n
     await screen.findByRole('link', { name: /Leg Day/ })
     if ('GET /workout-sessions/active' in given) await screen.findByText('Resume')
     await waitFor(() => expect(sent(fetch, '/workout-templates/next')).toHaveLength(1))
-    expect(screen.queryByRole('region', { name: 'Next workout' })).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Next workout' })).toBeNull())
     expect(screen.queryByRole('alert')).toBeNull()
     cleanup()
   }
+})
+
+test('the card keeps its place while it loads, so the list does not jump', async () => {
+  const fetch = open('/', { ...three(), [NEXT]: [upNext(PUSH)] })
+  const answer = fetch.getMockImplementation()!
+  let give = () => {}
+  fetch.mockImplementation((...request) => String(request[0]).endsWith('/workout-templates/next')
+    ? new Promise((resolve) => { give = () => resolve(answer(...request)) }) : answer(...request))
+  await screen.findByRole('link', { name: /Leg Day/ })
+  expect(((await button('Start next workout')) as HTMLButtonElement).disabled).toBe(true)
+  await act(async () => give())
+  expect((await card()).textContent).toContain('Push Day')
 })
 
 test('a new order can change the next workout', async () => {

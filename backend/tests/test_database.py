@@ -2021,6 +2021,20 @@ def test_next_workout_follows_the_last_one_finished(engine, exercise_api):
     do({'template_id': one})
     assert browser.delete(f'{path}/{one}', headers=headers).status_code == 204
     assert up_next()['template']['id'] == three
+
+    # Names must not decide when a new order gives the deleted one's number to another template.
+    first, gone, after, end = make_templates(browser, headers, 'A', 'Z', 'C', 'D')
+    do({'template_id': gone})
+    assert browser.delete(f'{path}/{gone}', headers=headers).status_code == 204
+    assert up_next()['template']['id'] == after
+    for left in (three, two):
+        assert browser.delete(f'{path}/{left}', headers=headers).status_code == 204
+    for order in ([after, first, end], [first, after, end]):
+        assert browser.put(path + '/order', headers=headers, json={'template_ids': order}).status_code == 204
+    with engine.begin() as c:
+        # As if it was second from the start: the same number that "C" has now.
+        c.execute(s.workout_templates.update().where(s.workout_templates.c.id == UUID(gone)).values(position=2))
+    assert up_next()['template']['id'] == after
     assert other.get(path + '/next').json() == {'template': None, 'last_done_at': None}
     browser.cookies.clear()
     assert browser.get(path + '/next').status_code == 401

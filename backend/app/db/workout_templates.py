@@ -131,8 +131,7 @@ def next_template(connection, user_id):
     place = (template.position, template.name, template.id)
     mine = sa.and_(template.owner_user_id == user_id, template.template_type == 'personal')
     finished = sa.and_(workout.user_id == user_id, workout.status == 'completed')
-    # A deleted template keeps its place, so the one after it still comes next.
-    last = connection.execute(sa.select(*place).join(workout_sessions, workout.source_template_id == template.id)
+    last = connection.execute(sa.select(*place, template.archived_at).join(workout_sessions, workout.source_template_id == template.id)
                               .where(mine, finished).order_by(workout.finished_at.desc(), workout.id.desc()).limit(1)).one_or_none()
     exercise_count = (sa.select(sa.func.count()).select_from(template_exercises)
                       .where(template_exercises.c.template_id == template.id).correlate(workout_templates).scalar_subquery())
@@ -141,7 +140,11 @@ def next_template(connection, user_id):
     query = sa.select(*_SUMMARY, exercise_count.label('exercise_count'), last_done.label('last_done_at')).where(
         mine, template.archived_at.is_(None))
     # The ones after the last come first. When there are none, it starts again from the top.
-    after = [sa.case((sa.tuple_(*place) > tuple(last), 0), else_=1)] if last else []
+    after = []
+    if last:
+        # A deleted template keeps its number. After a new order, the one that now has that number comes next.
+        later = (sa.tuple_(*place) > tuple(last)[:3]) if last.archived_at is None else template.position >= last.position
+        after = [sa.case((later, 0), else_=1)]
     row = connection.execute(query.order_by(*after, *place).limit(1)).mappings().one_or_none()
     if row is None:
         return {'template': None, 'last_done_at': None}

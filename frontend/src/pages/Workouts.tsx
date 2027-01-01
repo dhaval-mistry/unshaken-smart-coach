@@ -40,7 +40,8 @@ function keepBasicShown(shown: boolean) {
 
 function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
   const { data, problem, reload } = useLoad(listTemplates)
-  const active = useLoad(readWorkout).data
+  const workout = useLoad(readWorkout)
+  const active = workout.data
   const { start, busy, notice } = useStart()
   const { session } = useSession()
   const { state } = useLocation() as { state: { welcomeBack?: boolean } | null }
@@ -48,7 +49,9 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
   const next = useLoad(readNext, { stay: true })
   const { own, move, problem: unsaved } = useOrder(data?.filter((one) => one.template_type === 'personal') ?? [], reload, next.reload)
   const [ordering, setOrdering] = useState(false)
-  const today = active === null && !ordering && next.data?.template
+  // While it loads, the card keeps its place. A list that jumps down can start the wrong template.
+  const today = active === null ? next.data?.template : undefined
+  const showNext = own.length > 0 && !ordering && !active && !workout.problem && !next.problem && today !== null
   const basic = data?.filter((one) => one.template_type === 'sample') ?? []
   const [showBasic, setShowBasic] = useState(basicShown)
   const shown = wide ? id ?? (own[0] ?? basic[0])?.id : undefined
@@ -80,12 +83,12 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
             <strong>Resume</strong>
           </Link>
         )}
-        {today && (
-          <section className="note up-next" aria-labelledby="up-next">
+        {showNext && (
+          <section className="note up-next" aria-labelledby="up-next" aria-busy={!today}>
             <h2 id="up-next" className="muted small">Next workout</h2>
-            <strong className="big">{today.name}</strong>
-            <p className="muted small">{next.data!.last_done_at ? `Last done ${onDay(next.data!.last_done_at)}` : 'Your first time'}</p>
-            <button className="button primary" aria-label={`Start next workout, ${today.name}`} onClick={() => start({ template_id: today.id })} disabled={busy}>Start</button>
+            <strong className="big">{today?.name ?? '\u00a0'}</strong>
+            <p className="muted small">{!today ? '\u00a0' : next.data?.last_done_at ? `Last done ${onDay(next.data.last_done_at)}` : 'Not finished yet'}</p>
+            <button className="button primary" aria-label={today ? `Start next workout, ${today.name}` : 'Start next workout'} onClick={() => today && start({ template_id: today.id })} disabled={busy || !today}>Start</button>
           </section>
         )}
         {!data && <Status problem={problem} reload={reload} />}
