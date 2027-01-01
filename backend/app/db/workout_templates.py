@@ -4,7 +4,7 @@ import sqlalchemy as sa
 
 from app.db.exercises import picture
 from app.db.schema import (custom_exercises, exercises, provider_exercises, template_exercises, template_sets,
-                           workout_templates)
+                           workout_sessions, workout_templates)
 from app.db.workout_sessions import lock_user
 from app.template_cursor import decode_template_cursor, encode_template_cursor
 
@@ -123,6 +123,29 @@ def hide_template(connection, user_id, template_id):
      .returning(workout_templates.c.id)).scalar_one_or_none()
     if hidden is None:
         raise TemplateNotFound()
+
+
+def next_template(connection, user_id):
+    """Find the own template after the last one finished. Basic templates and other workouts don't count."""
+    template, workout = workout_templates.c, workout_sessions.c
+    place = (template.position, template.name, template.id)
+    mine = sa.and_(template.owner_user_id == user_id, template.template_type == 'personal')
+    finished = sa.and_(workout.user_id == user_id, workout.status == 'completed')
+    # A deleted template keeps its place, so the one after it still comes next.
+    last = connection.execute(sa.select(*place).join(workout_sessions, workout.source_template_id == template.id)
+                              .where(mine, finished).order_by(workout.finished_at.desc(), workout.id.desc()).limit(1)).one_or_none()
+    exercise_count = (sa.select(sa.func.count()).select_from(template_exercises)
+                      .where(template_exercises.c.template_id == template.id).correlate(workout_templates).scalar_subquery())
+    last_done = (sa.select(sa.func.max(workout.started_at)).where(finished, workout.source_template_id == template.id)
+                 .correlate(workout_templates).scalar_subquery())
+    query = sa.select(*_SUMMARY, exercise_count.label('exercise_count'), last_done.label('last_done_at')).where(
+        mine, template.archived_at.is_(None))
+    # The ones after the last come first. When there are none, it starts again from the top.
+    after = [sa.case((sa.tuple_(*place) > tuple(last), 0), else_=1)] if last else []
+    row = connection.execute(query.order_by(*after, *place).limit(1)).mappings().one_or_none()
+    if row is None:
+        return {'template': None, 'last_done_at': None}
+    return {'template': dict(row), 'last_done_at': row['last_done_at']}
 
 
 def order_templates(connection, user_id, template_ids):

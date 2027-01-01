@@ -31,6 +31,23 @@ flowchart LR
 - Finish saves the workout and, if you ask, the template together. If the template can't be updated, the workout is still saved.
 - Discard deletes your own active workout.
 
+## Which workout is next?
+
+The one after the last workout you **finished**, in your own order. Days of the week don't matter.
+
+| Day | What happens | Next workout |
+|---|---|---|
+| Monday | Finish workout 1 | Workout 2 |
+| Tuesday, Wednesday | No workout | Still workout 2 |
+| Thursday | It shows 2, but you finish 3 | Workout 4 |
+| Friday | Open the app | Workout 4 |
+
+- After the last one, it starts again from the first. Nothing is ever marked as missed.
+- These don't change it: basic templates, a workout without a template, "Do it again", and a workout you stop.
+- It is worked out from your history. Nothing extra is saved.
+
+Approved by the owner on 2027-01-01.
+
 ## Not doing everything today?
 
 ```mermaid

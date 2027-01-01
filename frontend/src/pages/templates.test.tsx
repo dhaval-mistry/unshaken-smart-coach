@@ -435,3 +435,43 @@ test('one template has no order to change', async () => {
   await screen.findByRole('link', { name: /Leg Day/ })
   expect(screen.queryByRole('button', { name: 'Change order' })).toBeNull()
 })
+
+const NEXT = 'GET /workout-templates/next'
+const upNext = (template: object | null, last_done_at: string | null = null) => ok({ template, last_done_at })
+const card = () => screen.findByRole('region', { name: 'Next workout' })
+
+test('the next workout is above my templates, and starts with one tap', async () => {
+  const fetch = open('/', { ...three(), [NEXT]: [upNext(PUSH, new Date(2026, 11, 28, 9).toISOString())], 'POST /workout-sessions': ['offline'] })
+  expect((await card()).textContent).toBe('Next workoutPush DayLast done Mon, Dec 28, 2026Start')
+  await click('Start next workout, Push Day')
+  expect(body(sent(fetch, '/workout-sessions', 'POST')[0])).toEqual({ template_id: 't2' })
+})
+
+test('the next workout says when it is the first time', async () => {
+  open('/', { ...three(), [NEXT]: [upNext(LEGS)] })
+  expect((await card()).textContent).toContain('Your first time')
+})
+
+test('no next workout without own templates, during a workout, or when it does not load', async () => {
+  const active = ok({ id: 'w1', source_template_id: null, source_template_version: null, name_snapshot: 'Now', started_at: new Date().toISOString(), exercises: [] })
+  const cases: Record<string, Reply[]>[] = [{ [NEXT]: [upNext(null)] }, { [NEXT]: [upNext(LEGS)], 'GET /workout-sessions/active': [active] }, { [NEXT]: [ok({}, 503)] }]
+  for (const given of cases) {
+    const fetch = open('/', { ...three(), ...given })
+    await screen.findByRole('link', { name: /Leg Day/ })
+    if ('GET /workout-sessions/active' in given) await screen.findByText('Resume')
+    await waitFor(() => expect(sent(fetch, '/workout-templates/next')).toHaveLength(1))
+    expect(screen.queryByRole('region', { name: 'Next workout' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    cleanup()
+  }
+})
+
+test('a new order can change the next workout', async () => {
+  open('/', { ...three({ status: 204 }), [NEXT]: [upNext(LEGS), upNext(PUSH)] })
+  await card()
+  await click('Change order')
+  expect(screen.queryByRole('region', { name: 'Next workout' })).toBeNull()
+  await click('Move Leg Day down')
+  await click('Done')
+  await waitFor(async () => expect((await card()).textContent).toContain('Push Day'))
+})

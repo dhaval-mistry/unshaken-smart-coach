@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { listTemplates, readTemplate, type TemplateSummary } from '../api/templates'
+import { listTemplates, readNext, readTemplate, type TemplateSummary } from '../api/templates'
 import { readWorkout } from '../api/workouts'
 import { Icon } from '../components/icons'
 import { Status } from '../components/Status'
@@ -10,7 +10,7 @@ import { useLoad, useSession } from '../session'
 import { OrderList } from '../templates/OrderList'
 import { count, summary } from '../templates/plan'
 import { useOrder } from '../templates/useOrder'
-import { minutesSince } from '../workout/log'
+import { minutesSince, onDay } from '../workout/log'
 import { useStart } from '../workout/useStart'
 
 /** A phone shows the list or one template. A wide screen shows both. */
@@ -44,8 +44,11 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
   const { start, busy, notice } = useStart()
   const { session } = useSession()
   const { state } = useLocation() as { state: { welcomeBack?: boolean } | null }
-  const { own, move, problem: unsaved } = useOrder(data?.filter((one) => one.template_type === 'personal') ?? [], reload)
+  // Only a help. If it can't load, the list still shows.
+  const next = useLoad(readNext, { stay: true })
+  const { own, move, problem: unsaved } = useOrder(data?.filter((one) => one.template_type === 'personal') ?? [], reload, next.reload)
   const [ordering, setOrdering] = useState(false)
+  const today = active === null && !ordering && next.data?.template
   const basic = data?.filter((one) => one.template_type === 'sample') ?? []
   const [showBasic, setShowBasic] = useState(basicShown)
   const shown = wide ? id ?? (own[0] ?? basic[0])?.id : undefined
@@ -76,6 +79,14 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
             <span className="words"><strong>{active.name_snapshot}</strong><span className="small">In progress, {minutesSince(active.started_at)} min</span></span>
             <strong>Resume</strong>
           </Link>
+        )}
+        {today && (
+          <section className="note up-next" aria-labelledby="up-next">
+            <h2 id="up-next" className="muted small">Next workout</h2>
+            <strong className="big">{today.name}</strong>
+            <p className="muted small">{next.data!.last_done_at ? `Last done ${onDay(next.data!.last_done_at)}` : 'Your first time'}</p>
+            <button className="button primary" aria-label={`Start next workout, ${today.name}`} onClick={() => start({ template_id: today.id })} disabled={busy}>Start</button>
+          </section>
         )}
         {!data && <Status problem={problem} reload={reload} />}
         {data && (

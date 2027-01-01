@@ -46,6 +46,8 @@ export async function listTemplates() {
   } while (cursor)
   return all
 }
+/** The own template to do next, or null without any. */
+export const readNext = () => api<{ template: TemplateSummary | null; last_done_at: string | null }>('/workout-templates/next')
 export const readTemplate = (id: string) => api<Template>(`/workout-templates/${id}`)
 
 export function findExercises(text: string, cursor?: string | null) {

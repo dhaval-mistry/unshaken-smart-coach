@@ -1,6 +1,7 @@
 """Authenticated template discovery, plan reads, and personal writes."""
 
 import time
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -116,6 +117,13 @@ class TemplatePage(BaseModel):
     next_cursor: str | None
 
 
+class NextTemplate(BaseModel):
+    """The own template to do next, and when it was last done. Empty without own templates."""
+
+    template: TemplateSummary | None
+    last_done_at: datetime | None
+
+
 class TemplateTarget(Target):
     """Saved set values exposed on a template read."""
 
@@ -178,6 +186,16 @@ async def list_templates(request: Request, limit: int = Query(default=20, ge=1, 
     from app.db.workout_templates import list_templates as query_templates
 
     return await _read(request, 'workout.template.list', lambda c, user: query_templates(c, user, limit, cursor))
+
+
+# Before the address with an ID, or "next" would be read as one.
+@router.get('/next', response_model=NextTemplate,
+            responses={code: ERROR_RESPONSES[code] for code in (401, 500, 503)})
+async def get_next_template(request: Request):
+    """The own template after the last one finished, in the person's own order."""
+    from app.db.workout_templates import next_template
+
+    return await _read(request, 'workout.template.next', next_template)
 
 
 @router.get('/{template_id}', response_model=TemplateDetail, responses=READ_ERROR_RESPONSES)

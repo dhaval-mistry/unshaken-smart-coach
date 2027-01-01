@@ -173,6 +173,9 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 }
 .start { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; padding: 12px 0; }
 .note { padding: 16px; border-radius: 14px; background: var(--blue-soft); }
+.up-next { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.up-next h2 { font-size: 15px; line-height: 22px; letter-spacing: 0; }
+.up-next .button { margin-top: 12px; }
 .workout { gap: 14px; }
 .adding { max-width: 640px; }
 .workout h1 { font-size: 22px; line-height: 28px; }

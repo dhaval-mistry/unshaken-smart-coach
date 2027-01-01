@@ -547,4 +547,7 @@
 - #150: A button in GitHub updates the live app after the owner approves (`.github/workflows/update-live.yml`, `deploy/update-button.md`).
   Set up in AWS and GitHub, and first used on the live server on 2026-12-31. That run had no database change, so that part is
   tested only with a pretend server. The owner checked the open ports and WayHall afterwards. Overview: `docs/architecture/deployment.md`.
+- #154, #155, #156, #157: Designs approved together by the owner on 2027-01-01. Exercise details in "Add exercises"; my own template
+  order (`0015_template_order` adds one field); the next workout card, worked out from history; a summary after Finish with Copy text, also
+  in History. Not live yet: the owner starts the update. Left for later: Skip, and an "Include in next workout" switch. #158 is backlog only.
 - Next: UNShaken's "How it works" page in WayHall. Later: email alerts. The AI coach waits for the owner.

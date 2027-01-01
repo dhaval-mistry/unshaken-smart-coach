@@ -4,7 +4,7 @@ import type { TemplateSummary } from '../api/templates'
 import { saveProblem, useSession } from '../session'
 
 /** The person's own order of their templates. Each move is saved at once, one after another. */
-export function useOrder(loaded: TemplateSummary[], reload: () => void) {
+export function useOrder(loaded: TemplateSummary[], reload: () => void, onSaved: () => void) {
   const { send } = useSession()
   const [moved, setMoved] = useState<TemplateSummary[]>()
   const [problem, setProblem] = useState('')
@@ -28,6 +28,7 @@ export function useOrder(loaded: TemplateSummary[], reload: () => void) {
         await send('/workout-templates/order', { method: 'PUT', body: { template_ids: order.map(({ id }) => id) } })
         saved.current = order
       }
+      onSaved()
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         setProblem('Your templates changed somewhere else. This is the newest list.')

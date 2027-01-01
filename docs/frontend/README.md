@@ -45,6 +45,7 @@ flowchart LR
 | [#154](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/154) | Check an exercise before adding it | Built |
 | [#157](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/157) | See a workout summary and copy it as text | Built |
 | [#155](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/155) | Put my templates in my own order | Built |
+| [#156](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/156) | Show my next workout | Built |
 
 ## Where things are
 
