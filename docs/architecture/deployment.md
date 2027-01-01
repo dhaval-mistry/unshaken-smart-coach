@@ -50,7 +50,7 @@ sequenceDiagram
 ## What keeps it safe
 
 - **No AWS key or server password is in the code or in GitHub.** The app's own passwords stay on the server.
-- Before the approval, GitHub can't reach the server.
+- Before the approval, GitHub can't log in to the server.
 - Only a version with green tests can go live, and only from `main`.
 - A failed backup, or a database change that was not shown, stops the update.
 - The log is public, so it shows only short messages.
