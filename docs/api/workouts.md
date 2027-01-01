@@ -11,11 +11,13 @@ and the [shared rules](foundation.md).
 | Open one, with its exercises and sets | `GET /api/v1/workout-templates/{id}` | `200` |
 | Add | `POST /api/v1/workout-templates` | `201` |
 | Change | `PUT /api/v1/workout-templates/{id}` | `200` |
+| Which of yours is next | `GET /api/v1/workout-templates/next` | `200` |
 | Put yours in your own order | `PUT /api/v1/workout-templates/order` | `204` |
 | Delete (it is only hidden) | `DELETE /api/v1/workout-templates/{id}` | `204` |
 
 - Basic templates can be started, but not changed or deleted.
 - The order is `{"template_ids": [...]}` with all your own templates, first to last. If one is missing or new, you get `409`: load the list again.
+- Next is the one after the last one you finished, in your order. See [the rule](../design/workout-and-templates.md#which-workout-is-next).
 - A new template goes last. Changing the order does not change a template's version.
 - To copy one, open it and add it again under a new name.
 - Deleting never changes past workouts, or today's.

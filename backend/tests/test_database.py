@@ -1952,6 +1952,96 @@ def test_template_order_refuses_a_list_that_is_not_up_to_date(exercise_api):
     assert browser.put(path + '/order', headers=headers, json=good).status_code == 401
 
 
+def test_next_workout_follows_the_last_one_finished(engine, exercise_api):
+    """The owner's example: finish 1, then 2 is next. Finish 3 out of turn, then 4 is next."""
+    browser, other, headers, _ = exercise_api
+    path = '/api/v1/workout-templates'
+
+    def up_next():
+        answer = browser.get(path + '/next')
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+    def do(start, how='finish'):
+        """Start a workout, do one set, and finish or stop it."""
+        started = browser.post('/api/v1/workout-sessions', headers=headers, json=start)
+        assert started.status_code == 201, started.text
+        home = f"/api/v1/workout-sessions/{started.json()['id']}"
+        before = up_next()
+        active = browser.get('/api/v1/workout-sessions/active').json()
+        if not active['exercises']:
+            exercise_id = browser.get(f'{path}/{one}').json()['exercises'][0]['exercise_id']
+            added = browser.post(f'{home}/exercises', headers=headers, json={'exercise_id': exercise_id, 'position': 1, 'set_count': 1})
+            assert added.status_code == 201, added.text
+            active = browser.get('/api/v1/workout-sessions/active').json()
+        for entry in active['exercises']:
+            for planned in entry['sets']:
+                done = browser.post(f"{home}/sets/{planned['id']}/complete", headers=headers, json={'actual_reps': 8})
+                assert done.status_code == 200, done.text
+        # Starting, and logging sets, changes nothing.
+        assert up_next() == before
+        if how == 'finish':
+            ended = browser.post(f'{home}/finish', headers=headers, json={'update_template': False})
+        else:
+            ended = browser.post(f'{home}/cancel', headers=headers, json={'action': how, 'confirm_discard_completed_work': how == 'discard'})
+        assert ended.status_code == 200, ended.text
+        return started.json()['id']
+
+    assert up_next() == {'template': None, 'last_done_at': None}
+    one, two, three, four = make_templates(browser, headers, 'D one', 'C two', 'B three', 'A four')
+    assert up_next()['template'] == {'id': one, 'name': 'D one', 'version': 1, 'exercise_count': 1, 'template_type': 'personal'}
+    assert up_next()['last_done_at'] is None
+
+    past = do({'template_id': one})
+    assert up_next()['template']['id'] == two
+    do({'template_id': three})
+    assert up_next()['template']['id'] == four
+    # None of these count: stopped, discarded, without a template, a basic one, and done again from History.
+    do({'template_id': one}, 'save')
+    do({'template_id': one}, 'discard')
+    do({'name': 'Evening workout'})
+    with engine.begin() as c:
+        basic, *_ = template(c)
+    do({'template_id': str(basic)})
+    do({'past_workout_id': past})
+    assert up_next()['template']['id'] == four
+
+    do({'template_id': four})
+    again = up_next()
+    assert again['template']['id'] == one
+    first = browser.get(f'/api/v1/workout-history/{past}').json()
+    assert datetime.fromisoformat(again['last_done_at']) == datetime.fromisoformat(first['started_at'])
+
+    # A new order counts at once, and a deleted template still has one after it.
+    order = {'template_ids': [four, three, two, one]}
+    assert browser.put(path + '/order', headers=headers, json=order).status_code == 204
+    assert up_next()['template']['id'] == three
+    assert browser.delete(f'{path}/{four}', headers=headers).status_code == 204
+    assert up_next()['template']['id'] == three
+    do({'template_id': one})
+    assert browser.delete(f'{path}/{one}', headers=headers).status_code == 204
+    assert up_next()['template']['id'] == three
+
+    # Names must not decide when a new order gives the deleted one's number to another template.
+    first, gone, after, end = make_templates(browser, headers, 'A', 'Z', 'C', 'D')
+    do({'template_id': gone})
+    assert browser.delete(f'{path}/{gone}', headers=headers).status_code == 204
+    assert up_next()['template']['id'] == after
+    for left in (three, two):
+        assert browser.delete(f'{path}/{left}', headers=headers).status_code == 204
+    for order in ([after, first, end], [first, after, end]):
+        assert browser.put(path + '/order', headers=headers, json={'template_ids': order}).status_code == 204
+    with engine.begin() as c:
+        # As if it was second from the start: the same number that "C" has now.
+        # Known limit: a new order closes the gaps of older deleted templates, but not for the last finished one
+        # if that is deleted too. Until the next finished workout, the card can then skip ahead or start from the top.
+        c.execute(s.workout_templates.update().where(s.workout_templates.c.id == UUID(gone)).values(position=2))
+    assert up_next()['template']['id'] == after
+    assert other.get(path + '/next').json() == {'template': None, 'last_done_at': None}
+    browser.cookies.clear()
+    assert browser.get(path + '/next').status_code == 401
+
+
 def test_template_order_migration_keeps_the_order_people_see(engine, monkeypatch):
     """Everyone starts with their list by name, and a step back only loses the order."""
     url = new_disposable_database(engine, 'template_order')
