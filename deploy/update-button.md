@@ -21,9 +21,10 @@ flowchart LR
 | Not green yet | Wait for the tests of `main`, then start again |
 | Not the newest version | Cancel this run and press **Run workflow** again |
 | Stopped, with a reason | Read the reason. It says at which step it stopped |
-| The connection broke | Wait 10 minutes, then start again |
+| The connection broke, or you cancelled the run | The server may still finish the update. Wait 10 minutes, then start again |
+| Another update is still running, also after 30 minutes | Restart the server in Lightsail, then start again. WayHall is away for a few minutes too |
 
-It is safe to press the button again. [The steps by hand](go-live.md#update-to-a-newer-version) still work.
+It is safe to press the button again. [The steps by hand](go-live.md#update-to-a-newer-version) still work, but not while the button runs.
 
 ## Set it up once
 
@@ -44,6 +45,9 @@ It is safe to press the button again. [The steps by hand](go-live.md#update-to-a
 - Turn off **Allow administrators to bypass**.
 - **Deployment branches:** only `main`.
 - **Environment secrets:** `AWS_ROLE` is the value from step 2, and `SERVER_NAME` is the server's name.
+- Press **Save protection rules**, then look again that all of this is set.
+
+**4. After the first update,** open the server's **Networking** tab in Lightsail. Ports 80 and 443 must be open to everyone, and 22 only to the Lightsail browser.
 
 ## What keeps it safe
 

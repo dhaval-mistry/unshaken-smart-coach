@@ -5,7 +5,9 @@
 GitHub's log is public: never print an answer from AWS, because it holds the short key.
 """
 
+import contextlib
 import html
+import http.client
 import ipaddress
 import json
 import os
@@ -31,7 +33,10 @@ class Stop(Exception):
 
 def run(*command):
     """Run a command and return what it says. Its errors may be shown, its answer may not."""
-    done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    except subprocess.TimeoutExpired:
+        raise Stop(f"{command[0]} {command[1]} {command[2]} did not answer.") from None
     if done.returncode:
         raise Stop(f"{command[0]} {command[1]} {command[2]} failed: {done.stderr.strip()[-500:]}")
     return done.stdout.strip()
@@ -44,7 +49,7 @@ def fetch(address):
             return answer.status, answer.read(10_000).decode("utf-8", "replace").strip()
     except urllib.error.HTTPError as error:
         return error.code, ""
-    except OSError:
+    except (OSError, http.client.HTTPException):
         return 0, ""
 
 
@@ -55,6 +60,11 @@ def live_version():
         return text
     # Before the first update, every unknown address shows the app's page.
     return FIRST if status == 200 and '<div id="root">' in text else ""
+
+
+def api_answers():
+    """401 means that the API works, and asks who you are."""
+    return fetch(f"{ADDRESS}/api/v1/auth/session")[0] == 401
 
 
 def say(text):
@@ -88,9 +98,12 @@ def look():
     live, changes = live_version(), []
     say("## What you approve")
     if not live:
-        say("**The live app does not answer, so I can't compare.** If this update needs a database change, it will stop.")
+        say("**The live app does not answer, so I can't compare.** If this update needs a database change, it will stop. "
+            "Then use the steps by hand in deploy/go-live.md.")
     elif live == version:
         say("**This version is already live.** Approve only to run the setup again.")
+        if not api_answers():
+            say("**But the app does not work right now.** Running the setup again may repair it.")
     else:
         try:
             run("git", "merge-base", "--is-ancestor", live, version)
@@ -130,6 +143,20 @@ def is_ssh(port):
     return port["protocol"] in ("tcp", "all") and port["fromPort"] <= 22 <= port["toPort"]
 
 
+def set_ports(ports):
+    """Replace the server's whole list of open ports."""
+    aws("put-instance-public-ports", "--port-infos", json.dumps(ports))
+
+
+def same_ports(first, second):
+    """True when both lists open the same ports to the same addresses, in any order."""
+    def plain(ports):
+        return sorted(json.dumps([port["fromPort"], port["toPort"], port["protocol"],
+                                  *(sorted(port.get(name) or []) for name in ("cidrs", "ipv6Cidrs", "cidrListAliases"))])
+                      for port in ports)
+    return plain(first) == plain(second)
+
+
 def let_in(*addresses):
     """Open SSH for the Lightsail window and these addresses only. Every other port stays as it is."""
     before = open_ports()
@@ -138,15 +165,16 @@ def let_in(*addresses):
         raise Stop("A firewall rule on the server opens SSH together with other ports. Ask the developer.")
     ssh = {"fromPort": 22, "toPort": 22, "protocol": "tcp", "cidrs": list(addresses), "ipv6Cidrs": [],
            "cidrListAliases": [LIGHTSAIL_WINDOW]}
-    aws("put-instance-public-ports", "--port-infos", json.dumps([*others, ssh]))
-    # Read it back: AWS must not have opened SSH to everyone, or closed the Lightsail window.
+    set_ports([*others, ssh])
+    # Read it back: SSH must not be open to everyone, and every other port must still be there.
     for _ in range(5):
-        after = [port for port in open_ports() if is_ssh(port)]
-        if (len(after) == 1 and set(after[0].get("cidrs", [])) == set(addresses) and not after[0].get("ipv6Cidrs")
-                and after[0].get("cidrListAliases") == [LIGHTSAIL_WINDOW]):
+        if same_ports(open_ports(), [*others, ssh]):
             return
         time.sleep(3)
-    raise Stop("AWS did not set the SSH rule as asked. Look at the server's Networking tab in Lightsail.")
+    # An address that nobody has, in case AWS reads an empty list as everyone.
+    set_ports([*others, {**ssh, "cidrs": ["127.0.0.1/32"]}])
+    raise Stop("AWS did not set the open ports as asked, so I closed SSH for GitHub in another way. "
+               "In Lightsail, look at the server's Networking tab: 80 and 443 open, 22 only for the Lightsail browser.")
 
 
 def server_login(folder):
@@ -170,8 +198,9 @@ def server_login(folder):
 def connect(login):
     """Wait until the server lets us in. A new firewall rule can take a moment."""
     for _ in range(12):
-        if subprocess.run([*login, "true"], capture_output=True, timeout=60).returncode == 0:
-            return
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            if subprocess.run([*login, "true"], capture_output=True, timeout=30).returncode == 0:
+                return
         time.sleep(5)
     raise Stop("GitHub could not connect to the server. Nothing was changed on it.")
 
@@ -205,17 +234,17 @@ def update():
     check_newest(version)
     if live_version() != shown:
         raise Stop("The live version changed after this was shown. Press Run workflow again.")
-    address = ipaddress.IPv4Address(fetch("https://checkip.amazonaws.com")[1] or "0.0.0.0")
-    if not address.is_global:
-        raise Stop("GitHub's own address could not be found.")
+    try:
+        address = ipaddress.IPv4Address(fetch("https://checkip.amazonaws.com")[1])
+    except ValueError:
+        raise Stop("GitHub's own address could not be found.") from None
     let_in(f"{address}/32")
     with tempfile.TemporaryDirectory() as folder:
         login = server_login(folder)
         connect(login)
         problems = run_setup(login, version, changes)
     for _ in range(24):
-        # 401 means that the API answers, and asks who you are.
-        if live_version() == version and fetch(f"{ADDRESS}/api/v1/auth/session")[0] == 401:
+        if live_version() == version and api_answers():
             break
         time.sleep(5)
     else:
@@ -236,4 +265,7 @@ if __name__ == "__main__":
         {"look": look, "update": update, "close": close}[sys.argv[1]]()
     except Stop as error:
         say(f"## Stopped\n\n{error}")
+        sys.exit(1)
+    except Exception as error:  # The log is public, so show only what kind of error it was.
+        say(f"## Stopped\n\nSomething unexpected happened: {type(error).__name__}. Ask the developer.")
         sys.exit(1)

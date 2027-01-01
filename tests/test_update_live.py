@@ -1,6 +1,7 @@
 """Check the update button without AWS, GitHub or a real server."""
 
 import contextlib
+import http.client
 import importlib.util
 import io
 import json
@@ -79,6 +80,12 @@ class ButtonTests(unittest.TestCase):
         self.assertIn("**The database changes:** `0014_deletion_request`", page)
         self.assertEqual(self.output.read_text(encoding="utf-8"), f"live={OLD}\nchanges=0014_deletion_request\n")
 
+    def test_it_says_when_the_live_app_is_broken(self):
+        self.live = NEW
+        with mock.patch.object(button, "api_answers", lambda: False):
+            button.look()
+        self.assertIn("does not work right now", self.page.read_text(encoding="utf-8"))
+
     def test_it_says_when_the_database_stays_the_same(self):
         self.files = ""
         button.look()
@@ -121,6 +128,30 @@ class ButtonTests(unittest.TestCase):
 
         with mock.patch.object(button, "aws", generous):
             self.assertRaises(button.Stop, button.close)
+        self.assertCountEqual(ports.ports, [WEB, {**SSH, "cidrs": ["127.0.0.1/32"]}])
+
+    def test_a_lost_web_port_is_noticed_and_asked_for_again(self):
+        ports = Ports(SSH, WEB)
+
+        def forgetful(action, *options):
+            answer = ports(action, *options)
+            ports.ports = [port for port in ports.ports if len(ports.history) != 1 or port["fromPort"] == 22]
+            return answer
+
+        with mock.patch.object(button, "aws", forgetful):
+            self.assertRaises(button.Stop, button.let_in, "8.8.4.4/32")
+        self.assertIn(WEB, ports.ports)
+
+    def test_a_broken_answer_is_no_answer(self):
+        for error in (http.client.BadStatusLine("x"), TimeoutError()):
+            with mock.patch.object(button.urllib.request, "urlopen", side_effect=error):
+                self.assertEqual(button.fetch("https://app.test.example"), (0, ""))
+
+    def test_connecting_tries_again_after_a_slow_answer(self):
+        slow = subprocess.TimeoutExpired("ssh", 30)
+        with mock.patch.object(button.subprocess, "run", side_effect=[slow, mock.Mock(returncode=0)]) as tries:
+            button.connect(["ssh"])
+        self.assertEqual(tries.call_count, 2)
 
     def test_a_wide_ssh_rule_is_left_alone(self):
         ports = Ports({**WEB, "fromPort": 0, "toPort": 65535})
@@ -169,6 +200,8 @@ case "$name $*" in
   *"backup now"*) echo "private name"; echo backup >>"$FAKE/did"; exit "$(cat "$FAKE/backup")" ;;
   *"unshaken-db upgrade"*) echo upgrade >>"$FAKE/did"; exit 0 ;;
   *"count(*)"*) echo 5; exit 0 ;;
+  # Like the real one, it reads all its input. Otherwise the sender can fail.
+  *" psql "*) cat >/dev/null; exit 0 ;;
   *"up -d --wait") echo start >>"$FAKE/did" ;;
 esac
 exit 0
