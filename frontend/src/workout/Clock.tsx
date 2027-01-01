@@ -26,8 +26,11 @@ function useLeft({ from, seconds }: RestTime) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
     const wait = () => {
-      const past = Date.now() - from
-      if (past < seconds * 1000) timer = setTimeout(() => { setNow(Date.now()); wait() }, 1000 - (past % 1000))
+      // One look at the time, for the number shown and for the next wait.
+      const time = Date.now()
+      setNow(time)
+      const past = time - from
+      if (past < seconds * 1000) timer = setTimeout(wait, 1000 - (past % 1000))
     }
     wait()
     return () => clearTimeout(timer)
