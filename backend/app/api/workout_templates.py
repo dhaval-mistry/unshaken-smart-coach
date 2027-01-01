@@ -89,6 +89,12 @@ class Replacement(Plan):
     expected_version: int = Field(gt=0, le=MAX_INTEGER)
 
 
+class Order(BaseModel):
+    """Every own template, from first to last."""
+    model_config = ConfigDict(extra='forbid')
+    template_ids: list[UUID] = Field(min_length=1, max_length=1000)
+
+
 class TemplateResult(BaseModel):
     """Public acknowledgement after a complete template transaction commits."""
     id: UUID
@@ -168,7 +174,7 @@ async def _read(request, operation, query):
 @router.get('', response_model=TemplatePage, responses=READ_ERROR_RESPONSES)
 async def list_templates(request: Request, limit: int = Query(default=20, ge=1, le=100),
                          cursor: str | None = Query(default=None, min_length=1, max_length=TEMPLATE_CURSOR_MAX_LENGTH)):
-    """List personal templates and eligible shared samples in name and ID order."""
+    """List personal templates in the person's own order, and eligible shared samples."""
     from app.db.workout_templates import list_templates as query_templates
 
     return await _read(request, 'workout.template.list', lambda c, user: query_templates(c, user, limit, cursor))
@@ -225,6 +231,16 @@ async def create_template(request: Request, plan: Plan):
     return await _save(request, plan)
 
 
+# Before the address with an ID, or "order" would be read as one.
+@router.put('/order', status_code=204, response_class=Response,
+            responses={code: ERROR_RESPONSES[code] for code in (401, 403, 409, 422, 500, 503)})
+async def order_templates(request: Request, order: Order):
+    """Save the order of all own templates. A list that isn't up to date returns 409."""
+    from app.db.workout_templates import order_templates as save_order
+
+    return await _change(request, 'workout.template.order', lambda c, user: save_order(c, user, order.template_ids))
+
+
 @router.put('/{template_id}', response_model=TemplateResult, responses=ERROR_RESPONSES)
 async def replace_template(request: Request, template_id: UUID, plan: Replacement):
     """Replace a personal template only if its version is current."""
@@ -235,26 +251,35 @@ async def replace_template(request: Request, template_id: UUID, plan: Replacemen
                responses={code: ERROR_RESPONSES[code] for code in (401, 403, 404, 422, 500, 503)})
 async def delete_template(request: Request, template_id: UUID):
     """Hide an owned personal template while past workouts keep their link to it."""
+    from app.db.workout_templates import hide_template
+
+    return await _change(request, 'workout.template.delete', lambda c, user: hide_template(c, user, template_id))
+
+
+async def _change(request, operation, work):
+    """Make one small change for the signed-in person and answer without content."""
     from app.db.readiness import DatabaseWorkUnavailable
-    from app.db.workout_templates import TemplateNotFound, hide_template
+    from app.db.workout_templates import TemplateConflict, TemplateNotFound
 
     token = _opaque_cookie(request, SESSION_COOKIE)
     _csrf(request, token, _runtime(request).settings.origin)
     started = time.monotonic()
     outcome = 'error'
-    with operation_span('workout.template.delete'):
+    with operation_span(operation):
         try:
             def write(connection):
                 """Resolve the owner in the same transaction as the change."""
                 with operation_span('workout.database'):
-                    hide_template(connection, _profile(connection, token)['id'], template_id)
+                    work(connection, _profile(connection, token)['id'])
 
             await _get_database_resources(request.app).execute(write, write=True)
             outcome = 'success'
             return Response(status_code=204)
         except TemplateNotFound:
             return error_response(request, 404, 'not_found', 'The requested resource was not found.')
+        except TemplateConflict:
+            return error_response(request, 409, 'version_conflict', 'The list of templates has changed.')
         except DatabaseWorkUnavailable:
             return error_response(request, 503, 'database_unavailable', 'The database is temporarily unavailable.')
         finally:
-            record_operation('workout.template.delete', outcome, time.monotonic() - started)
+            record_operation(operation, outcome, time.monotonic() - started)

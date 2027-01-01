@@ -125,7 +125,7 @@ def test_schema_and_seed_contract(engine):
     with engine.connect() as c:
         inspector=sa.inspect(c)
         assert set(inspector.get_table_names())==set(s.metadata.tables)|{"alembic_version"}
-        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==169
+        assert sum(len(inspector.get_columns(t)) for t in s.metadata.tables)==170
         # The human-readable dictionary is an independent nullability contract.
         import re
         design=(Path(__file__).resolve().parents[2]/'docs/database/design.md').read_text(encoding='utf-8')
@@ -156,7 +156,7 @@ def test_schema_and_seed_contract(engine):
             assert {i.name for i in table.indexes}<=actual_indexes
             assert {i.name for i in table.constraints if isinstance(i,sa.CheckConstraint) and i.name is not None} <= {
                 i["name"] for i in inspector.get_check_constraints(table.name)}
-        assert MigrationContext.configure(c).get_current_revision()=="0014_deletion_request"
+        assert MigrationContext.configure(c).get_current_revision()=="0015_template_order"
         cats=c.execute(sa.select(s.exercise_categories).order_by(s.exercise_categories.c.sort_order)).mappings().all()
         assert [x["name"] for x in cats]==["Barbell","Dumbbell","Kettlebell","Cable","Machine","Bodyweight","Resistance Band","Duration","Reps Only","Other","Assisted Bodyweight","Cardio","Small Equipment"]
         assert [x["id"] for x in cats]==[1,2,9,11,12,4,10,8,6,3,5,7,13]
@@ -216,7 +216,7 @@ def test_plan_and_repeat_upgrade_are_read_only_at_head(engine):
     """No migration/seed recreation at head and stale approval tokens fail."""
     with engine.connect() as c:
         details,token=migration_plan(c,database_url())
-        assert details["current_revision"]=="0014_deletion_request" and details["planned_migrations"]==[]
+        assert details["current_revision"]=="0015_template_order" and details["planned_migrations"]==[]
         count=c.execute(sa.select(sa.func.count()).select_from(s.exercise_categories)).scalar_one()
     config=alembic_config()
     config.attributes["disposable_test"]=True
@@ -246,7 +246,7 @@ def test_fresh_downgrade_upgrade_and_seed_conflict(engine,monkeypatch):
         with pytest.raises(RuntimeError,match="cannot be undone"):
             command.downgrade(cfg,"base")
         with database_engine(url).connect() as c:
-            assert MigrationContext.configure(c).get_current_revision()=="0014_deletion_request"
+            assert MigrationContext.configure(c).get_current_revision()=="0015_template_order"
     url=new_disposable_database(engine,"older_rollback")
     with monkeypatch.context() as patch:
         patch.setenv("DATABASE_URL",url.render_as_string(hide_password=False))
@@ -1858,13 +1858,13 @@ def test_template_list_pages_owned_and_shared_templates(engine, exercise_api):
     assert saw_long_cursor
     ids = [item['id'] for item in items]
     assert len(ids) == len(set(ids))
-    assert [item['id'] for item in items if item['template_type'] == 'personal'] == sorted(
-        item.json()['id'] for item in owned)
+    # Same names, so only the order they were added in tells them apart.
+    assert [item['id'] for item in items if item['template_type'] == 'personal'] == [item.json()['id'] for item in owned]
     assert {'id': str(shared), 'name': 'Synthetic plan', 'template_type': 'sample',
             'version': 1, 'exercise_count': 1} in items
     assert hidden not in ids
     last = items[-1]
-    empty = browser.get(path, params={'cursor': encode_template_cursor(last['name'], last['id'])})
+    empty = browser.get(path, params={'cursor': encode_template_cursor(2, last['name'], last['id'])})
     assert empty.status_code == 200
     assert empty.json() == {'items': [], 'next_cursor': None}
     assert all(item['template_type'] == 'sample' for item in other.get(path).json()['items'])
@@ -1873,6 +1873,107 @@ def test_template_list_pages_owned_and_shared_templates(engine, exercise_api):
     assert browser.get(path + '/' + hidden).status_code == 404
     browser.cookies.clear()
     assert browser.get(path).status_code == 401
+
+
+def own_templates(browser):
+    """The person's own templates, in the order the app shows them."""
+    items = browser.get('/api/v1/workout-templates', params={'limit': 100}).json()['items']
+    return [item for item in items if item['template_type'] == 'personal']
+
+
+def make_templates(browser, headers, *names):
+    """Add small templates and return their IDs."""
+    made = browser.post('/api/v1/exercises', headers=headers, json={
+        'name': 'Order fixture', 'category_id': 1, 'body_part_id': 2})
+    assert made.status_code == 201, made.text
+    plan = {'exercises': [{'exercise_id': made.json()['id'], 'position': 1, 'sets': [{'set_number': 1, 'target_reps': 8}]}]}
+    added = [browser.post('/api/v1/workout-templates', headers=headers, json={'name': name, **plan}) for name in names]
+    assert all(response.status_code == 201 for response in added)
+    return [response.json()['id'] for response in added]
+
+
+def test_template_order_is_saved_for_one_person(engine, exercise_api):
+    """New ones go last, a saved order stays through edits and paging, and nobody else is touched."""
+    from app.auth.sessions import csrf_token
+
+    browser, other, headers, _ = exercise_api
+    path = '/api/v1/workout-templates'
+    other_headers = {**headers, 'X-CSRF-Token': csrf_token(other.cookies.get('__Host-unshaken_session'))}
+    push, pull, legs = make_templates(browser, headers, 'Push', 'Pull', 'Legs')
+    theirs = make_templates(other, other_headers, 'B', 'A')
+    assert [item['id'] for item in own_templates(browser)] == [push, pull, legs]
+
+    with engine.connect() as c:
+        before = c.execute(sa.select(s.workout_templates.c.id, s.workout_templates.c.updated_at)).all()
+    saved = browser.put(path + '/order', headers=headers, json={'template_ids': [legs, push, pull]})
+    assert saved.status_code == 204, saved.text
+    assert [(item['id'], item['version']) for item in own_templates(browser)] == [(legs, 1), (push, 1), (pull, 1)]
+    with engine.connect() as c:
+        assert sorted(c.execute(sa.select(s.workout_templates.c.id, s.workout_templates.c.updated_at)).all()) == sorted(before)
+    assert [item['id'] for item in own_templates(other)] == theirs
+
+    plan = {key: browser.get(f'{path}/{legs}').json()[key] for key in ('name', 'exercises')}
+    plan['exercises'] = [{key: entry[key] for key in ('exercise_id', 'position', 'sets')} for entry in plan['exercises']]
+    assert browser.put(f'{path}/{legs}', headers=headers, json={**plan, 'name': 'Zzz', 'expected_version': 1}).status_code == 200
+    arms, = make_templates(browser, headers, 'Arms')
+    assert [item['id'] for item in own_templates(browser)] == [legs, push, pull, arms]
+    paged, cursor = [], None
+    while True:
+        page = browser.get(path, params={'limit': 1, **({'cursor': cursor} if cursor else {})}).json()
+        paged += [item['id'] for item in page['items'] if item['template_type'] == 'personal']
+        cursor = page['next_cursor']
+        if not cursor:
+            break
+    assert paged == [legs, push, pull, arms]
+
+
+def test_template_order_refuses_a_list_that_is_not_up_to_date(exercise_api):
+    """Missing, double, deleted, unknown and foreign templates change nothing."""
+    from app.auth.sessions import csrf_token
+
+    browser, other, headers, _ = exercise_api
+    path = '/api/v1/workout-templates'
+    other_headers = {**headers, 'X-CSRF-Token': csrf_token(other.cookies.get('__Host-unshaken_session'))}
+    first, second, gone = make_templates(browser, headers, 'One', 'Two', 'Gone')
+    theirs, = make_templates(other, other_headers, 'Theirs')
+    assert browser.delete(f'{path}/{gone}', headers=headers).status_code == 204
+    for wrong in ([second], [second, second], [second, first, first], [second, first, gone],
+                  [second, first, theirs], [second, first, str(uuid4())]):
+        refused = browser.put(path + '/order', headers=headers, json={'template_ids': wrong})
+        assert refused.status_code == 409 and refused.json()['error']['code'] == 'version_conflict'
+    for wrong in ({}, {'template_ids': []}, {'template_ids': ['x']}, {'template_ids': [first, second], 'more': 1}):
+        assert browser.put(path + '/order', headers=headers, json=wrong).status_code == 422
+    good = {'template_ids': [second, first]}
+    assert browser.put(path + '/order', headers={'Origin': headers['Origin']}, json=good).status_code == 403
+    assert [item['id'] for item in own_templates(browser)] == [first, second]
+    assert browser.put(path + '/order', headers=headers, json=good).status_code == 204
+    assert [item['id'] for item in own_templates(browser)] == [second, first]
+    browser.cookies.clear()
+    assert browser.put(path + '/order', headers=headers, json=good).status_code == 401
+
+
+def test_template_order_migration_keeps_the_order_people_see(engine, monkeypatch):
+    """Everyone starts with their list by name, and a step back only loses the order."""
+    url = new_disposable_database(engine, 'template_order')
+    monkeypatch.setenv('DATABASE_URL', url.render_as_string(hide_password=False))
+    monkeypatch.setenv('USC_ALLOW_DISPOSABLE_DOWNGRADE', '1')
+    config = alembic_config()
+    config.attributes['disposable_test'] = True
+    command.upgrade(config, '0014_deletion_request')
+    with database_engine(url).begin() as c:
+        people = [user(c), user(c)]
+        for owner, kind, name in [(people[0], 'personal', 'B'), (people[0], 'personal', 'A'), (people[0], 'personal', 'A'),
+                                  (people[1], 'personal', 'C'), (None, 'sample', 'Basic')]:
+            c.execute(sa.text('INSERT INTO workout_templates (owner_user_id, template_type, name) VALUES (:owner, :kind, :name)'),
+                      {'owner': owner, 'kind': kind, 'name': name})
+    command.upgrade(config, 'head')
+    with database_engine(url).connect() as c:
+        rows = c.execute(sa.text('SELECT owner_user_id, name, position FROM workout_templates ORDER BY name, id')).all()
+        assert [tuple(row) for row in rows] == [
+            (people[0], 'A', 1), (people[0], 'A', 2), (people[0], 'B', 3), (None, 'Basic', 0), (people[1], 'C', 1)]
+    command.downgrade(config, '0014_deletion_request')
+    with database_engine(url).connect() as c:
+        assert c.execute(sa.text('SELECT count(*) FROM workout_templates')).scalar_one() == 5
 
 
 def test_template_detail_is_ordered_and_version_consistent(engine, exercise_api):

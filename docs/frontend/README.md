@@ -44,6 +44,7 @@ flowchart LR
 | [#142](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/142) | Progress: body numbers and a chart | Built |
 | [#154](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/154) | Check an exercise before adding it | Built |
 | [#157](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/157) | See a workout summary and copy it as text | Built |
+| [#155](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/155) | Put my templates in my own order | Built |
 
 ## Where things are
 
@@ -67,6 +68,11 @@ Tests sit beside the code they check.
 - To save, use `send` from `useSession`. It adds the security proof, and still works after signing in again in another tab.
 - A failed save never clears what the person typed.
 - Weights keep the unit they were typed in. Distance is stored in meters and shown in miles or kilometers.
+
+## My templates in my order
+
+- **Change order** shows dots to drag and arrows. Each move is saved at once.
+- If a save fails, the last saved order comes back. If the list changed on another device, the newest list loads.
 
 ## Do a workout
 

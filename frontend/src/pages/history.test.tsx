@@ -6,12 +6,12 @@ import { setClipboard, setWidth } from '../test/setup'
 
 const ok = (body: unknown): Reply => ({ status: 200, body })
 const LIST = 'GET /workout-history?limit=50'
-const LEGS = { id: 'w2', name_snapshot: 'Leg Day', status: 'completed', started_at: '2020-12-24T12:00:00Z', finished_at: '2020-12-24T12:41:00Z',
+const LEGS = { id: 'w2', name_snapshot: 'Leg Day', status: 'completed', started_at: new Date(2020, 11, 24, 12).toISOString(), finished_at: new Date(2020, 11, 24, 12, 41).toISOString(),
   exercises: [{ name_snapshot: 'Squat', set_count: 2, best_set: { actual_reps: 12, actual_weight: '30.000', weight_unit: 'kg', actual_duration_seconds: null, actual_distance_meters: null } }],
   total_weight: [{ weight: '1840.000', unit: 'lb' }, { weight: '660.500', unit: 'kg' }],
 }
 const PUSH = {
-  ...LEGS, id: 'w1', name_snapshot: 'Push Day', started_at: '2020-12-22T12:00:00Z', finished_at: '2020-12-22T13:05:00Z', exercises: [], total_weight: [],
+  ...LEGS, id: 'w1', name_snapshot: 'Push Day', started_at: new Date(2020, 11, 22, 12).toISOString(), finished_at: new Date(2020, 11, 22, 13, 5).toISOString(), exercises: [], total_weight: [],
 }
 const NOV = { ...PUSH, id: 'w0', name_snapshot: 'Old Day', started_at: '2020-11-22T12:00:00Z', finished_at: '2020-11-22T12:05:00Z' }
 const set = (id: string, reps: number | null, more = {}) => ({

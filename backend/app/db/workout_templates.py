@@ -14,7 +14,7 @@ class TemplateNotFound(ValueError):
 
 
 class TemplateConflict(ValueError):
-    """An edit used a stale template version."""
+    """An edit used a stale template version, or an order that misses a template."""
 
 
 class TemplateInvalid(ValueError):
@@ -39,16 +39,18 @@ def _visible_to(user_id):
 
 
 def list_templates(connection, user_id, limit, cursor):
-    """Page through visible template summaries by name and UUID."""
-    name, identifier = workout_templates.c.name, workout_templates.c.id
+    """Page through visible template summaries in the person's own order."""
+    identifier = workout_templates.c.id
+    order = (workout_templates.c.position, workout_templates.c.name, identifier)
     exercise_count = (sa.select(sa.func.count()).select_from(template_exercises)
                       .where(template_exercises.c.template_id == identifier)
                       .correlate(workout_templates).scalar_subquery())
-    query = sa.select(*_SUMMARY, exercise_count.label('exercise_count')).where(_visible_to(user_id))
+    query = sa.select(*_SUMMARY, workout_templates.c.position, exercise_count.label('exercise_count')).where(_visible_to(user_id))
     if cursor is not None:
-        query = query.where(sa.tuple_(name, identifier) > decode_template_cursor(cursor))
-    rows = connection.execute(query.order_by(name, identifier).limit(limit + 1)).mappings().all()
-    next_cursor = encode_template_cursor(rows[limit - 1]['name'], rows[limit - 1]['id']) if len(rows) > limit else None
+        query = query.where(sa.tuple_(*order) > decode_template_cursor(cursor))
+    rows = connection.execute(query.order_by(*order).limit(limit + 1)).mappings().all()
+    last = rows[limit - 1] if len(rows) > limit else None
+    next_cursor = encode_template_cursor(last['position'], last['name'], last['id']) if last else None
     return {'items': [dict(row) for row in rows[:limit]], 'next_cursor': next_cursor}
 
 
@@ -123,6 +125,18 @@ def hide_template(connection, user_id, template_id):
         raise TemplateNotFound()
 
 
+def order_templates(connection, user_id, template_ids):
+    """Save the order of all the person's own templates. The plans and versions stay as they are."""
+    lock_user(connection, user_id)
+    template = workout_templates.c
+    mine = sa.and_(template.owner_user_id == user_id, template.template_type == 'personal', template.archived_at.is_(None))
+    if sorted(template_ids) != sorted(connection.execute(sa.select(template.id).where(mine)).scalars()):
+        raise TemplateConflict()
+    places = {identifier: place for place, identifier in enumerate(template_ids, 1)}
+    connection.execute(workout_templates.update().where(mine).values(
+        position=sa.case(places, value=template.id), updated_at=template.updated_at))
+
+
 def save_template(connection, user_id, plan, template_id=None, expected_version=None):
     """Validate the complete plan and replace its rows in the caller transaction."""
     lock_user(connection, user_id)
@@ -140,8 +154,10 @@ def save_template(connection, user_id, plan, template_id=None, expected_version=
             raise TemplateConflict()
     validate_plan(connection, user_id, plan)
     if current is None:
+        last = connection.execute(sa.select(sa.func.coalesce(sa.func.max(workout_templates.c.position), 0)).where(
+            workout_templates.c.owner_user_id == user_id)).scalar_one()
         row = connection.execute(workout_templates.insert().values(
-            owner_user_id=user_id, template_type='personal', name=plan.name,
+            owner_user_id=user_id, template_type='personal', name=plan.name, position=last + 1,
         ).returning(workout_templates.c.id, workout_templates.c.version)).one()
         template_id, version = row
     else:

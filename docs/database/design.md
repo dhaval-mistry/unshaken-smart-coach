@@ -194,6 +194,7 @@ One row for each thing an exercise needs. No rows means nothing is needed, or it
 | name | VARCHAR(150) | Required; trimmed and nonblank. |
 | notes | TEXT | Nullable. |
 | version | INTEGER | Required; default 1; positive. Increment on relevant approved edits. |
+| position | INTEGER | Required; default 0. The owner's own order, from 1. Basic templates stay at 0. |
 | archived_at | TIMESTAMPTZ | Nullable; set when the owner deletes the template, which hides it. |
 | created_at | TIMESTAMPTZ | Required; set when created. |
 | updated_at | TIMESTAMPTZ | Required; updated by the app on every change. |

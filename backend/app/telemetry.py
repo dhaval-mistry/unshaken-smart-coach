@@ -58,6 +58,7 @@ TRAINING = (
     "/api/v1/exercises/{original_exercise_id}/performances",
     "/api/v1/provider-exercises",
     "/api/v1/workout-templates",
+    "/api/v1/workout-templates/order",
     "/api/v1/workout-templates/{template_id}",
     "/api/v1/workout-sessions",
     "/api/v1/workout-sessions/active",
@@ -90,7 +91,7 @@ SETTINGS = Settings(
         "workout.exercise.remove", "workout.finish", "workout.history.detail", "workout.history.list",
         "workout.performance.list", "workout.set.complete", "workout.set.remove", "workout.sets.add",
         "workout.start", "workout.template.delete", "workout.template.detail", "workout.template.list",
-        "workout.template.save",
+        "workout.template.order", "workout.template.save",
     }),
     routes={
         **dict.fromkeys(HEALTH),  # Counted only, because it is called all the time.
