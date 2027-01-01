@@ -15,6 +15,7 @@ import { People } from './pages/People'
 import { Privacy } from './pages/Privacy'
 import { Profile } from './pages/Profile'
 import { Progress } from './pages/Progress'
+import { Summary } from './pages/Summary'
 import { SignIn, type SignInProblem } from './pages/SignIn'
 import { Welcome } from './pages/Welcome'
 import { Workouts } from './pages/Workouts'
@@ -87,6 +88,7 @@ function Main() {
             <Route index element={<DoWorkout />} />
             <Route path="finish" element={<FinishWorkout />} />
             <Route path="how/:id" element={<HowTo home="/workout" />} />
+            <Route path="done/:id" element={<Summary />} />
           </Route>
           <Route path="exercises" element={<Exercises />} />
           <Route path="exercises/new" element={<MakeExercise />} />

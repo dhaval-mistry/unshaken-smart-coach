@@ -1,8 +1,8 @@
 /** The small rules behind a workout: what to show, what to send. */
 import type { WeightUnit } from '../api/session'
 import type { Kind, NewPlan, Target, Template } from '../api/templates'
-import type { Did, TotalWeight, Workout, WorkoutEntry, WorkoutSet } from '../api/workouts'
-import { clock, distanceUnit, emptySet, MAX_REST, setDraft, showDistance, type SetDraft } from '../templates/plan'
+import type { Did, PastWorkout, TotalWeight, Workout, WorkoutEntry, WorkoutSet } from '../api/workouts'
+import { clock, count, distanceUnit, emptySet, MAX_REST, setDraft, showDistance, type SetDraft } from '../templates/plan'
 
 const text = (value: string | number | null) => (value === null ? null : String(value))
 export const isDone = (set: WorkoutSet) => set.status === 'completed'
@@ -135,9 +135,30 @@ export function lasted({ started_at, finished_at }: { started_at: string; finish
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`
 }
 
+const weights = (total: TotalWeight) =>
+  total.map(({ weight, unit }) => `${Number(weight).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${unit}`).join(' + ')
 /** For example ", 1,840 lb total". Nothing for a workout without weights. */
-export const totalWords = (total: TotalWeight) => (total.length
-  ? `, ${total.map(({ weight, unit }) => `${Number(weight).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${unit}`).join(' + ')} total` : '')
+export const totalWords = (total: TotalWeight) => (total.length ? `, ${weights(total)} total` : '')
+
+/** Sets that were not done are never mentioned. */
+export const onlyDone = (workout: Workout) =>
+  workout.exercises.map((entry) => ({ ...entry, sets: entry.sets.filter(isDone) })).filter(({ sets }) => sets.length)
+
+/** Always the real date, because a copied text is read later. For example "Fri, Jan 1, 2027". */
+export const onDay = (time: string) =>
+  new Date(time).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+
+/** For example "Total: 5 sets, 990 lb". */
+export const totalLine = (workout: PastWorkout) =>
+  [`Total: ${count(allSets(workout).filter(isDone).length, 'set')}`, weights(workout.total_weight)].filter(Boolean).join(', ')
+
+/** The workout as plain text, for a message to a coach. */
+export const asText = (workout: PastWorkout, unit: WeightUnit) => [
+  `${workout.name_snapshot}\n${onDay(workout.started_at)}, ${lasted(workout)}`,
+  ...onlyDone(workout).map(({ name_snapshot, sets }) =>
+    [`${name_snapshot}: ${count(sets.length, 'set')}`, ...sets.map((set, at) => `${at + 1}. ${result(set, unit)}`)].join('\n')),
+  totalLine(workout),
+].join('\n\n')
 
 /** Splits a newest-first list into months, for example "December" or "December 2025". */
 export function byMonth<T extends { started_at: string }>(workouts: T[]) {

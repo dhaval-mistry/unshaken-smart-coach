@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import { NO, open, sent, SESSION, SIGNED_IN, type Reply } from '../test/open'
-import { setWidth } from '../test/setup'
+import { setClipboard, setWidth } from '../test/setup'
 
 const ok = (body: unknown): Reply => ({ status: 200, body })
 const LIST = 'GET /workout-history?limit=50'
@@ -65,6 +65,20 @@ test('shades keep taking turns from one month to the next', async () => {
   const card = (name: RegExp) => screen.getByRole('link', { name }).closest('li')!.className
   await screen.findByRole('link', { name: /Leg Day/ })
   expect([card(/Leg Day/), card(/Old Day/)]).toEqual(['shaded', ''])
+})
+
+test('a past workout can be copied, also when the browser refuses', async () => {
+  open('/history/w2', signedIn({}))
+  const button = await screen.findByRole('button', { name: 'Copy text' })
+  await userEvent.click(button)
+  const text = (await screen.findByLabelText<HTMLTextAreaElement>('Workout as text')).value
+  expect(text).toMatch(/^Leg Day\nThu, Dec 24, 2020, 41 min\n\nSquat: 2 sets\n1\. 30 kg × 12\n2\. 30 kg × 10\n\nPlank: 1 set\n1\. 45 sec\n\nTotal: 3 sets, 1,840 lb \+ 660\.5 kg$/)
+  expect(screen.getByRole('status').textContent).toContain("couldn't copy")
+  const copy = setClipboard()
+  await userEvent.click(button)
+  expect(copy).toHaveBeenLastCalledWith(text)
+  expect(await screen.findByText(/^Copied/)).toBeTruthy()
+  expect(screen.queryByLabelText('Workout as text')).toBeNull()
 })
 
 test('does a past workout again', async () => {

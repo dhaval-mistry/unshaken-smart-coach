@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import type { Did } from '../api/workouts'
-import { byMonth, lasted, partOfDay, result, toDid, when } from './log'
+import type { Did, PastWorkout } from '../api/workouts'
+import { asText, byMonth, lasted, partOfDay, result, toDid, when } from './log'
 
 const none: Did = { actual_reps: null, actual_duration_seconds: null, actual_distance_meters: null, actual_weight: null, weight_unit: null }
 
@@ -29,6 +29,22 @@ test('past workouts say the day and how long', () => {
   expect(lasted({ started_at: at(1), finished_at: at(1, 65) })).toBe('1 h 5 min')
   expect(lasted({ started_at: '2020-12-24T12:00:00Z', finished_at: '2020-12-24T12:41:59Z' })).toBe('41 min')
   expect(byMonth([{ started_at: at(0) }])[0]?.name).toBe(new Date(at(0)).toLocaleDateString('en-US', { month: 'long' }))
+})
+
+test('a copied workout has the real date, and nothing about sets not done', () => {
+  const start = new Date()
+  const set = (actual: Partial<Did>, status = 'completed') => ({ ...none, ...actual, status })
+  const workout = {
+    name_snapshot: 'Push Day', started_at: start.toISOString(), finished_at: new Date(+start + 48 * 60000).toISOString(), total_weight: [],
+    exercises: [
+      { name_snapshot: 'Push Up', sets: [set({ actual_reps: 12 }), set({}, 'pending')] },
+      { name_snapshot: 'Lunge', sets: [set({}, 'pending')] },
+    ],
+  } as unknown as PastWorkout
+  const text = asText(workout, 'lb')
+  expect(text).not.toMatch(/Today|Lunge|null|http|@/)
+  expect(text).toContain(`${start.getFullYear()}, 48 min`)
+  expect(text).toMatch(/\n\nPush Up: 1 set\n1\. 12 reps\n\nTotal: 1 set$/)
 })
 
 test('an empty workout is named after the time of day', () => {
