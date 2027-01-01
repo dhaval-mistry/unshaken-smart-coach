@@ -20,18 +20,13 @@ const FIRST_SETS = 3
 
 type Typed = Record<string, SetDraft>
 type Kept = { typed: Typed; openId?: string; rest?: RestTime }
-/** "Rest done" shows this long, then the timer goes away by itself. */
-const REST_DONE = 5000
 /** Keeps typed numbers, the open exercise and the rest while the person looks at another workout screen. */
 export function InWorkout() {
   const kept = useState<Kept>({ typed: {} })
   const [{ rest }, setKept] = kept
   const finished = useMatch('/workout/done/:id')
-  useEffect(() => {
-    if (!rest) return undefined
-    const timer = setTimeout(() => setKept((old) => ({ ...old, rest: undefined })), rest.from + rest.seconds * 1000 + REST_DONE - Date.now())
-    return () => clearTimeout(timer)
-  }, [rest, setKept])
+  // Only this rest. A new one may have begun.
+  const close = useCallback(() => setKept((old) => (old.rest === rest ? { ...old, rest: undefined } : old)), [rest, setKept])
   useEffect(() => {
     const wake = () => void wakeSound()
     document.addEventListener('click', wake)
@@ -40,7 +35,7 @@ export function InWorkout() {
       closeSound()
     }
   }, [])
-  return <>{rest && !finished && <Bell key={rest.from} rest={rest} />}<Outlet context={kept} /></>
+  return <>{rest && !finished && <Bell key={rest.from} rest={rest} onClose={close} />}<Outlet context={kept} /></>
 }
 
 export function DoWorkout() {

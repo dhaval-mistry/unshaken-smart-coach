@@ -35,8 +35,10 @@ function useLeft({ from, seconds }: RestTime) {
   return Math.min(seconds, Math.max(0, Math.ceil((from + seconds * 1000 - now) / 1000)))
 }
 
+/** "Rest done" shows this long, then the timer goes away by itself. */
+const REST_DONE = 5000
 /** Beeps at 4, 3, 2 and 1, then says that the rest is over. Shows nothing, so it works on every workout screen. */
-export function Bell({ rest }: { rest: RestTime }) {
+export function Bell({ rest, onClose }: { rest: RestTime; onClose: () => void }) {
   const left = useLeft(rest)
   const before = useRef(left)
   useEffect(() => {
@@ -47,6 +49,12 @@ export function Bell({ rest }: { rest: RestTime }) {
     if (!left) restOver()
     else if (left <= 4) beep()
   }, [left])
+  useEffect(() => {
+    // Waits only once the rest is over. A long wait would stand still while the phone sleeps.
+    if (left) return undefined
+    const timer = setTimeout(onClose, Math.max(0, rest.from + rest.seconds * 1000 + REST_DONE - Date.now()))
+    return () => clearTimeout(timer)
+  }, [left, rest, onClose])
   return null
 }
 

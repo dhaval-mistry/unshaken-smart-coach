@@ -508,11 +508,14 @@ test('a workout finished during a rest stays quiet', async () => {
   expect(vibrate).not.toHaveBeenCalled()
 })
 
-test('a phone that slept through the end stays quiet', async () => {
+test('a phone that slept through the end stays quiet, and the timer goes away', async () => {
   const { heard, vibrate } = await restingFor(30)
   await userEvent.click(screen.getByRole('heading', { name: 'Leg Day' }))
+  await pass(1)
+  // The clock moves on, but timers stood still during the sleep.
   vi.setSystemTime(Date.now() + 60_000)
   await pass(2)
+  expect(screen.queryByRole('timer')).toBeNull()
   expect(heard).toEqual([])
   expect(vibrate).not.toHaveBeenCalled()
 })
