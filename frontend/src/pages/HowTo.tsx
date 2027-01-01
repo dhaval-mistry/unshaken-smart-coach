@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { readExercise, readLastTimes, type ExerciseDetail } from '../api/exercises'
 import { Icon } from '../components/icons'
@@ -11,14 +11,21 @@ export function HowTo({ home }: { home: string }) {
   const { id = '' } = useParams()
   const { key } = useLocation()
   const navigate = useNavigate()
-  const { data, problem, reload } = useLoad(useCallback(() => readExercise(id), [id]))
+  return <About id={id} during={home === '/workout'} onBack={() => { if (key === 'default') void navigate(home); else void navigate(-1) }} />
+}
+
+/** `stay` keeps the screen behind it when the person is signed out. `children` come after the details. */
+export function About({ id, during, stay, onBack, children }: {
+  id: string
+  during?: boolean
+  stay?: boolean
+  onBack: () => void
+  children?: ReactNode
+}) {
+  const { data, problem, reload } = useLoad(useCallback(() => readExercise(id), [id]), { stay })
   return (
-    <section className={home === '/workout' ? 'page how-to during' : 'page how-to'}>
-      <div className="bar">
-        <button className="text-button" onClick={() => { if (key === 'default') void navigate(home); else void navigate(-1) }}>
-          <Icon name="back" />Back
-        </button>
-      </div>
+    <section className={during ? 'page how-to during' : 'page how-to'}>
+      <div className="bar"><button className="text-button" onClick={onBack}><Icon name="back" />Back</button></div>
       {!data && <Status problem={problem} reload={reload} missing="This exercise isn't here any more." />}
       {data && (
         <>
@@ -35,6 +42,7 @@ export function HowTo({ home }: { home: string }) {
               <a href={data.credit.license_url} target="_blank" rel="noreferrer">{data.credit.license}</a>. We made the still pictures from the moving ones.
             </p>
           )}
+          {children}
         </>
       )}
     </section>

@@ -79,7 +79,7 @@ test('start empty, add an exercise, and the next set copies the last one', async
   await click('Start empty workout')
   expect(body(sent(fetch, '/workout-sessions')[0]).name).toMatch(/^(Morning|Afternoon|Evening) workout$/)
   await click('Add exercise')
-  await click(/Press/)
+  await click('Select Press')
   await click('Add 1 exercise')
   await click('Log set 1')
   expect(screen.getByRole('alert').textContent).toBe('Press: add reps to set 1.')
@@ -89,6 +89,27 @@ test('start empty, add an exercise, and the next set copies the last one', async
   expect(await screen.findByText('45.5 lb × 8')).toBeTruthy()
   expect((screen.getByLabelText('Set 2 weight in lb') as HTMLInputElement).value).toBe('45.5')
   expect((screen.getByLabelText('Set 2 reps') as HTMLInputElement).value).toBe('8')
+})
+
+test('the details of an exercise keep a workout in progress as it was', async () => {
+  const fetch = open('/workout', {
+    ...BASE, [ACTIVE]: [workout([SQUAT])],
+    'GET /body-parts': [ok({ items: [] })],
+    'GET /exercises?limit=50': [ok({ items: [{ id: 'e3', name: 'Press', body_part_id: 1, measurement_kind: 'reps', source_type: 'custom' }], next_cursor: null })],
+    'GET /exercises/e3': [ok({
+      id: 'e3', name: 'Press', type: 'Barbell', body_part: 'Chest', measurement_kind: 'reps', source_type: 'custom',
+      picture: null, moving_picture: null, steps: ['Push up.'], muscles: [], helper_muscles: [], equipment: [], credit: null,
+    })],
+    'GET /exercises/e3/performances?limit=50': [ok({ items: [], next_cursor: null })],
+  })
+  await type('Set 1 reps', '7')
+  await click('Add exercise')
+  await click(/^Press.*Details$/)
+  expect(await screen.findByText('Push up.')).toBeTruthy()
+  await click('Back')
+  await click('Cancel')
+  expect((await screen.findByLabelText<HTMLInputElement>('Set 1 reps')).value).toBe('7')
+  expect(sent(fetch, '/workout-sessions/w1/exercises')).toHaveLength(0)
 })
 
 test('a second start offers the workout already in progress', async () => {
@@ -264,7 +285,7 @@ test('taps made during a slow save wait for their turn', async () => {
   await userEvent.click(screen.getByRole('link', { name: 'Finish' }))
   expect(fetch.router.state.location.pathname).toBe('/workout')
   await click('Add exercise')
-  await click(/Press/)
+  await click('Select Press')
   await click('Add 1 exercise')
   resolve()
   expect(await screen.findByRole('heading', { name: 'Press' })).toBeTruthy()

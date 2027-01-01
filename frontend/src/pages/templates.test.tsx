@@ -1,5 +1,6 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { RouterProvider } from 'react-router'
 import { expect, test } from 'vitest'
 import type { Target } from '../api/templates'
 import { NO, open, sent, SESSION, SIGNED_IN, type Reply } from '../test/open'
@@ -67,7 +68,8 @@ test('a first template: make an exercise, fill the sets, save', async () => {
   expect(screen.getByRole('alert').textContent).toBe('Please choose a body part.')
   await userEvent.selectOptions(screen.getByLabelText('Body part'), 'Core')
   await click('Save exercise')
-  expect((await button(/Plank.*Core, yours/)).getAttribute('aria-pressed')).toBe('true')
+  expect((await button('Select Plank')).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByText('Core, yours')).toBeTruthy()
   await click('Add 1 exercise')
 
   await click('Save')
@@ -99,8 +101,8 @@ test('editing: search, add, move, remove and save with the version', async () =>
   await click('Show more')
   expect((await screen.findByRole('alert')).textContent).toContain("Can't connect")
   await click('Show more')
-  await click(/Plank Up/)
-  await click(/^Plank\s*Core/)
+  await click('Select Plank Up')
+  await click('Select Plank')
   await click('Add 2 exercises')
   await type('Set 1 seconds', '60')
   await click('Move up')
@@ -218,7 +220,7 @@ test('Back never reopens an old form', async () => {
   const fetch = open('/', { ...legs(), ...PARTS, [FIND]: [ok({ items: [PLANK], next_cursor: null })], 'PUT /workout-templates/t1': [ok(SAVED)] })
   await userEvent.click(await screen.findByRole('link', { name: /Leg Day/ }))
   await userEvent.click(await screen.findByRole('link', { name: 'Edit' }))
-  for (const choice of [/^Plank/, 'Cancel']) {
+  for (const choice of ['Select Plank', 'Cancel']) {
     await click('Add exercises')
     await click(choice)
     if (choice !== 'Cancel') await click('Add 1 exercise')
@@ -244,4 +246,100 @@ test('leaving during a slow save does not pull me back', async () => {
   await click('Leave')
   await act(async () => answer())
   expect(await screen.findByRole('heading', { name: 'History' })).toBeTruthy()
+})
+
+const HOW = {
+  ...PLANK, type: 'Duration', body_part: 'Core', picture: '/pictures/v/small/plank.webp', moving_picture: '/pictures/v/moving/plank.webp',
+  steps: ['Lie down.', 'Lift up.'], muscles: [], helper_muscles: [], equipment: [], credit: null,
+}
+const SIDE = { ...PLANK, id: 'e3', name: 'Side Plank' }
+const looking = (details: Reply = ok(HOW)) => ({
+  ...legs(), ...PARTS, [FIND]: [ok({ items: [], next_cursor: null })],
+  [`${FIND}&q=pla`]: [ok({ items: [SIDE], next_cursor: 'c2' })],
+  [`${FIND}&q=pla&cursor=c2`]: [ok({ items: [PLANK], next_cursor: null })],
+  'GET /exercises/e2': [details], 'GET /exercises/e2/performances?limit=50': [ok({ items: [], next_cursor: null })],
+})
+/** Types a name, searches, selects one exercise and opens the details of another. */
+async function look() {
+  await type('Template name', 'Mine')
+  await click('Add exercises')
+  await userEvent.type(await screen.findByLabelText('Search exercises'), 'pla')
+  await click('Show more')
+  await click('Select Side Plank')
+  await button(/^Plank.*Details$/)
+  document.documentElement.scrollTop = 420
+  await click(/^Plank.*Details$/)
+}
+const pressed = async (name: string) => (await button(name)).getAttribute('aria-pressed')
+
+test('the details of an exercise open from the list, and Back keeps everything', async () => {
+  const fetch = open('/templates/t1/edit', looking())
+  await look()
+  expect(await screen.findByText('Lift up.')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Plank' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy()
+  expect(document.documentElement.scrollTop).toBe(0)
+  expect(screen.queryByRole('heading', { name: 'Add exercises' })).toBeNull()
+  // The phone's own Back button.
+  await act(() => fetch.router.navigate(-1))
+
+  expect((await screen.findByLabelText<HTMLInputElement>('Search exercises')).value).toBe('pla')
+  expect(document.documentElement.scrollTop).toBe(420)
+  expect(document.activeElement).toBe(await button(/^Plank.*Details$/))
+  expect(await pressed('Select Side Plank')).toBe('true')
+  expect(await pressed('Select Plank')).toBe('false')
+  expect(sent(fetch, '/exercises?limit=50&q=pla')).toHaveLength(1)
+  await click('Cancel')
+  expect((await screen.findByLabelText<HTMLInputElement>('Template name')).value).toBe('Mine')
+  // A list opened later starts at its own place.
+  document.documentElement.scrollTop = 0
+  await click('Add exercises')
+  await screen.findByLabelText('Search exercises')
+  expect(document.documentElement.scrollTop).toBe(0)
+})
+
+test('the details can select an exercise and remove it again', async () => {
+  open('/templates/t1/edit', looking())
+  await look()
+  await click('Select this exercise')
+  expect(await pressed('Select Plank')).toBe('true')
+  await click(/^Plank.*Details$/)
+  await click('Remove from selection')
+  expect(await pressed('Select Plank')).toBe('false')
+  await click(/^Plank.*Details$/)
+  await click('Select this exercise')
+  await click('Add 2 exercises')
+  expect(await button(/^Side Plank\s*1 set/)).toBeTruthy()
+  expect(await button(/^Plank\s*1 set/)).toBeTruthy()
+  expect(screen.getByLabelText<HTMLInputElement>('Template name').value).toBe('Mine')
+})
+
+test('details that do not load never lose typed work', async () => {
+  open('/templates/t1/edit', looking(NO))
+  await look()
+  expect((await screen.findByRole('alert')).textContent).toContain('signed out')
+  await click('Back')
+  await click('Cancel')
+  expect((await screen.findByLabelText<HTMLInputElement>('Template name')).value).toBe('Mine')
+})
+
+test('after a refresh on the details, Back and Cancel still work', async () => {
+  const fetch = open('/', looking())
+  await userEvent.click(await screen.findByRole('link', { name: /Leg Day/ }))
+  await userEvent.click(await screen.findByRole('link', { name: 'Edit' }))
+  await click('Add exercises')
+  await userEvent.type(await screen.findByLabelText('Search exercises'), 'pla')
+  await click('Show more')
+  await click(/^Plank.*Details$/)
+  await screen.findByText('Lift up.')
+  // A refresh starts the app again with the same address history.
+  cleanup()
+  render(<RouterProvider router={fetch.router} />)
+  expect(await screen.findByText('Lift up.')).toBeTruthy()
+  await click('Back')
+  await click('Cancel')
+  await click('Cancel')
+  expect(await screen.findByRole('link', { name: 'Edit' })).toBeTruthy()
+  await act(() => fetch.router.navigate(-1))
+  expect(await screen.findByRole('heading', { name: 'Workouts' })).toBeTruthy()
 })

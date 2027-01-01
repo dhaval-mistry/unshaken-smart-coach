@@ -3,10 +3,11 @@ import { Icon } from '../components/icons'
 import { ExerciseSearch } from './ExerciseSearch'
 import { count } from './plan'
 
-/** Search, tap the ones you want, then add them together. */
-export function ExercisePicker({ picked, onPick, onCancel, onNew, onDone }: {
+/** Search, select with the plus, then add them together. The picture or name opens the details. */
+export function ExercisePicker({ picked, onPick, onLook, onCancel, onNew, onDone }: {
   picked: Exercise[]
-  onPick: (exercises: Exercise[]) => void
+  onPick: (exercise: Exercise) => void
+  onLook: (exercise: Exercise, row: HTMLElement) => void
   onCancel: () => void
   onNew: () => void
   onDone: () => void
@@ -21,11 +22,12 @@ export function ExercisePicker({ picked, onPick, onCancel, onNew, onDone }: {
       <ExerciseSearch first={picked} row={(exercise, words) => {
         const on = picked.some(({ id }) => id === exercise.id)
         return (
-          <button className="row" aria-pressed={on}
-            onClick={() => onPick(on ? picked.filter(({ id }) => id !== exercise.id) : [...picked, exercise])}>
-            {words}
-            <span className={on ? 'mark on' : 'mark'}><Icon name={on ? 'check' : 'add'} /></span>
-          </button>
+          <div className="pickable">
+            <button className="row" onClick={(event) => onLook(exercise, event.currentTarget)}>{words}<span className="hidden">Details</span></button>
+            <button className="pick" aria-label={`Select ${exercise.name}`} aria-pressed={on} onClick={() => onPick(exercise)}>
+              <span className={on ? 'mark on' : 'mark'}><Icon name={on ? 'check' : 'add'} /></span>
+            </button>
+          </div>
         )
       }} />
       {picked.length > 0 && (
