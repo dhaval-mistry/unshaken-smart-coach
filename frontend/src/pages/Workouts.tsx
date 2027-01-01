@@ -19,11 +19,6 @@ export function Workouts() {
   return <TemplateList id={id} wide={wide} />
 }
 
-const SAVED = {
-  yes: 'Workout saved.',
-  'not-template': "Workout saved. Your template changed somewhere else, so it wasn't updated.",
-}
-
 const BASIC = 'unshaken-basic-templates'
 /** Open until the person closes it. This device remembers. */
 function basicShown() {
@@ -46,7 +41,7 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
   const active = useLoad(readWorkout).data
   const { start, busy, notice } = useStart()
   const { session } = useSession()
-  const { state } = useLocation() as { state: { saved?: keyof typeof SAVED; welcomeBack?: boolean } | null }
+  const { state } = useLocation() as { state: { welcomeBack?: boolean } | null }
   const own = data?.filter((one) => one.template_type === 'personal') ?? []
   const basic = data?.filter((one) => one.template_type === 'sample') ?? []
   const [showBasic, setShowBasic] = useState(basicShown)
@@ -73,7 +68,6 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
         {state?.welcomeBack && (
           <p role="status" className="note">Welcome back, {session.display_name}. Your account is active again, and your delete request was cancelled.</p>
         )}
-        {state?.saved && <p role="status" className="note">{SAVED[state.saved]}</p>}
         {active && (
           <Link to="/workout" className="active-workout">
             <span className="words"><strong>{active.name_snapshot}</strong><span className="small">In progress, {minutesSince(active.started_at)} min</span></span>

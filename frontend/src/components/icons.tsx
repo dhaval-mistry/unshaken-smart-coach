@@ -19,6 +19,7 @@ const PATHS = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   open: 'M6 9l6 6 6-6',
   next: 'M9 5l7 7-7 7',
+  copy: 'M9 9h10v11H9zM15 9V4.5H5V15h4',
   search: 'M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13M16 16l4 4',
 }
 

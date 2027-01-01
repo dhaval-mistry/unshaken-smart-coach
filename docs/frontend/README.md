@@ -20,7 +20,7 @@ flowchart LR
     S[Sign in] --> W[Welcome, first time only] --> H
     S --> H[Workouts]
     H --> T[Template] --> E[Edit template]
-    T --> L[Log workout] --> F[Finish]
+    T --> L[Log workout] --> F[Finish] --> M[Summary]
     L --> V
     T --> V
     H --- X[Exercises] --> V[How to do it]
@@ -43,6 +43,7 @@ flowchart LR
 | [#103](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/103) | Tell past workouts apart | Built |
 | [#142](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/142) | Progress: body numbers and a chart | Built |
 | [#154](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/154) | Check an exercise before adding it | Built |
+| [#157](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/157) | See a workout summary and copy it as text | Built |
 
 ## Where things are
 
@@ -72,7 +73,7 @@ Tests sit beside the code they check.
 ```mermaid
 flowchart LR
     S[Start] --> L[Log a set] --> R[Rest] --> L
-    L --> F[Finish] --> K[Sets not done are removed] --> D[Saved]
+    L --> F[Finish] --> K[Sets not done are removed] --> D[Saved] --> M[Summary]
 ```
 
 - Every logged set is saved at once. Close the app, and **Resume** brings the workout back with the rest that is left.
@@ -88,6 +89,7 @@ flowchart LR
 - It shows only the sets you did, and never says "Skipped".
 - Best set: the heaviest weight, then the most reps. Without weight: the most reps or the longest time.
 - Total: weight × reps for every set. Pounds and kilograms are added up apart.
+- **Copy text** copies a workout as plain text, here and on the summary after Finish. The app sends it nowhere.
 - "Do it again" starts a new workout with the sets you did. Exercises that are gone are left out. It is not linked to a template.
 - Each weight keeps the unit you logged it in.
 - Tap an exercise to see how to do it and your last times.

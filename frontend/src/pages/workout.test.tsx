@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { NO_WORKOUT, open, sent, SIGNED_IN, type Reply } from '../test/open'
-import { setWidth } from '../test/setup'
+import { setClipboard, setWidth } from '../test/setup'
 
 const ok = (body: unknown, status = 200): Reply => ({ status, body })
 const no = (status: number, code: string): Reply => ({ status, body: { error: { code, request_id: 'r' } } })
@@ -195,12 +195,20 @@ const TEMPLATE = ok({
     { exercise_id: 'e2', name: 'Lunge', measurement_kind: 'reps', position: 2, sets: [target(1)] },
   ],
 })
+/** The same workout as History gives it, after Finish. */
+const DONE = {
+  'GET /workout-history/w1': [ok({
+    id: 'w1', source_template_id: 't1', source_template_version: 4, name_snapshot: 'Leg Day', status: 'completed',
+    started_at: new Date(2020, 11, 24, 12).toISOString(), finished_at: new Date(2020, 11, 24, 12, 48).toISOString(),
+    exercises: [entry(1, 'Squat', [did('s1', 1)])], total_weight: [{ weight: '350.000', unit: 'lb' }],
+  })],
+}
 const HALF = workout([entry(1, 'Squat', [did('s1', 1), todo('s2', 2)]), LUNGE])
 const REMOVED = { 'DELETE /workout-sessions/w1/sets/s2': [{ status: 204 }], 'DELETE /workout-sessions/w1/exercises/x2': [{ status: 204 }] } satisfies Record<string, Reply[]>
 
 test('finish leaves out undone sets and updates only what was done in the template', async () => {
   const fetch = open('/workout/finish', {
-    ...BASE, ...REMOVED, [ACTIVE]: [HALF, NO_WORKOUT], 'GET /workout-templates/t1': [TEMPLATE],
+    ...BASE, ...DONE, ...REMOVED, [ACTIVE]: [HALF, NO_WORKOUT], 'GET /workout-templates/t1': [TEMPLATE],
     [FINISH]: [ok({ id: 'w1', status: 'completed', template_update: 'applied' })],
   })
   expect(await screen.findByText('2 sets not done')).toBeTruthy()
@@ -221,9 +229,46 @@ test('finish leaves out undone sets and updates only what was done in the templa
   })
 })
 
+test('after Finish I see a summary and can copy it', async () => {
+  const fetch = open('/workout/finish', {
+    ...BASE, ...DONE, ...REMOVED, [ACTIVE]: [HALF, NO_WORKOUT], 'GET /workout-templates/t1': [TEMPLATE],
+    [FINISH]: [ok({ id: 'w1', status: 'completed', template_update: 'declined' })],
+  })
+  await click('Finish workout')
+  expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
+  expect(screen.getByText('Workout saved.')).toBeTruthy()
+  expect(screen.getByText('Thu, Dec 24, 2020, 48 min')).toBeTruthy()
+  expect(screen.getByText('35 lb × 10')).toBeTruthy()
+  expect(screen.getByText('Total: 1 set, 350 lb')).toBeTruthy()
+  expect(document.querySelector('main img')).toBeNull()
+  const before = fetch.mock.calls.length
+  const copy = setClipboard()
+  await click('Copy text')
+  expect(copy.mock.calls).toEqual([['Leg Day\nThu, Dec 24, 2020, 48 min\n\nSquat: 1 set\n1. 35 lb × 10\n\nTotal: 1 set, 350 lb']])
+  expect(await screen.findByText(/^Copied/)).toBeTruthy()
+  // Copying sends nothing.
+  expect(fetch.mock.calls).toHaveLength(before)
+  await userEvent.click(screen.getByRole('link', { name: 'Done' }))
+  expect(await screen.findByRole('heading', { name: 'Workouts' })).toBeTruthy()
+})
+
+test('a summary that does not load still says the workout is saved', async () => {
+  open('/workout/finish', {
+    ...BASE, ...DONE, ...REMOVED, 'GET /workout-history/w1': ['offline', ...DONE['GET /workout-history/w1']],
+    [ACTIVE]: [HALF, NO_WORKOUT], 'GET /workout-templates/t1': [TEMPLATE],
+    [FINISH]: [ok({ id: 'w1', status: 'completed', template_update: 'declined' })],
+  })
+  await click('Finish workout')
+  expect((await screen.findByRole('alert')).textContent).toContain("Can't connect")
+  expect(screen.getByText('Workout saved.')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Done' })).toBeTruthy()
+  await click('Try again')
+  expect(await screen.findByRole('heading', { name: 'Leg Day' })).toBeTruthy()
+})
+
 test('finish again after a lost answer', async () => {
   const fetch = open('/workout/finish', {
-    ...BASE, [ACTIVE]: [HALF, NO_WORKOUT], 'GET /workout-templates/t1': [no(404, 'not_found')],
+    ...BASE, ...DONE, [ACTIVE]: [HALF, NO_WORKOUT], 'GET /workout-templates/t1': [no(404, 'not_found')],
     'DELETE /workout-sessions/w1/sets/s2': [{ status: 204 }, no(409, 'workout_already_finished')],
     'DELETE /workout-sessions/w1/exercises/x2': [{ status: 204 }],
     [FINISH]: ['offline', ok({ id: 'w1', status: 'completed', template_update: 'conflict' })],
@@ -238,7 +283,7 @@ test('finish again after a lost answer', async () => {
 
 test('finish says when the template or the workout changed meanwhile', async () => {
   open('/workout/finish', {
-    ...BASE, ...REMOVED, [ACTIVE]: [HALF, HALF, NO_WORKOUT], 'GET /workout-templates/t1': [TEMPLATE],
+    ...BASE, ...DONE, ...REMOVED, [ACTIVE]: [HALF, HALF, NO_WORKOUT], 'GET /workout-templates/t1': [TEMPLATE],
     [FINISH]: [no(409, 'unfinished_sets'), ok({ id: 'w1', status: 'completed', template_update: 'conflict' })],
   })
   await userEvent.click(await screen.findByLabelText(/Update my template/))

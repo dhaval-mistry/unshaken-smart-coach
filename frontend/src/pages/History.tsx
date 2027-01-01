@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { Link, useParams } from 'react-router'
 import { listPast, readPast } from '../api/workouts'
+import { CopyText } from '../components/CopyText'
 import { Icon } from '../components/icons'
 import { Status } from '../components/Status'
 import { Tile } from '../components/Tile'
@@ -8,7 +9,7 @@ import { usePages } from '../components/usePages'
 import { useWide } from '../components/useWide'
 import { useLoad, useSession } from '../session'
 import { count } from '../templates/plan'
-import { byMonth, isDone, lasted, result, totalWords, when } from '../workout/log'
+import { asText, byMonth, lasted, onlyDone, result, totalWords, when } from '../workout/log'
 import { useStart } from '../workout/useStart'
 
 /** A phone shows the list or one workout. A wide screen shows both. */
@@ -73,7 +74,7 @@ function PastList({ id, wide }: { id?: string; wide: boolean }) {
 function Past({ id, back }: { id: string; back?: boolean }) {
   const unit = useSession().session.preferred_weight_unit
   const { data, problem, reload } = useLoad(useCallback(() => readPast(id), [id]))
-  const entries = data?.exercises.map((entry) => ({ ...entry, sets: entry.sets.filter(isDone) })).filter(({ sets }) => sets.length) ?? []
+  const entries = data ? onlyDone(data) : []
   const { start, busy, notice } = useStart()
   const Title = back ? 'h1' : 'h2'
   const again = entries.some((entry) => entry.exercise_id) && (
@@ -96,6 +97,7 @@ function Past({ id, back }: { id: string; back?: boolean }) {
             {!back && again && <div className="choices">{again}</div>}
           </div>
           {!back && notice}
+          {entries.length > 0 && <CopyText text={asText(data, unit)} />}
           <ul className="rows">
             {entries.map((entry) => {
               const words = (

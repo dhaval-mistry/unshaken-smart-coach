@@ -47,7 +47,8 @@ function Finish({ workout, update, setUpdate, onChanged }: {
   const done = sets.filter(isDone).length
   const left = sets.length - done
   const minutes = minutesSince(workout.started_at)
-  const leave = (saved?: 'yes' | 'not-template') => void navigate('/', { replace: true, state: saved && { saved } })
+  const leave = (saved?: 'yes' | 'not-template') =>
+    void (saved ? navigate(`/workout/done/${workout.id}`, { replace: true, state: { saved } }) : navigate('/', { replace: true }))
 
   async function finish() {
     setBusy(true)
