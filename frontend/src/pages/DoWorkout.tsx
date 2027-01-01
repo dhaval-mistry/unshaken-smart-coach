@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { Link, Navigate, Outlet, useNavigate, useOutletContext } from 'react-router'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { Link, Navigate, Outlet, useMatch, useNavigate, useOutletContext } from 'react-router'
 import { ApiError } from '../api/client'
 import type { Exercise } from '../api/templates'
 import { readWorkout, type Did, type Workout, type WorkoutEntry, type WorkoutSet } from '../api/workouts'
@@ -10,18 +10,37 @@ import { useWide } from '../components/useWide'
 import { saveProblem, useLoad, useSession } from '../session'
 import { PlanProblem, readSet, type SetDraft } from '../templates/plan'
 import { useAdding } from '../templates/useAdding'
-import { Elapsed, Rest } from '../workout/Clock'
-import { allSets, isDone, keepRest, runningRest, skipRest, toDid } from '../workout/log'
+import { Bell, Elapsed, Rest } from '../workout/Clock'
+import { allSets, isDone, keepRest, runningRest, skipRest, toDid, type RestTime } from '../workout/log'
 import { Sets } from '../workout/Sets'
+import { closeSound, wakeSound } from '../workout/sound'
 
 /** Most people do three sets. What isn't done is left out at the end. */
 const FIRST_SETS = 3
 
 type Typed = Record<string, SetDraft>
-type Kept = { typed: Typed; openId?: string }
-/** Keeps typed numbers and the open exercise while the person looks at another workout screen. */
+type Kept = { typed: Typed; openId?: string; rest?: RestTime }
+/** "Rest done" shows this long, then the timer goes away by itself. */
+const REST_DONE = 5000
+/** Keeps typed numbers, the open exercise and the rest while the person looks at another workout screen. */
 export function InWorkout() {
-  return <Outlet context={useState<Kept>({ typed: {} })} />
+  const kept = useState<Kept>({ typed: {} })
+  const [{ rest }, setKept] = kept
+  const finished = useMatch('/workout/done/:id')
+  useEffect(() => {
+    if (!rest) return undefined
+    const timer = setTimeout(() => setKept((old) => ({ ...old, rest: undefined })), rest.from + rest.seconds * 1000 + REST_DONE - Date.now())
+    return () => clearTimeout(timer)
+  }, [rest, setKept])
+  useEffect(() => {
+    const wake = () => void wakeSound()
+    document.addEventListener('click', wake)
+    return () => {
+      document.removeEventListener('click', wake)
+      closeSound()
+    }
+  }, [])
+  return <>{rest && !finished && <Bell key={rest.from} rest={rest} />}<Outlet context={kept} /></>
 }
 
 export function DoWorkout() {
@@ -45,12 +64,13 @@ function Live({ start }: { start: Workout }) {
   // Work that waited its turn must start from the newest workout, not the one it was tapped on.
   const latest = useRef(start)
   const setWorkout = (next: Workout) => { latest.current = next; setShown(next) }
-  const [{ typed, openId: chosen }, setKept] = useOutletContext<[Kept, Dispatch<SetStateAction<Kept>>]>()
+  const [{ typed, openId: chosen, rest }, setKept] = useOutletContext<[Kept, Dispatch<SetStateAction<Kept>>]>()
   const setOpenId = (openId?: string) => setKept((old) => ({ ...old, openId }))
   const [firstId] = useState(() => firstUndone(start)?.id)
   const openId = chosen ?? firstId
   const [editing, setEditing] = useState(false)
-  const [rest, setRest] = useState(() => runningRest(start))
+  const setRest = useCallback((rest?: RestTime) => setKept((old) => ({ ...old, rest })), [setKept])
+  useEffect(() => setRest(runningRest(start)), [start, setRest])
   const [problem, setProblem] = useState('')
   const [waiting, setWaiting] = useState(0)
   const home = `/workout-sessions/${workout.id}`

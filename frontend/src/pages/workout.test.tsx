@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { NO_WORKOUT, open, sent, SIGNED_IN, type Reply } from '../test/open'
@@ -399,4 +399,120 @@ test('looking at how to do an exercise keeps typed numbers and the open exercise
   await click('Back')
   expect(await screen.findByRole('heading', { name: 'Lunge' })).toBeTruthy()
   expect((await screen.findByLabelText<HTMLInputElement>('Set 1 reps')).value).toBe('17')
+})
+
+/** The test browser has no speaker and can't vibrate. This notes the pitch of each sound. */
+function listen() {
+  const heard: number[] = []
+  const gain = { setValueAtTime() {}, exponentialRampToValueAtTime() {} }
+  const resume = vi.fn(async function resume(this: { state: string }) { this.state = 'running' })
+  vi.stubGlobal('AudioContext', class {
+    state = 'suspended'
+    currentTime = 0
+    resume = resume
+    async close() {}
+    createGain() { return { gain, connect() {} } }
+    createOscillator() {
+      const frequency = { value: 0 }
+      return { frequency, connect: (to: unknown) => to, start: () => heard.push(frequency.value), stop() {} }
+    }
+  })
+  const vibrate = vi.fn()
+  Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate })
+  return { heard, vibrate }
+}
+/** Opens a workout that has this many seconds of rest left, and moves the clock by hand. */
+async function restingFor(left: number, more: Record<string, Reply[]> = {}) {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+  const sounds = listen()
+  open('/workout', {
+    ...BASE, [ACTIVE]: [workout([entry(1, 'Squat', [did('s1', 1, (90 - left) / 60), todo('s2', 2), todo('s3', 3)])])],
+    'GET /exercises/e1': [ok({ id: 'e1', name: 'Squat', type: null, body_part: 'Legs', moving_picture: null, steps: [], muscles: [], helper_muscles: [], equipment: [], credit: null, source_type: 'provider', measurement_kind: 'reps', body_part_id: 1 })],
+    ...more,
+  })
+  await screen.findByRole('timer')
+  return sounds
+}
+const pass = async (seconds: number) => {
+  for (let at = 0; at < seconds; at++) await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+}
+const LOW = 880
+const HIGH = 1320
+
+test('the rest beeps at 4, 3, 2 and 1, then sounds and vibrates, then goes away', async () => {
+  const { heard, vibrate } = await restingFor(20)
+  // Phones allow sound only after a tap.
+  await userEvent.click(screen.getByRole('heading', { name: 'Leg Day' }))
+  await pass(14)
+  expect(heard).toEqual([])
+  await pass(5)
+  expect(heard.length).toBeGreaterThanOrEqual(3)
+  expect(vibrate).not.toHaveBeenCalled()
+  await pass(1)
+  expect(heard).toEqual([LOW, LOW, LOW, LOW, HIGH])
+  expect(vibrate).toHaveBeenCalledTimes(1)
+  expect(screen.getByText('Rest done')).toBeTruthy()
+  expect(screen.getByRole('timer').textContent).toBe('0:00')
+  await pass(5)
+  expect(screen.queryByRole('timer')).toBeNull()
+  expect(heard).toHaveLength(5)
+})
+
+test('with the sound off it only vibrates, and the device remembers', async () => {
+  const { heard, vibrate } = await restingFor(10)
+  const sound = await button('Sound')
+  expect(sound.getAttribute('aria-pressed')).toBe('true')
+  await userEvent.click(sound)
+  expect(sound.getAttribute('aria-pressed')).toBe('false')
+  expect(localStorage.getItem('unshaken-sound')).toBe('off')
+  await pass(10)
+  expect(heard).toEqual([])
+  expect(vibrate).toHaveBeenCalledTimes(1)
+})
+
+test('turning the sound on plays one beep', async () => {
+  localStorage.setItem('unshaken-sound', 'off')
+  const { heard } = await restingFor(60)
+  await click('Sound')
+  await waitFor(() => expect(heard).toEqual([LOW]))
+})
+
+test('a skipped rest makes no sound', async () => {
+  const { heard, vibrate } = await restingFor(8)
+  await click('Skip')
+  await pass(10)
+  expect(heard).toEqual([])
+  expect(vibrate).not.toHaveBeenCalled()
+})
+
+test('the rest also sounds while looking at how to do the exercise', async () => {
+  const { heard, vibrate } = await restingFor(12)
+  await userEvent.click(screen.getAllByRole('link').find((link) => link.getAttribute('href')?.startsWith('/workout/how/'))!)
+  await waitFor(() => expect(screen.queryByRole('timer')).toBeNull())
+  await pass(12)
+  expect(heard).toEqual([LOW, LOW, LOW, LOW, HIGH])
+  expect(vibrate).toHaveBeenCalledTimes(1)
+})
+
+test('a workout finished during a rest stays quiet', async () => {
+  const { heard, vibrate } = await restingFor(20, {
+    ...DONE, ...REMOVED, 'GET /workout-templates/t1': [TEMPLATE],
+    'DELETE /workout-sessions/w1/sets/s3': [{ status: 204 }],
+    [FINISH]: [ok({ id: 'w1', status: 'completed', template_update: 'declined' })],
+  })
+  await userEvent.click(screen.getByRole('link', { name: 'Finish' }))
+  await click('Finish workout')
+  expect(await screen.findByText('Workout saved.')).toBeTruthy()
+  await pass(20)
+  expect(heard).toEqual([])
+  expect(vibrate).not.toHaveBeenCalled()
+})
+
+test('a phone that slept through the end stays quiet', async () => {
+  const { heard, vibrate } = await restingFor(30)
+  await userEvent.click(screen.getByRole('heading', { name: 'Leg Day' }))
+  vi.setSystemTime(Date.now() + 60_000)
+  await pass(2)
+  expect(heard).toEqual([])
+  expect(vibrate).not.toHaveBeenCalled()
 })
