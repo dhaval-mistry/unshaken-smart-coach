@@ -405,16 +405,20 @@ test('a list that changed on another device is loaded again', async () => {
   await waitFor(() => expect(names()).toEqual(['Push Day', 'Leg Day']))
 })
 
-test('dragging by the dots changes the order, and a cancelled drag does not', async () => {
-  const fetch = open('/', three({ status: 204 }))
-  await click('Change order')
+/** The test browser gives every row no size and knows no fingers, so say where the rows are. */
+function dragRows() {
   const rows = () => Array.from(document.querySelectorAll('.ordering li'))
-  // The test browser gives every row no size, so say where they are.
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: Element) {
     return { top: 200 + Math.max(0, rows().indexOf(this)) * 72, height: 72 } as DOMRect
   })
-  // Nor does it know a made-up finger.
   vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(() => {})
+  return rows
+}
+
+test('dragging by the dots changes the order, and a cancelled drag does not', async () => {
+  const fetch = open('/', three({ status: 204 }))
+  await click('Change order')
+  const rows = dragRows()
   const drag = (to: number, end: 'pointerUp' | 'pointerCancel') => {
     const grip = rows()[0]!.querySelector('.grip')!
     fireEvent.pointerDown(grip, { clientY: 236, button: 0 })
@@ -428,6 +432,41 @@ test('dragging by the dots changes the order, and a cancelled drag does not', as
   drag(350, 'pointerUp')
   expect(names()).toEqual(['Push Day', 'Leg Day', 'Arm Day'])
   await waitFor(() => expect(orders(fetch)).toEqual([['t2', 't1', 't3']]))
+})
+
+test('a second finger does not end or move the drag', async () => {
+  const fetch = open('/', three({ status: 204 }))
+  await click('Change order')
+  const rows = dragRows()
+  const grip = rows()[0]!.querySelector('.grip')!
+  fireEvent.pointerDown(grip, { clientY: 236, button: 0, pointerId: 1 })
+  fireEvent.pointerMove(grip, { clientY: 240, pointerId: 1 })
+  fireEvent.pointerMove(rows()[2]!, { clientY: 380, pointerId: 2 })
+  fireEvent.pointerUp(rows()[2]!, { clientY: 380, pointerId: 2 })
+  expect(names()).toEqual(['Leg Day', 'Push Day', 'Arm Day'])
+  expect(orders(fetch)).toEqual([])
+  // A quick flick: the finger lets go further than its last movement.
+  fireEvent.pointerUp(grip, { clientY: 400, pointerId: 1 })
+  expect(names()).toEqual(['Push Day', 'Arm Day', 'Leg Day'])
+  await waitFor(() => expect(orders(fetch)).toEqual([['t2', 't3', 't1']]))
+})
+
+test('a save that fails during a drag lets go, so the wrong template never moves', async () => {
+  const fetch = open('/', three({ status: 204 }))
+  await click('Change order')
+  const rows = dragRows()
+  let fail = () => {}
+  fetch.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new TypeError('offline')) }))
+  await click('Move Leg Day down')
+  const grip = rows()[0]!.querySelector('.grip')!
+  fireEvent.pointerDown(grip, { clientY: 236, button: 0, pointerId: 1 })
+  fireEvent.pointerMove(grip, { clientY: 380, pointerId: 1 })
+  await act(async () => fail())
+  await screen.findByRole('alert')
+  expect(document.querySelector('.dragged')).toBeNull()
+  fireEvent.pointerUp(grip, { clientY: 380, pointerId: 1 })
+  expect(names()).toEqual(['Leg Day', 'Push Day', 'Arm Day'])
+  expect(orders(fetch)).toHaveLength(1)
 })
 
 test('one template has no order to change', async () => {
