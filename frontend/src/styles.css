@@ -160,6 +160,12 @@ dialog h2 { font-size: 22px; line-height: 28px; }
 .pill.primary { background: var(--fill); color: #fff; }
 .pill:disabled, .pill[aria-disabled='true'] { opacity: 0.6; cursor: default; }
 .startable { display: flex; align-items: center; gap: 12px; }
+.ordering li { display: flex; align-items: center; min-height: 72px; }
+.ordering .dragged { position: relative; z-index: 1; border-radius: 14px; background: var(--blue-soft); }
+.ordering [aria-disabled='true'] { opacity: 0.35; cursor: default; }
+.ordering .icon-button { margin: 0; color: var(--blue); }
+/* The list must not scroll or select text while a finger drags. */
+.grip { display: flex; align-items: center; align-self: stretch; width: 44px; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .choices { display: flex; flex: none; gap: 12px; }
 .active-workout {
   display: flex; align-items: center; gap: 12px; min-height: 68px; padding: 10px 16px;

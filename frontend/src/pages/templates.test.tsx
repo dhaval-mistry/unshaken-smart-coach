@@ -1,7 +1,7 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RouterProvider } from 'react-router'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import type { Target } from '../api/templates'
 import { NO, open, sent, SESSION, SIGNED_IN, type Reply } from '../test/open'
 import { setWidth } from '../test/setup'
@@ -342,4 +342,135 @@ test('after a refresh on the details, Back and Cancel still work', async () => {
   expect(await screen.findByRole('link', { name: 'Edit' })).toBeTruthy()
   await act(() => fetch.router.navigate(-1))
   expect(await screen.findByRole('heading', { name: 'Workouts' })).toBeTruthy()
+})
+
+const ARMS = { ...LEGS, id: 't3', name: 'Arm Day' }
+const ORDER = 'PUT /workout-templates/order'
+const three = (...answers: Reply[]) => ({ ...legs(), [LIST]: [ok({ items: [LEGS, PUSH, ARMS], next_cursor: null })], [ORDER]: answers })
+const names = () => screen.getAllByText(/^(Leg|Push|Arm) Day$/).map((one) => one.textContent)
+const orders = (fetch: ReturnType<typeof open>) => sent(fetch, '/workout-templates/order').map((one) => body(one).template_ids)
+
+test('the arrows change the order, save it, and Done goes back to the list', async () => {
+  const fetch = open('/', three({ status: 204 }))
+  await click('Change order')
+  expect(screen.queryByRole('button', { name: /^Start .* Day$/ })).toBeNull()
+  await click('Move Leg Day up')
+  expect(orders(fetch)).toEqual([])
+  await click('Move Leg Day down')
+  expect(names()).toEqual(['Push Day', 'Leg Day', 'Arm Day'])
+  expect(document.activeElement).toBe(await button('Move Leg Day down'))
+  expect(screen.getByText('Leg Day is now 2 of 3.')).toBeTruthy()
+  await waitFor(() => expect(orders(fetch)).toEqual([['t2', 't1', 't3']]))
+  await click('Done')
+  expect(names()).toEqual(['Push Day', 'Leg Day', 'Arm Day'])
+  expect(await button('Start Leg Day')).toBeTruthy()
+  expect(sent(fetch, '/workout-templates?limit=100')).toHaveLength(1)
+})
+
+test('moves made during a slow save are sent after it, and only the newest', async () => {
+  const fetch = open('/', three({ status: 204 }))
+  await click('Change order')
+  let answer = () => {}
+  fetch.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(new Response(null, { status: 204 })) }))
+  await click('Move Arm Day up')
+  await click('Move Arm Day up')
+  await click('Move Leg Day down')
+  expect(orders(fetch)).toEqual([['t1', 't3', 't2']])
+  await act(async () => answer())
+  await waitFor(() => expect(orders(fetch)).toEqual([['t1', 't3', 't2'], ['t3', 't2', 't1']]))
+  expect(names()).toEqual(['Arm Day', 'Push Day', 'Leg Day'])
+})
+
+test('an order that is not saved goes back to the last saved one', async () => {
+  const fetch = open('/', three({ status: 204 }, 'offline', { status: 204 }))
+  await click('Change order')
+  await click('Move Arm Day up')
+  await waitFor(() => expect(orders(fetch)).toHaveLength(1))
+  await click('Move Arm Day up')
+  expect((await screen.findByRole('alert')).textContent).toMatch(/wasn't saved.*Can't connect/)
+  expect(names()).toEqual(['Leg Day', 'Arm Day', 'Push Day'])
+  await click('Move Arm Day up')
+  await waitFor(() => expect(orders(fetch)).toHaveLength(3))
+  expect(names()).toEqual(['Arm Day', 'Leg Day', 'Push Day'])
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a list that changed on another device is loaded again', async () => {
+  open('/', { ...three(ok({ error: { code: 'version_conflict' } }, 409)), [LIST]: [
+    ok({ items: [LEGS, PUSH, ARMS], next_cursor: null }), ok({ items: [PUSH, LEGS], next_cursor: null }),
+  ] })
+  await click('Change order')
+  await click('Move Arm Day up')
+  expect((await screen.findByRole('alert')).textContent).toMatch(/changed somewhere else/)
+  await waitFor(() => expect(names()).toEqual(['Push Day', 'Leg Day']))
+})
+
+/** The test browser gives every row no size and knows no fingers, so say where the rows are. */
+function dragRows() {
+  const rows = () => Array.from(document.querySelectorAll('.ordering li'))
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: Element) {
+    return { top: 200 + Math.max(0, rows().indexOf(this)) * 72, height: 72 } as DOMRect
+  })
+  vi.spyOn(Element.prototype, 'setPointerCapture').mockImplementation(() => {})
+  return rows
+}
+
+test('dragging by the dots changes the order, and a cancelled drag does not', async () => {
+  const fetch = open('/', three({ status: 204 }))
+  await click('Change order')
+  const rows = dragRows()
+  const drag = (to: number, end: 'pointerUp' | 'pointerCancel') => {
+    const grip = rows()[0]!.querySelector('.grip')!
+    fireEvent.pointerDown(grip, { clientY: 236, button: 0 })
+    fireEvent.pointerMove(grip, { clientY: to })
+    fireEvent[end](grip, { clientY: to })
+  }
+  drag(350, 'pointerCancel')
+  drag(250, 'pointerUp')
+  expect(names()).toEqual(['Leg Day', 'Push Day', 'Arm Day'])
+  expect(orders(fetch)).toEqual([])
+  drag(350, 'pointerUp')
+  expect(names()).toEqual(['Push Day', 'Leg Day', 'Arm Day'])
+  await waitFor(() => expect(orders(fetch)).toEqual([['t2', 't1', 't3']]))
+})
+
+test('a second finger does not end or move the drag', async () => {
+  const fetch = open('/', three({ status: 204 }))
+  await click('Change order')
+  const rows = dragRows()
+  const grip = rows()[0]!.querySelector('.grip')!
+  fireEvent.pointerDown(grip, { clientY: 236, button: 0, pointerId: 1 })
+  fireEvent.pointerMove(grip, { clientY: 240, pointerId: 1 })
+  fireEvent.pointerMove(rows()[2]!, { clientY: 380, pointerId: 2 })
+  fireEvent.pointerUp(rows()[2]!, { clientY: 380, pointerId: 2 })
+  expect(names()).toEqual(['Leg Day', 'Push Day', 'Arm Day'])
+  expect(orders(fetch)).toEqual([])
+  // A quick flick: the finger lets go further than its last movement.
+  fireEvent.pointerUp(grip, { clientY: 400, pointerId: 1 })
+  expect(names()).toEqual(['Push Day', 'Arm Day', 'Leg Day'])
+  await waitFor(() => expect(orders(fetch)).toEqual([['t2', 't3', 't1']]))
+})
+
+test('a save that fails during a drag lets go, so the wrong template never moves', async () => {
+  const fetch = open('/', three({ status: 204 }))
+  await click('Change order')
+  const rows = dragRows()
+  let fail = () => {}
+  fetch.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new TypeError('offline')) }))
+  await click('Move Leg Day down')
+  const grip = rows()[0]!.querySelector('.grip')!
+  fireEvent.pointerDown(grip, { clientY: 236, button: 0, pointerId: 1 })
+  fireEvent.pointerMove(grip, { clientY: 380, pointerId: 1 })
+  await act(async () => fail())
+  await screen.findByRole('alert')
+  expect(document.querySelector('.dragged')).toBeNull()
+  fireEvent.pointerUp(grip, { clientY: 380, pointerId: 1 })
+  expect(names()).toEqual(['Leg Day', 'Push Day', 'Arm Day'])
+  expect(orders(fetch)).toHaveLength(1)
+})
+
+test('one template has no order to change', async () => {
+  open('/', legs())
+  await screen.findByRole('link', { name: /Leg Day/ })
+  expect(screen.queryByRole('button', { name: 'Change order' })).toBeNull()
 })

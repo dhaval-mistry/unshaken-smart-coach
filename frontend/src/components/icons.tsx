@@ -20,6 +20,9 @@ const PATHS = {
   open: 'M6 9l6 6 6-6',
   next: 'M9 5l7 7-7 7',
   copy: 'M9 9h10v11H9zM15 9V4.5H5V15h4',
+  up: 'M12 19V5M6 11l6-6 6 6',
+  down: 'M12 5v14M6 13l6 6 6-6',
+  grip: 'M5 9h14M5 15h14',
   search: 'M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13M16 16l4 4',
 }
 

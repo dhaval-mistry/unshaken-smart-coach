@@ -7,7 +7,9 @@ import { Status } from '../components/Status'
 import { Tile } from '../components/Tile'
 import { useWide } from '../components/useWide'
 import { useLoad, useSession } from '../session'
+import { OrderList } from '../templates/OrderList'
 import { count, summary } from '../templates/plan'
+import { useOrder } from '../templates/useOrder'
 import { minutesSince } from '../workout/log'
 import { useStart } from '../workout/useStart'
 
@@ -42,7 +44,8 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
   const { start, busy, notice } = useStart()
   const { session } = useSession()
   const { state } = useLocation() as { state: { welcomeBack?: boolean } | null }
-  const own = data?.filter((one) => one.template_type === 'personal') ?? []
+  const { own, move, problem: unsaved } = useOrder(data?.filter((one) => one.template_type === 'personal') ?? [], reload)
+  const [ordering, setOrdering] = useState(false)
   const basic = data?.filter((one) => one.template_type === 'sample') ?? []
   const [showBasic, setShowBasic] = useState(basicShown)
   const shown = wide ? id ?? (own[0] ?? basic[0])?.id : undefined
@@ -77,8 +80,12 @@ function TemplateList({ id, wide }: { id?: string; wide: boolean }) {
         {!data && <Status problem={problem} reload={reload} />}
         {data && (
           <section>
-            <h2 className="group">My templates</h2>
-            {own.length ? rows(own) : <p className="muted">{basic.length ? 'None yet. Make one, or copy a basic one.' : 'None yet. Make your first one.'}</p>}
+            <div className="month">
+              <h2 className="group">My templates</h2>
+              {own.length > 1 && <button className="text-button" onClick={() => setOrdering(!ordering)}>{ordering ? 'Done' : 'Change order'}</button>}
+            </div>
+            {unsaved && <p role="alert">{unsaved}</p>}
+            {ordering && own.length > 1 ? <OrderList templates={own} onMove={move} /> : own.length ? rows(own) : <p className="muted">{basic.length ? 'None yet. Make one, or copy a basic one.' : 'None yet. Make your first one.'}</p>}
             <Link to="/templates/new" state={{ from: '/' }} className="text-button"><Icon name="add" />New template</Link>
           </section>
         )}

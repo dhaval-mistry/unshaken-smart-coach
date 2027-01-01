@@ -171,6 +171,7 @@ workout_templates = sa.Table(
     sa.Column("archived_at", sa.DateTime(timezone=True), nullable=True),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP")),
     sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP"), onupdate=sa.func.clock_timestamp()),
+    sa.Column("position", sa.Integer, nullable=False, server_default=sa.text("0")),
     sa.CheckConstraint("template_type IN ('sample', 'personal')", name="ck_workout_templates_1"),
     sa.CheckConstraint("name = btrim(name) AND name <> ''", name="ck_workout_templates_2"),
     sa.CheckConstraint("version > 0", name="ck_workout_templates_3"),
