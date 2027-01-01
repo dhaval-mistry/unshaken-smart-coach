@@ -9,7 +9,7 @@ A collaborative learning project building a fitness coaching application. Contri
 - **Local testing:** HTTPS through Caddy, Swagger and a Postman workout collection.
 - **Observability:** application logs, metrics and traces, shown in Grafana Cloud if you want it.
 - **Exercise library:** 1,142 free exercises with steps, pictures and equipment. See [how it works](docs/design/exercise-library.md).
-- **On the internet:** the app is live at https://unshaken.mahantai.com on one small server. Anyone can sign in with Google. See [hosting](docs/design/hosting.md).
+- **On the internet:** the app is live at https://unshaken.mahantai.com on one small server. Anyone can sign in with Google. See [hosting](docs/design/hosting.md) and [how a change goes live](docs/architecture/deployment.md).
 - **App screens:** sign-in, templates, workouts, exercises, body progress, history and profile, in light and dark. See the [frontend guide](docs/frontend/README.md).
 
 **Future work:** AI workout coaching, nutrition features and Apple sign-in.
