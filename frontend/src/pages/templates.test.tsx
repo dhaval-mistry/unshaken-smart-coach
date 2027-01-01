@@ -512,6 +512,22 @@ test('no next workout without own templates, during a workout, or when it does n
   }
 })
 
+test('the next workout is asked again when only the first of two moves is saved', async () => {
+  const fetch = open('/', { ...three('offline'), [NEXT]: [upNext(LEGS), upNext(PUSH)] })
+  await card()
+  await click('Change order')
+  let answer = () => {}
+  fetch.mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(new Response(null, { status: 204 })) }))
+  await click('Move Leg Day down')
+  await click('Move Arm Day up')
+  await act(async () => answer())
+  await screen.findByRole('alert')
+  expect(names()).toEqual(['Push Day', 'Leg Day', 'Arm Day'])
+  await click('Done')
+  expect((await card()).textContent).toContain('Push Day')
+  expect(sent(fetch, '/workout-templates/next')).toHaveLength(2)
+})
+
 test('the card keeps its place while it loads, so the list does not jump', async () => {
   const fetch = open('/', { ...three(), [NEXT]: [upNext(PUSH)] })
   const answer = fetch.getMockImplementation()!

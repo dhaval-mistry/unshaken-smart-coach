@@ -2033,6 +2033,8 @@ def test_next_workout_follows_the_last_one_finished(engine, exercise_api):
         assert browser.put(path + '/order', headers=headers, json={'template_ids': order}).status_code == 204
     with engine.begin() as c:
         # As if it was second from the start: the same number that "C" has now.
+        # Known limit: a new order closes the gaps of older deleted templates, but not for the last finished one
+        # if that is deleted too. Until the next finished workout, the card can then skip ahead or start from the top.
         c.execute(s.workout_templates.update().where(s.workout_templates.c.id == UUID(gone)).values(position=2))
     assert up_next()['template']['id'] == after
     assert other.get(path + '/next').json() == {'template': None, 'last_done_at': None}
