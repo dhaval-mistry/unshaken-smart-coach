@@ -49,6 +49,7 @@ SIGN_IN = (
     "/api/v1/profile",
     "/api/v1/profile/delete-request",
     "/api/v1/people",
+    "/api/v1/people/{person_id}/delete",
 )
 TRAINING = (
     "/api/v1/exercises",
@@ -83,7 +84,7 @@ SETTINGS = Settings(
         "database", "lookup", "request", "script", "demo",
         "account.delete_request", "account.return",
         "exercise.browse", "exercise.create", "exercise.read", "exercise.search", "exercise.select",
-        "people.list", "profile.update", "progress.body.save", "progress.database",
+        "people.delete", "people.list", "profile.update", "progress.body.save", "progress.database",
         "progress.entry.delete", "progress.entry.save", "progress.read", "provider.resolve", "provider.search",
         "workout.active", "workout.cancel", "workout.database", "workout.exercise.add",
         "workout.exercise.remove", "workout.finish", "workout.history.detail", "workout.history.list",

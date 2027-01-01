@@ -44,7 +44,7 @@ flowchart LR
 | Everyone with a Google account | `bash deploy/sign-in.sh open` |
 | Only the emails on my list | `bash deploy/sign-in.sh closed` |
 
-To see who has registered, sign in with the first email on the list and open **Profile > People**.
+To see who has registered, sign in with the first email on the list and open **Profile > People**. There you also see who asked to delete their account, and delete them for good.
 
 After closing, people who joined keep their data, but can't sign in unless they are on the list.
 

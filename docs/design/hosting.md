@@ -103,7 +103,7 @@ flowchart TD
 - **Going back** to the old server is no longer possible. WayHall's repository still has the code to build it again.
 - **Before step 7**, the saved Stock Lens reports were copied. The old QueryQuest site was already gone.
 
-**Later, as separate work:** the UNShaken door in the WayHall hall. A license and a way to delete an account, both on hold by the owner.
+**Later, as separate work:** the UNShaken door in the WayHall hall. A license, on hold by the owner.
 
 ## What must change in the code
 

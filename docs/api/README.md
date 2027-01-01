@@ -17,6 +17,7 @@ flowchart LR
 | Change my name or unit | `PATCH /api/v1/profile` | |
 | Ask to delete my account | `POST /api/v1/profile/delete-request` | [Deleting an account](../architecture/authentication.md#deleting-an-account) |
 | See who has registered | `GET /api/v1/people` | Only the owner |
+| Delete a person for good | `POST /api/v1/people/{id}/delete` | [Only the owner](../architecture/authentication.md#deleting-an-account) |
 | **Fill a form** with types and body parts | `GET /api/v1/exercise-categories`, `GET /api/v1/body-parts` | [Shared rules](foundation.md#lists-for-forms) |
 | **Find exercises** | `GET /api/v1/exercises` | [Exercises](exercises.md) |
 | See how to do one | `GET /api/v1/exercises/{id}` | |
