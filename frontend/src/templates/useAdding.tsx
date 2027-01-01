@@ -8,10 +8,9 @@ import { NewExercise } from './NewExercise'
 /** `add` opens the exercise search. Show `adding` instead of the screen while it is set. */
 export function useAdding(onAdd: (picked: Exercise[]) => void) {
   const navigate = useNavigate()
-  const { state } = useLocation() as { state: { picker?: boolean } | null }
+  const { state } = useLocation() as { state: { picker?: boolean; look?: Exercise } | null }
   const [params, setParams] = useSearchParams()
   const [picked, setPicked] = useState<Exercise[]>([])
-  const [looked, setLooked] = useState<Exercise>()
 
   // These two screens keep their own address, so the phone's Back button closes them.
   const show = (step?: string) => {
@@ -19,25 +18,29 @@ export function useAdding(onAdd: (picked: Exercise[]) => void) {
     else setParams(step ? { add: step } : {}, { replace: params.has('add'), state: params.has('add') ? state : { picker: true } })
   }
   const step = params.get('add')
-  const details = step === 'details' ? looked : undefined
+  const details = step === 'details' ? state?.look : undefined
   const has = (exercise: Exercise) => picked.some(({ id }) => id === exercise.id)
   const pick = (exercise: Exercise) => setPicked(has(exercise) ? picked.filter(({ id }) => id !== exercise.id) : [...picked, exercise])
 
   // The list stays on the page behind the details, so only the place in it has to come back.
-  const place = useRef<{ top: number; row: Element | null }>(undefined)
-  const look = (exercise: Exercise) => {
-    place.current = { top: document.documentElement.scrollTop, row: document.activeElement }
-    setLooked(exercise)
-    setParams({ add: 'details' })
+  const place = useRef<{ top: number; row: HTMLElement }>(undefined)
+  const look = (exercise: Exercise, row: HTMLElement) => {
+    place.current = { top: document.documentElement.scrollTop, row }
+    // Kept in the address history, so a refresh shows the details again.
+    setParams({ add: 'details' }, { state: { look: exercise } })
   }
   const open = !!details
   useLayoutEffect(() => {
-    if (!place.current) return
-    document.documentElement.scrollTop = open ? 0 : place.current.top
-    if (open) return
-    if (place.current.row instanceof HTMLElement) place.current.row.focus({ preventScroll: true })
+    if (open) {
+      document.documentElement.scrollTop = 0
+      return
+    }
+    if (step === 'list' && place.current) {
+      document.documentElement.scrollTop = place.current.top
+      place.current.row.focus({ preventScroll: true })
+    }
     place.current = undefined
-  }, [open])
+  }, [open, step])
 
   const adding = step === 'new' ? (
     <NewExercise onCancel={() => show('list')} onCreated={(exercise) => { setPicked((old) => [...old, exercise]); show('list') }} />
