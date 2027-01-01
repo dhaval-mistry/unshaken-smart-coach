@@ -42,6 +42,7 @@ flowchart LR
 | [#101](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/101) | Light and dark look | Built |
 | [#103](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/103) | Tell past workouts apart | Built |
 | [#142](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/142) | Progress: body numbers and a chart | Built |
+| [#154](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/154) | Check an exercise before adding it | Built |
 
 ## Where things are
 
@@ -144,4 +145,5 @@ See [how the exercise library works](../design/exercise-library.md) for where th
 - Use `<Tile name picture />` before an exercise name. It shows the first letter when there is no picture.
 - Lists show a small still picture. The moving one plays only after a tap on Play.
 - Tap an exercise in a template or workout to see how to do it. Back keeps your typed numbers.
+- In "Add exercises", the picture or name opens the details, and the plus selects. Back keeps the search, the place in the list and what you selected.
 - The "how to do it" page shows a credit line, because the license asks for it.

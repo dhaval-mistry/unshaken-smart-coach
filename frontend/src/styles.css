@@ -148,6 +148,9 @@ dialog h2 { font-size: 22px; line-height: 28px; }
   width: 36px; height: 36px; border-radius: 50%; background: var(--blue-soft); color: var(--blue);
 }
 .mark.on { background: var(--fill); color: #fff; }
+.pickable { display: flex; }
+.pickable .row { flex: 1; min-width: 0; }
+.pick { flex: none; display: flex; align-items: center; justify-content: flex-end; width: 64px; padding: 0; border: 0; background: none; }
 
 /* Do a workout */
 .pill {
