@@ -550,4 +550,5 @@
 - #154, #155, #156, #157: Designs approved together by the owner on 2027-01-01. Exercise details in "Add exercises"; my own template
   order (`0015_template_order` adds one field); the next workout card, worked out from history; a summary after Finish with Copy text, also
   in History. Not live yet: the owner starts the update. Left for later: Skip, and an "Include in next workout" switch. #158 is backlog only.
+- #163: Rest timer sound, vibration and closing by itself, approved by the owner on 2027-01-01. Web app only. Limits are in the web app README.
 - Next: UNShaken's "How it works" page in WayHall. Later: email alerts. The AI coach waits for the owner.

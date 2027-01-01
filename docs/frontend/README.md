@@ -46,6 +46,7 @@ flowchart LR
 | [#157](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/157) | See a workout summary and copy it as text | Built |
 | [#155](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/155) | Put my templates in my own order | Built |
 | [#156](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/156) | Show my next workout | Built |
+| [#163](https://github.com/dhaval-mistry/unshaken-smart-coach/issues/163) | Hear and feel when my rest is over | Built |
 
 ## Where things are
 
@@ -84,6 +85,9 @@ flowchart LR
 ```
 
 - Every logged set is saved at once. Close the app, and **Resume** brings the workout back with the rest that is left.
+- The rest timer beeps at 4, 3, 2 and 1, then plays a longer sound and vibrates. "Rest done" goes away after 5 seconds. Skip makes no sound.
+- The speaker button turns the sound off on this device. Phones that can vibrate still do.
+- Limits: no vibration on an iPhone, and silent mode may mute the beeps. With the phone locked or another app open, there may be no sound. After opening the app again, sound needs one tap first.
 - The boxes start with the plan. A set without a plan copies the set before it.
 - "Update my template" changes only the sets done today. Everything else in the template stays.
 - If the template was edited during the workout, the update is not offered.
