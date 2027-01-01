@@ -16,6 +16,7 @@ flowchart LR
 | Understand the database | [Database design](database/design.md) |
 | Understand templates and workouts | [One-page picture](design/workout-and-templates.md) |
 | See where the app runs on the internet | [Hosting](design/hosting.md), and the [server files](../deploy/README.md) |
+| See how a change goes live | [From pull request to live app](architecture/deployment.md) |
 | Know where the exercises come from | [Exercise library](design/exercise-library.md) |
 | See logs, metrics and traces | [Grafana Cloud](setup/grafana-cloud.md), its [dashboards](setup/grafana-dashboards.md) and [email alerts](setup/grafana-alerts.md) |
 

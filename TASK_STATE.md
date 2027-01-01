@@ -540,9 +540,11 @@
   `0013_body_progress` adds one table and three fields. A fifth dashboard, `progress.json`. Live since 2026-12-30.
   At first the API's request log, count and trace step were missing for addresses with a date. The telemetry library now accepts dates too.
 - #146: A user can ask to delete their account in Profile. It is disabled, and signing in again brings it back. `0014_deletion_request`
-  adds one field. Not live yet: go live together with #147, where the owner sees the requests and deletes for good.
+  adds one field. Live since 2026-12-31, together with #147.
 - #147: In People the owner searches, sees who asked, opens a person and deletes them for good. `scripts/app-login.sql` gives the app
-  the right to delete people. Still to decide by the owner: how long old versions stay in the backup storage. Not live yet.
+  the right to delete people. Still to decide by the owner: how long old versions stay in the backup storage. Live since 2026-12-31.
+  The owner has not yet tried both parts with a real second account.
 - #150: A button in GitHub updates the live app after the owner approves (`.github/workflows/update-live.yml`, `deploy/update-button.md`).
-  Tested with pretend AWS and a pretend server. Not set up in AWS or GitHub yet, and never used on the live server.
+  Set up in AWS and GitHub, and first used on the live server on 2026-12-31. That run had no database change, so that part is
+  tested only with a pretend server. Overview: `docs/architecture/deployment.md`.
 - Next: UNShaken's "How it works" page in WayHall. Later: email alerts. The AI coach waits for the owner.
