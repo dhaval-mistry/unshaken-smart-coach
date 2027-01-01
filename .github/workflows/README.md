@@ -9,4 +9,5 @@ flowchart LR
 - [build.yml](build.yml) does all of this. If a test fails, no image is built.
 - Each image is marked with its commit. To go back, the server uses an older commit.
 - No password is stored here, and none goes into an image.
-- It never changes the server. Putting a new version live is a separate step.
+- It never changes the server.
+- [update-live.yml](update-live.yml) is [the update button](../../deploy/update-button.md). Only the owner can put a new version live.

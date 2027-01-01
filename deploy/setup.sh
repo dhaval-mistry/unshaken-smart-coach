@@ -1,6 +1,8 @@
 #!/bin/bash
 # Sets up UNShaken on the live server, or updates it. Safe to run again.
 # It asks for what is missing, and never shows or replaces what you typed before.
+# The update button in GitHub sets USC_BUTTON=yes. Then it asks nothing, and makes only the
+# database changes in USC_APPROVED_CHANGES. The button's log is public, and shows a stop message.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
@@ -14,7 +16,7 @@ export UNSHAKEN_VERSION
 if [ "$(id -u)" = 0 ]; then echo "Run this as the normal user, not as root." >&2; exit 1; fi
 
 step() { printf '\n== %s\n' "$*"; }
-stop() { echo "$*" >&2; exit 1; }
+stop() { echo "${USC_BUTTON:+STOPPED: }$*" >&2; exit 1; }
 # Reads NAME='value', and also NAME=value if somebody typed it that way.
 value() { sed -n "s/^$2=//p" "$1" | tail -n 1 | sed "s/^'\(.*\)'\$/\1/; s/^\"\(.*\)\"\$/\1/"; }
 # put FILE NAME VALUE replaces one line, and leaves the others alone.
@@ -25,6 +27,7 @@ put() {
 }
 # question TEXT [hidden] repeats until there is an answer.
 question() {
+  if [ "${USC_BUTTON:-}" = yes ]; then stop "A setting is missing on the server: $1. Run this script there once."; fi
   answer=
   while [ -z "$answer" ]; do
     if [ "${2:-}" = hidden ]; then read -rsp "$1 (hidden): " answer; echo; else read -rp "$1: " answer; fi
@@ -50,6 +53,7 @@ if ! command -v docker >/dev/null; then
 fi
 if ! docker info >/dev/null 2>&1; then
   sudo usermod -aG docker "$(id -un)"
+  if [ "${USC_BUTTON:-}" = yes ]; then stop "Docker does not answer on the server."; fi
   echo "Docker is installed. Close this window, open a new one, and run this script again."
   exit 0
 fi
@@ -127,12 +131,22 @@ export DATABASE_URL
 admin() { docker compose run --rm --no-deps -T -e DATABASE_URL "$@"; }
 plan=$(admin backend unshaken-db plan </dev/null) || stop "$plan" "If you went back to an older version, see \"Go back\" in deploy/go-live.md."
 if [[ $plan != *'"planned_migrations": []'* ]]; then
+  if [ "${USC_BUTTON:-}" = yes ]; then
+    changes=$(sed -n 's/^    "\([^"]*\)",\{0,1\}$/\1/p' <<<"$plan")
+    if [ -z "$changes" ]; then stop "The database plan could not be read. The database did not change."; fi
+    for change in $changes; do
+      case ",${USC_APPROVED_CHANGES:-}," in
+        *",$change,"*) ;;
+        *) stop "The database needs $change, which was not shown before the approval. The database did not change." ;;
+      esac
+    done
+  fi
   if [[ $plan != *'"current_revision": "base"'* ]] && [ "$(sql -c 'SELECT count(*) FROM users' </dev/null)" != 0 ]; then
     echo "Making a backup before the database changes."
     docker compose run --rm --no-deps -T backup now </dev/null
   fi
   sed '/^Target/d' <<<"$plan"
-  read -rp "Update the database like this? Type yes: " answer
+  if [ "${USC_BUTTON:-}" = yes ]; then answer=yes; else read -rp "Update the database like this? Type yes: " answer; fi
   if [ "$answer" != yes ]; then stop "Stopped. The database did not change, and the old version keeps running."; fi
   admin backend unshaken-db upgrade --approve-target "$(sed -n 's/^Target confirmation token: //p' <<<"$plan")" </dev/null | tail -n 1
 fi

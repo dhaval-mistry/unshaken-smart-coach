@@ -11,3 +11,6 @@ RUN npm run check && npm run build
 # Caddy serves the built files and passes API calls to FastAPI.
 FROM caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
 COPY --from=build /app/dist /srv
+# The update button reads this address to see which version is live.
+ARG SOURCE_COMMIT=local-uncommitted
+RUN echo "$SOURCE_COMMIT" >/srv/version.txt

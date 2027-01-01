@@ -19,6 +19,9 @@ flowchart LR
 | File | What it does |
 |---|---|
 | [setup.sh](setup.sh) | Sets up the server, or updates it. Safe to run again |
+| [update-button.md](update-button.md) | How to update the live app with a button in GitHub, and its one-time setup |
+| [update_live.py](update_live.py), [update-server.sh](update-server.sh) | What the button runs: first in GitHub, then on the server |
+| [aws/update-button.yaml](aws/update-button.yaml) | The limited AWS permission for the button |
 | [sign-in.sh](sign-in.sh) | Opens sign-in to everyone, or closes it to the owner's list |
 | [front-door/compose.yaml](front-door/compose.yaml) | Opens ports 80 and 443, and makes one network for each app |
 | [front-door/Caddyfile](front-door/Caddyfile) | Sends each web address to its app, and gets the HTTPS certificates |

@@ -543,4 +543,6 @@
   adds one field. Not live yet: go live together with #147, where the owner sees the requests and deletes for good.
 - #147: In People the owner searches, sees who asked, opens a person and deletes them for good. `scripts/app-login.sql` gives the app
   the right to delete people. Still to decide by the owner: how long old versions stay in the backup storage. Not live yet.
+- #150: A button in GitHub updates the live app after the owner approves (`.github/workflows/update-live.yml`, `deploy/update-button.md`).
+  Tested with pretend AWS and a pretend server. Not set up in AWS or GitHub yet, and never used on the live server.
 - Next: UNShaken's "How it works" page in WayHall. Later: email alerts. The AI coach waits for the owner.
