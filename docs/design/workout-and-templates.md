@@ -45,9 +45,10 @@ The one after the last workout you **finished**, in your own order. Days of the 
 - After the last one, it starts again from the first. Nothing is ever marked as missed.
 - These don't change it: basic templates, a workout without a template, "Do it again", and a workout you stop.
 - It is worked out from your history. Nothing extra is saved.
-- Known limit: if you delete the last one you finished and then change the order, the card can skip ahead once. Finishing any of yours puts it right.
 
 Approved by the owner on 2027-01-01.
+
+Known limit, found in review: if you delete the last one you finished and then change the order, the card can skip ahead or start from the top. Finishing any of yours puts it right.
 
 ## Not doing everything today?
 
